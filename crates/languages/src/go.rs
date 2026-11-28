@@ -11,7 +11,6 @@ use async_trait::async_trait;
 use gpui::App;
 use gpui::AsyncApp;
 use gpui::Task;
-use language::BufferSnapshot;
 use language::CodeLabel;
 use language::ContextProvider;
 use language::HighlightId;
@@ -22,6 +21,7 @@ use language::ResolvedRunnable;
 use language::RunContext;
 use language::RunnableMatchCapture;
 use language::RunnableResolver;
+use language::TextBufferSnapshot;
 use language::language_settings::Formatter;
 use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
@@ -269,7 +269,7 @@ impl RunnableResolver for GoRunnableResolver {
         &self,
         local_captures: &[RunnableMatchCapture],
         shared_captures: &[RunnableMatchCapture],
-        buffer: &BufferSnapshot,
+        buffer: &TextBufferSnapshot,
     ) -> Option<ResolvedRunnable> {
         const FIELD_CHECK: &str = "_field_check";
         const FIELD_NAME: &str = "_field_name";

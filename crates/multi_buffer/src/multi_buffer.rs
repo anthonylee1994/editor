@@ -1387,13 +1387,13 @@ impl MultiBuffer {
         let first_buffer_id = self.read(cx).excerpts.first().map(|excerpt| excerpt.range.context.start.buffer_id);
         first_buffer_id.and_then(|buffer_id| self.buffer(buffer_id)).map_or_else(
             move || self.language_settings_at(MultiBufferOffset::default(), cx),
-            |buffer| LanguageSettings::for_buffer(buffer.read(cx), cx),
+            |buffer| Arc::clone(buffer.read(cx).settings()),
         )
     }
 
     pub fn language_settings_at<T: ToOffset>(&self, point: T, cx: &App) -> Arc<LanguageSettings> {
         if let Some((buffer, offset)) = self.point_to_buffer_offset(point, cx) {
-            LanguageSettings::for_buffer_at(buffer.read(cx), offset, cx)
+            buffer.read(cx).settings_at(offset, cx)
         } else {
             Arc::clone(&AllLanguageSettings::get_global(cx).fallback)
         }

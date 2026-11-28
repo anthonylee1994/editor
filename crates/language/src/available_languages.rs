@@ -2,6 +2,8 @@ use std::cell::LazyCell;
 use std::path::Path;
 use std::sync::Arc;
 
+use anyhow::Result;
+use futures::future::BoxFuture;
 use globset::GlobSet;
 use gpui::SharedString;
 use rustc_hash::FxHashMap;
@@ -11,12 +13,24 @@ use text::Point;
 use text::Rope;
 use unicase::UniCase;
 
+use crate::LanguageConfig;
 use crate::LanguageId;
-// lint: expect(module_cycle)
-use crate::LanguageLoader;
 use crate::LanguageMatcher;
 use crate::LanguageName;
+use crate::LanguageQueries;
 use crate::ManifestName;
+use crate::task_context::ContextProvider;
+
+pub struct LoadedLanguage {
+    pub config: LanguageConfig,
+    /// The tree-sitter grammar that parses the language, if it has one.
+    pub grammar: Option<tree_sitter::Language>,
+    pub queries: LanguageQueries,
+    pub context_provider: Option<Arc<dyn ContextProvider>>,
+    pub manifest_name: Option<ManifestName>,
+}
+
+pub type LanguageLoader = Arc<dyn Fn() -> BoxFuture<'static, Result<LoadedLanguage>> + Send + Sync + 'static>;
 
 #[derive(Clone)]
 pub struct AvailableLanguage {
@@ -24,7 +38,6 @@ pub struct AvailableLanguage {
     pub(super) name: LanguageName,
     pub(super) matcher: Arc<LanguageMatcher>,
     pub(super) hidden: bool,
-    // lint: expect(module_cycle)
     pub(super) load: LanguageLoader,
     pub(super) loaded: bool,
     pub(super) manifest_name: Option<ManifestName>,
@@ -66,7 +79,6 @@ impl AvailableLanguages {
         matcher: Arc<LanguageMatcher>,
         hidden: bool,
         manifest_name: Option<ManifestName>,
-        // lint: expect(module_cycle)
         load: LanguageLoader,
     ) -> bool {
         if let Some(existing_language) = self.0.iter_mut().find(|existing_language| existing_language.name == name) {

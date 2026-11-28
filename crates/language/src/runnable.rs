@@ -10,10 +10,19 @@ use util::RangeExt as _;
 
 use crate::BufferSnapshot;
 use crate::Language;
-use crate::Runnable;
+use crate::ResolvedRunnable;
 use crate::RunnableCapture;
 use crate::RunnableConfig;
+use crate::RunnableMatchCapture;
 use crate::RunnableTag;
+use crate::task_context::ResolverCapture;
+
+/// A runnable is a set of data about a region that could be resolved into a task.
+pub struct Runnable {
+    pub tags: SmallVec<[RunnableTag; 1]>,
+    pub language: Arc<Language>,
+    pub buffer: text::BufferId,
+}
 
 pub struct RunnableRange {
     pub run_range: Range<usize>,
@@ -21,51 +30,7 @@ pub struct RunnableRange {
     pub extra_captures: FxHashMap<String, String>,
 }
 
-#[derive(Clone, Debug)]
-pub struct RunnableMatchCapture {
-    range: Range<usize>,
-    capture: ResolverCapture,
-}
-
-/// The subset of `RunnableCapture` that's meaningful to resolvers.
-#[derive(Clone, Debug)]
-enum ResolverCapture {
-    Run,
-    Named(String),
-}
-
-impl RunnableMatchCapture {
-    pub fn range(&self) -> Range<usize> {
-        self.range.clone()
-    }
-
-    pub const fn is_run(&self) -> bool {
-        matches!(self.capture, ResolverCapture::Run)
-    }
-
-    pub const fn name(&self) -> Option<&str> {
-        match &self.capture {
-            ResolverCapture::Named(name) => Some(name.as_str()),
-            ResolverCapture::Run => None,
-        }
-    }
-}
-
-pub struct ResolvedRunnable {
-    pub run_range: Range<usize>,
-    pub extra_captures: SmallVec<[(String, String); 2]>,
-}
-
-pub trait RunnableResolver: Send + Sync {
-    fn resolve(
-        &self,
-        local_captures: &[RunnableMatchCapture],
-        shared_captures: &[RunnableMatchCapture],
-        buffer: &BufferSnapshot,
-    ) -> Option<ResolvedRunnable>;
-}
-
-pub(crate) fn runnable_ranges(
+pub fn runnable_ranges(
     buffer: &BufferSnapshot,
     offset_range: Range<usize>,
 ) -> impl Iterator<Item = RunnableRange> + '_ {

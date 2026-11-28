@@ -1,7 +1,6 @@
 use std::ops::Range;
 
 use futures::FutureExt as _;
-use gpui::App;
 use gpui::Context;
 use gpui::HighlightStyle;
 use gpui::Task;
@@ -10,7 +9,6 @@ use language::Buffer;
 use language::LanguageAwareStyling;
 use language::OutlineItem;
 use language::highlight_ranges_from_text;
-use language::language_settings::LanguageSettings;
 use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::MultiBufferOffset;
 use multi_buffer::MultiBufferRow;
@@ -37,7 +35,7 @@ impl Editor {
             return Task::ready(Vec::new());
         };
 
-        if lsp_symbols_enabled(buffer.read(cx), cx) {
+        if lsp_symbols_enabled(buffer.read(cx)) {
             let refresh_task = self.refresh_document_symbols_tasks.get(&buffer_id).cloned();
             cx.spawn(async move |editor, cx| {
                 if let Some(refresh_task) = refresh_task {
@@ -82,8 +80,7 @@ impl Editor {
             .filter(|buffer| self.is_lsp_relevant(buffer.read(cx).file(), cx))
             .filter_map(|buffer| {
                 let id = buffer.read(cx).buffer_id();
-                (for_buffer.is_none_or(|target| target == id) && lsp_symbols_enabled(buffer.read(cx), cx))
-                    .then_some(buffer)
+                (for_buffer.is_none_or(|target| target == id) && lsp_symbols_enabled(buffer.read(cx))).then_some(buffer)
             })
             .unique_by(|buffer| buffer.read(cx).buffer_id())
             .collect::<Vec<_>>();
@@ -95,7 +92,7 @@ impl Editor {
                 symbols_altered = true;
                 return false;
             };
-            let retain = lsp_symbols_enabled(buffer.read(cx), cx);
+            let retain = lsp_symbols_enabled(buffer.read(cx));
             symbols_altered |= !retain;
             retain
         });
@@ -104,7 +101,7 @@ impl Editor {
         }
 
         self.refresh_document_symbols_tasks.retain(|buffer_id, _| {
-            multi_buffer.read(cx).buffer(*buffer_id).is_some_and(|buffer| lsp_symbols_enabled(buffer.read(cx), cx))
+            multi_buffer.read(cx).buffer(*buffer_id).is_some_and(|buffer| lsp_symbols_enabled(buffer.read(cx)))
         });
 
         for buffer in buffers_to_query {
@@ -149,8 +146,8 @@ impl Editor {
     }
 }
 
-fn lsp_symbols_enabled(buffer: &Buffer, cx: &App) -> bool {
-    LanguageSettings::for_buffer(buffer, cx).lsp_document_symbols
+fn lsp_symbols_enabled(buffer: &Buffer) -> bool {
+    buffer.settings().lsp_document_symbols
 }
 
 /// Finds where the symbol name appears in the buffer and returns combined

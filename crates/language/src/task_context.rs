@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -6,10 +7,10 @@ use gpui::SharedString;
 use gpui::Task;
 use lsp::LanguageServerName;
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 use task::SpawnInTerminal;
 
-// lint: expect(module_cycle)
-use crate::RunnableResolver;
+use crate::TextBufferSnapshot;
 
 /// Where a tree-sitter runnable is, for its language to build the tasks it offers.
 #[derive(Clone, Debug, Default)]
@@ -53,17 +54,74 @@ pub trait ContextProvider: Send + Sync {
     /// A resolver for runnable queries that group captures with `@run_item`.
     /// For each group, the resolver picks which `@run` range and extra captures
     /// to surface. Without a resolver, grouped matches emit no runnables.
-    // lint: expect(module_cycle)
     fn runnable_resolver(&self) -> Option<Arc<dyn RunnableResolver>> {
         None
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct RunnableMatchCapture {
+    pub(crate) range: Range<usize>,
+    pub(crate) capture: ResolverCapture,
+}
+
+/// The subset of `RunnableCapture` that's meaningful to resolvers.
+#[derive(Clone, Debug)]
+pub(crate) enum ResolverCapture {
+    Run,
+    Named(String),
+}
+
+impl RunnableMatchCapture {
+    pub fn range(&self) -> Range<usize> {
+        self.range.clone()
+    }
+
+    pub const fn is_run(&self) -> bool {
+        matches!(self.capture, ResolverCapture::Run)
+    }
+
+    pub const fn name(&self) -> Option<&str> {
+        match &self.capture {
+            ResolverCapture::Named(name) => Some(name.as_str()),
+            ResolverCapture::Run => None,
+        }
+    }
+}
+
+pub struct ResolvedRunnable {
+    pub run_range: Range<usize>,
+    pub extra_captures: SmallVec<[(String, String); 2]>,
+}
+
+pub trait RunnableResolver: Send + Sync {
+    fn resolve(
+        &self,
+        local_captures: &[RunnableMatchCapture],
+        shared_captures: &[RunnableMatchCapture],
+        buffer: &TextBufferSnapshot,
+    ) -> Option<ResolvedRunnable>;
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
+    use super::ResolverCapture;
     use super::RunContext;
+    use super::RunnableMatchCapture;
+
+    #[test]
+    fn runnable_match_capture_accessors() {
+        let run = RunnableMatchCapture { range: 1..4, capture: ResolverCapture::Run };
+        assert!(run.is_run());
+        assert_eq!(run.name(), None);
+        assert_eq!(run.range(), 1..4);
+
+        let named = RunnableMatchCapture { range: 5..9, capture: ResolverCapture::Named("_field_name".to_owned()) };
+        assert!(!named.is_run());
+        assert_eq!(named.name(), Some("_field_name"));
+    }
 
     #[test]
     fn run_context_reads_captures_and_dir() {

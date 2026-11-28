@@ -1,5 +1,13 @@
 # Languages
 
+- Module layering in `language`, with no use going back up: leaf types (`file`,
+  `char_classifier`, `text_diff`, `language_settings`, `task_context`) →
+  `available_languages` → `language_registry` → `syntax_map` → `buffer` →
+  features over a buffer (`runnable`). Settings are data and know nothing about
+  buffers: a buffer caches its language's settings, refreshed when the
+  language or file changes (`Buffer::settings`, no lookup), and resolves an
+  injected language's with `settings_at` (same on `BufferSnapshot`). A `RunnableResolver` reads only the text
+  snapshot. Runnables are queried with `language::runnable_ranges(&snapshot, range)`.
 - Language settings: each language's complete `LanguageSettings` is a
   function in its own module in `crates/languages/src` (e.g. `rust::settings()`;
   Diff, Env, Git Commit and Plain Text have small modules of their own),

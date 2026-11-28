@@ -1,7 +1,7 @@
 # Module cycles
 
 `cargo lint` rule `module_cycle`: sibling modules must not use each other in a circle. The sets below still do; each
-was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 967 lines in total. To work on
+was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 926 lines in total. To work on
 one, remove its markers and run `cargo lint`, which then prints the shortest circle.
 
 Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `LspStore`,
@@ -161,24 +161,6 @@ Modules: `async_context`, `context`, `entity_map`.
 | --- | --- | --- | --- |
 | `context` | `async_context` | 4 | `AsyncWindowContext`, `AsyncApp` |
 | `entity_map` | `context` | 6 | `Context`, `notify` |
-
-## `language`
-
-9 modules, 9 uses marked on 41 lines.
-
-Modules: `available_languages`, `buffer`, `language_registry`, `language_settings`, `outline`, `runnable`, `syntax_map`, `task_context`, `text_diff`.
-
-| From | To | Lines | Items |
-| --- | --- | --- | --- |
-| `available_languages` | `language_registry` | 3 | `LanguageLoader`, `LoadedLanguage` |
-| `buffer` | `language_settings` | 10 | `LanguageSettings`, `for_buffer_snapshot`, `resolve_uncached`, `tab_size`, `hard_tabs` |
-| `buffer` | `runnable` | 4 | `RunnableRange`, `runnable_ranges` |
-| `buffer` | `text_diff` | 2 | `text_diff` |
-| `language_registry` | `buffer` | 4 | `File`, `path`, `full_path`, `file_system_abs_path`, `file_name` |
-| `language_registry` | `language_settings` | 3 | `all_language_settings`, `file_types` |
-| `outline` | `buffer` | 7 | `indent_size_for_line`, `BufferSnapshot`, `syntax_ancestor` |
-| `syntax_map` | `buffer` | 6 | `File`, `path` |
-| `task_context` | `runnable` | 2 | `RunnableResolver` |
 
 ## `multi_buffer`
 

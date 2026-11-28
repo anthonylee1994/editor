@@ -253,8 +253,7 @@ impl MultiBufferSnapshot {
         let range = range.start.to_offset(self)..range.end.to_offset(self);
         self.lift_buffer_metadata(range, move |buffer, range| {
             Some(
-                buffer
-                    .runnable_ranges(range.clone())
+                language::runnable_ranges(buffer, range.clone())
                     .filter(move |runnable| {
                         runnable.run_range.start >= range.start && runnable.run_range.end < range.end
                     })
@@ -475,7 +474,6 @@ impl MultiBufferSnapshot {
         &self,
         range: Range<T>,
         ignore_disabled_for_language: bool,
-        cx: &App,
     ) -> impl Iterator<Item = IndentGuide> {
         let range = range.start.to_point(self)..range.end.to_point(self);
         let start_row = MultiBufferRow(range.start.row);
@@ -486,23 +484,13 @@ impl MultiBufferSnapshot {
         let mut result = Vec::new();
         let mut indent_stack = SmallVec::<[IndentGuide; 8]>::new();
 
-        let mut prev_settings = None;
         while let Some((first_row, mut line_indent, buffer)) = row_indents.next() {
             if first_row > end_row {
                 break;
             }
             let current_depth = indent_stack.len() as u32;
 
-            // Avoid retrieving the language settings repeatedly for every buffer row.
-            if let Some((prev_buffer_id, _)) = &prev_settings
-                && prev_buffer_id != &buffer.buffer_id()
-            {
-                prev_settings.take();
-            }
-            let settings = &prev_settings
-                .get_or_insert_with(|| (buffer.buffer_id(), LanguageSettings::for_buffer_snapshot(buffer, None, cx)))
-                .1;
-            let tab_size = settings.tab_size.get();
+            let tab_size = buffer.settings().tab_size.get();
 
             // When encountering empty, continue until found useful line indent
             // then add to the indent stack with the depth found

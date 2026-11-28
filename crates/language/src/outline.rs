@@ -11,12 +11,10 @@ use gpui::HighlightStyle;
 use gpui::SharedString;
 use theme::SyntaxTheme;
 
-// lint: expect(module_cycle)
-use crate::BufferSnapshot;
 use crate::Language;
 use crate::Point;
+use crate::TextBufferSnapshot;
 use crate::ToPoint;
-use crate::ToTreeSitterPoint as _;
 
 /// An outline of all the symbols contained in a buffer.
 #[derive(Debug)]
@@ -73,8 +71,7 @@ impl OutlineSearchEntry {
 
 impl<T: ToPoint> OutlineItem<T> {
     /// Converts to an equivalent outline item, but with parameterized over Points.
-    // lint: expect(module_cycle)
-    pub fn to_point(&self, buffer: &BufferSnapshot) -> OutlineItem<Point> {
+    pub fn to_point(&self, buffer: &TextBufferSnapshot) -> OutlineItem<Point> {
         OutlineItem {
             depth: self.depth,
             range: self.range.start.to_point(buffer)..self.range.end.to_point(buffer),
@@ -87,60 +84,6 @@ impl<T: ToPoint> OutlineItem<T> {
             body_range: self.body_range.as_ref().map(|r| r.start.to_point(buffer)..r.end.to_point(buffer)),
             annotation_range: self.annotation_range.as_ref().map(|r| r.start.to_point(buffer)..r.end.to_point(buffer)),
         }
-    }
-
-    // lint: expect(module_cycle)
-    pub fn body_range(&self, buffer: &BufferSnapshot) -> Option<Range<Point>> {
-        if let Some(range) = self.body_range.as_ref() {
-            return Some(range.start.to_point(buffer)..range.end.to_point(buffer));
-        }
-
-        let range = self.range.start.to_point(buffer)..self.range.end.to_point(buffer);
-        // lint: expect(module_cycle)
-        let start_indent = buffer.indent_size_for_line(range.start.row);
-        // lint: expect(module_cycle)
-        let node = buffer.syntax_ancestor(range.clone())?;
-
-        let mut cursor = node.walk();
-        loop {
-            let node = cursor.node();
-            if node.start_position() >= range.start.to_ts_point() && node.end_position() <= range.end.to_ts_point() {
-                break;
-            }
-            // If we can't descend further, the current node is the most specific
-            // ancestor that contains `range.start`. Bail out rather than spinning
-            // forever re-checking the same node.
-            cursor.goto_first_child_for_point(range.start.to_ts_point())?;
-        }
-
-        if !cursor.goto_last_child() {
-            return None;
-        }
-        let body_node = loop {
-            let node = cursor.node();
-            if node.child_count() > 0 {
-                break node;
-            }
-            if !cursor.goto_previous_sibling() {
-                return None;
-            }
-        };
-
-        let mut start_row = body_node.start_position().row as u32;
-        let mut end_row = body_node.end_position().row as u32;
-
-        // lint: expect(module_cycle)
-        while start_row < end_row && buffer.indent_size_for_line(start_row) == start_indent {
-            start_row += 1;
-        }
-        // lint: expect(module_cycle)
-        while start_row < end_row && buffer.indent_size_for_line(end_row - 1) == start_indent {
-            end_row -= 1;
-        }
-        if start_row < end_row {
-            return Some(Point::new(start_row, 0)..Point::new(end_row, 0));
-        }
-        None
     }
 }
 
@@ -262,4 +205,37 @@ fn expand_tree(depth_at: impl Fn(usize) -> usize, matches: Vec<StringMatch>) -> 
         out.push(OutlineSearchEntry::Match(string_match));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OutlineItem;
+    use crate::BufferId;
+    use crate::Point;
+    use crate::TextBuffer;
+
+    #[test]
+    fn to_point_converts_every_range() {
+        let buffer = TextBuffer::new(BufferId::new(1).unwrap(), "fn a() {\n    b\n}\n");
+        let buffer = buffer.snapshot();
+        let item = OutlineItem {
+            depth: 1,
+            range: 0..16,
+            selection_range: 3..4,
+            source_range_for_text: 0..6,
+            text: "fn a".into(),
+            highlight_ranges: Vec::new(),
+            name_ranges: Vec::new(),
+            body_range: Some(7..16),
+            annotation_range: None,
+        };
+
+        let item = item.to_point(buffer);
+        assert_eq!(item.depth, 1);
+        assert_eq!(item.range, Point::new(0, 0)..Point::new(2, 1));
+        assert_eq!(item.selection_range, Point::new(0, 3)..Point::new(0, 4));
+        assert_eq!(item.source_range_for_text, Point::new(0, 0)..Point::new(0, 6));
+        assert_eq!(item.body_range, Some(Point::new(0, 7)..Point::new(2, 1)));
+        assert_eq!(item.annotation_range, None);
+    }
 }

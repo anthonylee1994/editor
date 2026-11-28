@@ -156,7 +156,7 @@ fn indent_guides_in_range(
 
     snapshot
         .buffer_snapshot()
-        .indent_guides_in_range(start_anchor..end_anchor, ignore_disabled_for_language, cx)
+        .indent_guides_in_range(start_anchor..end_anchor, ignore_disabled_for_language)
         .filter(|indent_guide| {
             if editor.is_buffer_folded(indent_guide.buffer_id, cx) {
                 return false;

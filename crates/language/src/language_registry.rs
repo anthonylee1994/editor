@@ -9,7 +9,6 @@ use anyhow::Result;
 use anyhow::anyhow;
 use futures::channel::mpsc;
 use futures::channel::oneshot;
-use futures::future::BoxFuture;
 use futures::future::FutureExt as _;
 use globset::GlobSet;
 use gpui::App;
@@ -32,10 +31,8 @@ use text::Rope;
 use util::post_inc;
 
 use crate::CachedLspAdapter;
-// lint: expect(module_cycle)
 use crate::File;
 use crate::Language;
-use crate::LanguageConfig;
 use crate::LanguageId;
 use crate::LanguageMatcher;
 use crate::LanguageServerName;
@@ -44,9 +41,8 @@ use crate::ManifestName;
 use crate::PLAIN_TEXT;
 use crate::available_languages::AvailableLanguage;
 use crate::available_languages::AvailableLanguages;
-// lint: expect(module_cycle)
+use crate::available_languages::LanguageLoader;
 use crate::language_settings::all_language_settings;
-use crate::task_context::ContextProvider;
 
 pub struct LanguageRegistry {
     state: RwLock<LanguageRegistryState>,
@@ -87,17 +83,6 @@ struct ServerStatusSenderState {
     next_subscription_id: usize,
     txs: FxHashMap<usize, mpsc::UnboundedSender<ServerStatus>>,
 }
-
-pub struct LoadedLanguage {
-    pub config: LanguageConfig,
-    /// The tree-sitter grammar that parses the language, if it has one.
-    pub grammar: Option<tree_sitter::Language>,
-    pub queries: LanguageQueries,
-    pub context_provider: Option<Arc<dyn ContextProvider>>,
-    pub manifest_name: Option<ManifestName>,
-}
-
-pub type LanguageLoader = Arc<dyn Fn() -> BoxFuture<'static, Result<LoadedLanguage>> + Send + Sync + 'static>;
 
 struct GlobalLanguageRegistry(Arc<LanguageRegistry>);
 
@@ -228,19 +213,14 @@ impl LanguageRegistry {
 
     pub fn language_for_file(
         self: &Arc<Self>,
-        // lint: expect(module_cycle)
         file: &Arc<dyn File>,
         content: Option<&Rope>,
         cx: &App,
     ) -> Option<LanguageId> {
-        // lint: expect(module_cycle)
         let user_file_types = all_language_settings(cx);
-        // lint: expect(module_cycle)
         let filename = file.path().file_name().unwrap_or_else(|| file.file_name(cx));
-        // lint: expect(module_cycle)
         let paths = [Some(file.full_path(cx)), file.file_system_abs_path(cx)];
         let paths = paths.iter().filter_map(Option::as_deref).collect::<SmallVec<[_; 4]>>();
-        // lint: expect(module_cycle)
         self.language_for_file_internal(Some(filename), &paths, content, Some(&user_file_types.file_types))
     }
 

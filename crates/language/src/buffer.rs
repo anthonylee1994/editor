@@ -3,7 +3,6 @@ use crate::fallback_highlight;
 mod bracket_ranges;
 pub mod row_chunk;
 
-use std::any::Any;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::cmp;
@@ -17,7 +16,6 @@ use std::mem;
 use std::num::NonZeroU32;
 use std::ops::Deref;
 use std::ops::Range;
-use std::path::PathBuf;
 use std::rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,10 +74,14 @@ pub use text::TransactionId;
 pub use text::Unclipped;
 use theme::SyntaxTheme;
 use util::RangeExt as _;
-use util::rel_path::RelPath;
 
 pub(crate) use crate::CaptureId;
+use crate::CharClassifier;
+use crate::CharKind;
+use crate::CharScopeContext;
+use crate::DiskState;
 use crate::FallbackHighlighter;
+use crate::File;
 pub(crate) use crate::Grammar;
 pub(crate) use crate::HighlightId;
 pub(crate) use crate::HighlightMap;
@@ -89,22 +91,16 @@ use crate::LanguageScope;
 use crate::Outline;
 use crate::OutlineConfig;
 use crate::PLAIN_TEXT;
-use crate::RunnableTag;
 use crate::TextObject;
 use crate::TreeSitterOptions;
-use crate::WorktreeId;
 use crate::diagnostic_set::DiagnosticEntry;
 use crate::diagnostic_set::DiagnosticEntryRef;
 pub use crate::diagnostic_set::DiagnosticSet;
-// lint: expect(module_cycle)
 use crate::language_settings::LanguageSettings;
+use crate::language_settings::all_language_settings;
 use crate::outline::OutlineItem;
 use crate::row_chunk::RowChunkId;
 use crate::row_chunk::RowChunks;
-// lint: expect(module_cycle)
-use crate::runnable;
-// lint: expect(module_cycle)
-use crate::runnable::RunnableRange;
 use crate::syntax_map::MAX_BYTES_TO_QUERY;
 use crate::syntax_map::SyntaxLayer;
 use crate::syntax_map::SyntaxMap;
@@ -115,7 +111,6 @@ use crate::syntax_map::SyntaxMapMatches;
 use crate::syntax_map::SyntaxSnapshot;
 use crate::syntax_map::ToTreeSitterPoint as _;
 use crate::syntax_map::flattened_highlight_regions;
-// lint: expect(module_cycle)
 use crate::text_diff::text_diff;
 
 /// Indicate whether a [`Buffer`] has permissions to edit.
@@ -174,8 +169,7 @@ pub struct Buffer {
     has_unsaved_edits: Cell<(clock::Global, bool)>,
     changed_buffer_sets: Vec<rc::Weak<RefCell<FxHashSet<BufferId>>>>,
     _subscriptions: Vec<gpui::Subscription>,
-    // lint: expect(module_cycle)
-    resolved_settings: Option<Arc<LanguageSettings>>,
+    settings: Arc<LanguageSettings>,
     tree_sitter_data: Arc<TreeSitterData>,
     fallback_highlighter: Option<Arc<FallbackHighlighter>>,
     fallback_syntax_override: Option<&'static str>,
@@ -229,8 +223,7 @@ pub struct BufferSnapshot {
     file: Option<Arc<dyn File>>,
     non_text_state_update_count: usize,
     pub capability: Capability,
-    // lint: expect(module_cycle)
-    resolved_settings: Option<Arc<LanguageSettings>>,
+    settings: Arc<LanguageSettings>,
 }
 
 /// The kind and amount of indentation in a particular line. For now,
@@ -295,117 +288,6 @@ pub enum BufferEvent {
     DiagnosticsUpdated,
     /// The buffer gained or lost editing capabilities.
     CapabilityChanged,
-}
-
-/// The file associated with a buffer.
-pub trait File: Send + Sync + Any {
-    /// Returns the [`LocalFile`] associated with this file, if the
-    /// file is local.
-    fn as_local(&self) -> Option<&dyn LocalFile>;
-
-    /// Returns whether the file is new, exists in storage, or has been deleted. Includes metadata
-    /// only available in some states, such as modification time.
-    fn disk_state(&self) -> DiskState;
-
-    /// Returns the path of this file relative to the worktree's root directory.
-    fn path(&self) -> &Arc<RelPath>;
-
-    /// Returns the path of this file relative to the worktree's parent directory (this means it
-    /// includes the name of the worktree's root folder).
-    fn full_path(&self, cx: &App) -> PathBuf;
-
-    /// Returns the absolute path to this file on disk, if it has one.
-    fn file_system_abs_path(&self, cx: &App) -> Option<PathBuf> {
-        self.as_local().map(|file| file.abs_path(cx))
-    }
-
-    /// Returns the last component of this handle's absolute path. If this handle refers to the root
-    /// of its worktree, then this method will return the name of the worktree itself.
-    fn file_name<'a>(&'a self, cx: &'a App) -> &'a str;
-
-    /// Returns the id of the worktree to which this file belongs.
-    ///
-    /// This is needed for looking up project-specific settings.
-    fn worktree_id(&self, cx: &App) -> WorktreeId;
-
-    fn can_open(&self) -> bool {
-        true
-    }
-
-    /// Returns whether this file belongs to a worktree shown as a project root.
-    /// Files elsewhere (e.g. external library sources) are labeled by their full path.
-    fn is_in_visible_worktree(&self, _cx: &App) -> bool {
-        true
-    }
-}
-
-/// The file's storage status - whether it's stored (`Present`), and if so when it was last
-/// modified. In the case where the file is not stored, it can be either `New` or `Deleted`. In the
-/// UI these two states are distinguished. For example, the buffer tab does not display a deletion
-/// indicator for new files.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum DiskState {
-    /// File created in ed that has not been saved.
-    New,
-    /// File present on the filesystem.
-    Present { mtime: MTime, size: u64 },
-    /// Deleted file that was previously present.
-    Deleted,
-    /// An old version of a file that was previously present
-    /// usually from a version control system. e.g. A git blob.
-    Historic { was_deleted: bool },
-}
-
-impl DiskState {
-    /// Returns the file's last known modification time on disk.
-    pub const fn mtime(self) -> Option<MTime> {
-        match self {
-            DiskState::New => None,
-            DiskState::Present { mtime, .. } => Some(mtime),
-            DiskState::Deleted => None,
-            DiskState::Historic { .. } => None,
-        }
-    }
-
-    /// Returns the file's size on disk in bytes.
-    pub const fn size(self) -> Option<u64> {
-        match self {
-            DiskState::New => None,
-            DiskState::Present { size, .. } => Some(size),
-            DiskState::Deleted => None,
-            DiskState::Historic { .. } => None,
-        }
-    }
-
-    pub const fn exists(&self) -> bool {
-        match self {
-            DiskState::New => false,
-            DiskState::Present { .. } => true,
-            DiskState::Deleted => false,
-            DiskState::Historic { .. } => false,
-        }
-    }
-
-    /// Returns true if this state represents a deleted file.
-    pub const fn is_deleted(&self) -> bool {
-        match self {
-            DiskState::Deleted => true,
-            DiskState::Historic { was_deleted } => *was_deleted,
-            DiskState::New | DiskState::Present { .. } => false,
-        }
-    }
-}
-
-/// The file associated with a buffer, in the case where the file is on the local disk.
-pub trait LocalFile: File {
-    /// Returns the absolute path of this file.
-    fn abs_path(&self, cx: &App) -> PathBuf;
-
-    /// Loads the file contents from disk and returns them as a UTF-8 encoded string.
-    fn load(&self, cx: &App) -> Task<Result<String>>;
-
-    /// Loads the file's contents from disk.
-    fn load_bytes(&self, cx: &App) -> Task<Result<Vec<u8>>>;
 }
 
 /// The auto-indent behavior associated with an editing operation.
@@ -540,41 +422,6 @@ struct DiagnosticEndpoint {
     is_unnecessary: bool,
 }
 
-/// A class of characters, used for characterizing a run of text.
-#[derive(Copy, Clone, Eq, PartialEq, PartialOrd, Ord, Debug)]
-pub enum CharKind {
-    /// Whitespace.
-    Whitespace,
-    /// Punctuation.
-    Punctuation,
-    /// Word.
-    Word,
-}
-
-/// Context for character classification within a specific scope.
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub enum CharScopeContext {
-    /// Character classification for completion queries.
-    ///
-    /// This context treats certain characters as word constituents that would
-    /// normally be considered punctuation, such as '-' in Tailwind classes
-    /// ("bg-yellow-100") or '.' in import paths ("foo.ts").
-    Completion,
-    /// Character classification for linked edits.
-    ///
-    /// This context handles characters that should be treated as part of
-    /// identifiers during linked editing operations, such as '.' in JSX
-    /// component names like `<Animated.View>`.
-    LinkedEdit,
-}
-
-/// A runnable is a set of data about a region that could be resolved into a task.
-pub struct Runnable {
-    pub tags: SmallVec<[RunnableTag; 1]>,
-    pub language: Arc<Language>,
-    pub buffer: BufferId,
-}
-
 /// Which pre-existing line to exclude from auto-indentation when inserting
 /// text.
 #[derive(Clone, Copy, Debug)]
@@ -653,33 +500,35 @@ impl Buffer {
             has_conflict: false,
             changed_buffer_sets: Vec::default(),
             _subscriptions: Vec::new(),
-            resolved_settings: None,
+            settings: all_language_settings(cx).language(None),
         };
-        this.resolved_settings = Some(this.compute_resolved_settings(cx));
         this.refresh_fallback_highlighter(cx);
         this
     }
 
-    // lint: expect(module_cycle)
-    fn compute_resolved_settings(&self, cx: &App) -> Arc<LanguageSettings> {
-        // lint: expect(module_cycle)
-        LanguageSettings::resolve_uncached(self, None, cx)
+    /// Returns the settings for the buffer's language.
+    pub const fn settings(&self) -> &Arc<LanguageSettings> {
+        &self.settings
     }
 
-    fn refresh_resolved_settings(&mut self, cx: &mut Context<Self>) {
-        let resolved = self.compute_resolved_settings(cx);
-        if Some(&*resolved) != self.resolved_settings.as_deref() {
-            self.resolved_settings = Some(resolved);
+    /// Returns the settings for the language at the given location.
+    pub fn settings_at<D: ToOffset>(&self, position: D, cx: &App) -> Arc<LanguageSettings> {
+        let language = self.language_at(position).map(|language| language.name());
+        if language.is_none() || language == self.language().map(|language| language.name()) {
+            return Arc::clone(&self.settings);
+        }
+        all_language_settings(cx).language(language.as_ref())
+    }
+
+    fn refresh_settings(&mut self, cx: &mut Context<Self>) {
+        let settings = all_language_settings(cx).language(self.language().map(|language| language.name()).as_ref());
+        if settings != self.settings {
+            self.settings = settings;
             self.non_text_state_update_count += 1;
             self.was_changed();
             cx.emit(BufferEvent::SettingsChanged);
             cx.notify();
         }
-    }
-
-    // lint: expect(module_cycle)
-    pub(crate) const fn resolved_settings(&self) -> Option<&Arc<LanguageSettings>> {
-        self.resolved_settings.as_ref()
     }
 
     /// Retrieve a snapshot of the buffer's current state. This is computationally
@@ -709,7 +558,7 @@ impl Buffer {
             language: self.language.clone(),
             non_text_state_update_count: self.non_text_state_update_count,
             capability: self.capability,
-            resolved_settings: self.resolved_settings.clone(),
+            settings: Arc::clone(&self.settings),
         }
     }
 
@@ -758,7 +607,7 @@ impl Buffer {
         Self::invalidate_tree_sitter_data(&mut self.tree_sitter_data, self.text.snapshot());
         let old_language = mem::replace(&mut self.language, language);
         self.refresh_fallback_highlighter(cx);
-        self.refresh_resolved_settings(cx);
+        self.refresh_settings(cx);
         self.was_changed();
         self.reparse(cx, may_block);
         let has_fresh_language = self.language.is_some() && old_language.is_none_or(|old| old == *PLAIN_TEXT);
@@ -934,7 +783,7 @@ impl Buffer {
         }
         if file_changed {
             self.refresh_fallback_highlighter(cx);
-            self.refresh_resolved_settings(cx);
+            self.refresh_settings(cx);
             self.was_changed();
             self.non_text_state_update_count += 1;
             if was_dirty != self.is_dirty() {
@@ -1441,7 +1290,6 @@ impl Buffer {
             let mut new_text = new_text.as_ref().to_owned();
             let line_ending = LineEnding::detect(&new_text);
             LineEnding::normalize(&mut new_text);
-            // lint: expect(module_cycle)
             let edits = text_diff(&old_text, &new_text);
             Diff { base_version, line_ending, edits }
         })
@@ -2258,7 +2106,6 @@ impl BufferSnapshot {
     /// and language preferences.
     pub fn language_indent_size_at<T: ToOffset>(&self, position: T, cx: &App) -> IndentSize {
         let settings = self.settings_at(position, cx);
-        // lint: expect(module_cycle)
         if settings.hard_tabs { IndentSize::tab() } else { IndentSize::spaces(settings.tab_size.get()) }
     }
 
@@ -2771,11 +2618,6 @@ impl BufferSnapshot {
         })
     }
 
-    // lint: expect(module_cycle)
-    pub(crate) const fn resolved_settings(&self) -> Option<&Arc<LanguageSettings>> {
-        self.resolved_settings.as_ref()
-    }
-
     /// Returns the main [`Language`].
     pub const fn language(&self) -> Option<&Arc<Language>> {
         self.language.as_ref()
@@ -2787,10 +2629,17 @@ impl BufferSnapshot {
     }
 
     /// Returns the settings for the language at the given location.
-    // lint: expect(module_cycle)
-    pub fn settings_at<'a, D: ToOffset>(&'a self, position: D, cx: &'a App) -> Arc<LanguageSettings> {
-        // lint: expect(module_cycle)
-        LanguageSettings::for_buffer_snapshot(self, Some(position.to_offset(self)), cx)
+    pub fn settings_at<D: ToOffset>(&self, position: D, cx: &App) -> Arc<LanguageSettings> {
+        let language = self.language_at(position);
+        if language == self.language() {
+            return Arc::clone(&self.settings);
+        }
+        all_language_settings(cx).language(language.map(|language| language.name()).as_ref())
+    }
+
+    /// Returns the settings for the buffer's language.
+    pub const fn settings(&self) -> &Arc<LanguageSettings> {
+        &self.settings
     }
 
     pub fn char_classifier_at<T: ToOffset>(&self, point: T) -> CharClassifier {
@@ -3467,12 +3316,6 @@ impl BufferSnapshot {
         (spell, nospell)
     }
 
-    // lint: expect(module_cycle)
-    pub fn runnable_ranges(&self, offset_range: Range<usize>) -> impl Iterator<Item = RunnableRange> + '_ {
-        // lint: expect(module_cycle)
-        runnable::runnable_ranges(self, offset_range)
-    }
-
     /// Returns if the buffer contains any diagnostics.
     pub fn has_diagnostics(&self) -> bool {
         !self.diagnostics.is_empty()
@@ -3688,7 +3531,7 @@ impl Clone for BufferSnapshot {
             fallback_highlighter: self.fallback_highlighter.clone(),
             non_text_state_update_count: self.non_text_state_update_count,
             capability: self.capability,
-            resolved_settings: self.resolved_settings.clone(),
+            settings: Arc::clone(&self.settings),
         }
     }
 }
@@ -4090,64 +3933,6 @@ fn contiguous_ranges(values: impl Iterator<Item = u32>, max_len: usize) -> impl 
             }
         }
     })
-}
-
-#[derive(Clone, Default, Debug)]
-pub struct CharClassifier {
-    scope: Option<LanguageScope>,
-    scope_context: Option<CharScopeContext>,
-    ignore_punctuation: bool,
-}
-
-impl CharClassifier {
-    pub const fn new(scope: Option<LanguageScope>) -> Self {
-        Self { scope, scope_context: None, ignore_punctuation: false }
-    }
-
-    pub fn scope_context(self, scope_context: Option<CharScopeContext>) -> Self {
-        Self { scope_context, ..self }
-    }
-
-    pub fn is_whitespace(&self, c: char) -> bool {
-        self.kind(c) == CharKind::Whitespace
-    }
-
-    pub fn is_word(&self, c: char) -> bool {
-        self.kind(c) == CharKind::Word
-    }
-
-    pub fn is_punctuation(&self, c: char) -> bool {
-        self.kind(c) == CharKind::Punctuation
-    }
-
-    fn kind_with(&self, c: char, ignore_punctuation: bool) -> CharKind {
-        if c.is_alphanumeric() || c == '_' {
-            return CharKind::Word;
-        }
-
-        if let Some(scope) = &self.scope {
-            let characters = match self.scope_context {
-                Some(CharScopeContext::Completion) => scope.completion_query_characters(),
-                Some(CharScopeContext::LinkedEdit) => scope.linked_edit_characters(),
-                None => scope.word_characters(),
-            };
-            if let Some(characters) = characters
-                && characters.contains(&c)
-            {
-                return CharKind::Word;
-            }
-        }
-
-        if c.is_whitespace() {
-            return CharKind::Whitespace;
-        }
-
-        if ignore_punctuation { CharKind::Word } else { CharKind::Punctuation }
-    }
-
-    pub fn kind(&self, c: char) -> CharKind {
-        self.kind_with(c, self.ignore_punctuation)
-    }
 }
 
 /// Find all of the ranges of whitespace that occur at the ends of lines

@@ -3151,7 +3151,7 @@ impl Editor {
             let buffer = buffer.read(cx);
             let language = buffer.language().map(|language| language.name());
             if let hash_map::Entry::Vacant(v) = acc.entry(language) {
-                v.insert(LanguageSettings::for_buffer(buffer, cx));
+                v.insert(Arc::clone(buffer.settings()));
             }
             acc
         })

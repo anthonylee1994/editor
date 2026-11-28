@@ -91,7 +91,6 @@ use language::DiskState;
 use language::LanguageAwareStyling;
 use language::OffsetRangeExt as _;
 use language::OutlineItem;
-use language::language_settings::LanguageSettings;
 use project::File;
 use project::Project;
 use project::ProjectPath;
@@ -4537,9 +4536,10 @@ fn subscribe_for_editor_events(
                                 let editor_buffer = editor.read(cx).buffer().read(cx);
                                 let mut invalidated = false;
                                 for (buffer_id, outlines) in &mut outline_panel.buffers {
-                                    if editor_buffer.buffer(*buffer_id).is_some_and(|buffer| {
-                                        LanguageSettings::for_buffer(buffer.read(cx), cx).lsp_document_symbols
-                                    }) {
+                                    if editor_buffer
+                                        .buffer(*buffer_id)
+                                        .is_some_and(|buffer| buffer.read(cx).settings().lsp_document_symbols)
+                                    {
                                         outlines.invalidate_outlines();
                                         invalidated = true;
                                     }

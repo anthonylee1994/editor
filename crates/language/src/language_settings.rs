@@ -17,10 +17,7 @@ use gpui::Rgba;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
-use text::ToOffset;
 
-use crate::Buffer;
-use crate::BufferSnapshot;
 use crate::LanguageName;
 
 pub const INDENT_GUIDES: IndentGuideSettings =
@@ -129,51 +126,6 @@ impl IndentGuideSettings {
 }
 
 impl LanguageSettings {
-    pub fn for_buffer(buffer: &Buffer, cx: &App) -> Arc<LanguageSettings> {
-        Self::resolve(Some(buffer), None, cx)
-    }
-
-    pub fn for_buffer_at<D: ToOffset>(buffer: &Buffer, position: D, cx: &App) -> Arc<LanguageSettings> {
-        let language = buffer.language_at(position);
-        Self::resolve(Some(buffer), language.map(|l| l.name()).as_ref(), cx)
-    }
-
-    pub fn for_buffer_snapshot(buffer: &BufferSnapshot, offset: Option<usize>, cx: &App) -> Arc<LanguageSettings> {
-        let language = if let Some(offset) = offset { buffer.language_at(offset) } else { buffer.language() };
-
-        if let Some(resolved) = buffer.resolved_settings()
-            && language == buffer.language()
-        {
-            return Arc::clone(resolved);
-        }
-
-        AllLanguageSettings::get_global(cx).language(language.map(|l| l.name()).as_ref())
-    }
-
-    fn resolve(buffer: Option<&Buffer>, override_language: Option<&LanguageName>, cx: &App) -> Arc<LanguageSettings> {
-        let Some(buffer) = buffer else {
-            return AllLanguageSettings::get_global(cx).language(override_language);
-        };
-
-        if let Some(resolved) = buffer.resolved_settings()
-            && override_language.is_none_or(|language| Some(language) == buffer.language().map(|l| l.name()).as_ref())
-        {
-            return Arc::clone(resolved);
-        }
-
-        Self::resolve_uncached(buffer, override_language, cx)
-    }
-
-    pub(crate) fn resolve_uncached(
-        buffer: &Buffer,
-        override_language: Option<&LanguageName>,
-        cx: &App,
-    ) -> Arc<LanguageSettings> {
-        let buffer_language = buffer.language().map(|l| l.name());
-        let language_name = override_language.or(buffer_language.as_ref());
-        AllLanguageSettings::get_global(cx).language(language_name)
-    }
-
     /// Settings for buffers without a language or with an unregistered one.
     pub fn fallback() -> Self {
         Self {

@@ -236,7 +236,7 @@ impl LocalLspStore {
                             .map(|(adapter, lsp)| (Arc::clone(adapter), Arc::clone(lsp)))
                             .collect::<Vec<_>>()
                     };
-                let settings = LanguageSettings::for_buffer(buffer, cx);
+                let settings = Arc::clone(buffer.settings());
                 let request_timeout = LSP_REQUEST_TIMEOUT;
                 (adapters_and_servers, settings, request_timeout)
             })
@@ -1050,7 +1050,7 @@ impl LocalLspStore {
 
 impl LspStore {
     pub(crate) fn supports_range_formatting(&self, buffer: &Entity<Buffer>, cx: &App) -> bool {
-        let settings = LanguageSettings::for_buffer(buffer.read(cx), cx);
+        let settings = buffer.read(cx).settings();
         {
             match &settings.formatter {
                 Formatter::Auto => {
@@ -1125,9 +1125,7 @@ impl LspStore {
         cx: &mut Context<Self>,
     ) -> Task<Result<Option<Transaction>>> {
         let autoindent_applied = buffer.update(cx, |buffer, _| buffer.wait_for_autoindent_applied());
-        let options = buffer.update(cx, |buffer, cx| {
-            lsp_formatting_options(LanguageSettings::for_buffer_at(buffer, position, cx).as_ref())
-        });
+        let options = buffer.update(cx, |buffer, cx| lsp_formatting_options(buffer.settings_at(position, cx).as_ref()));
 
         cx.spawn(async move |this, cx| {
             // The trigger position predates autoindent; if autoindent inserted whitespace exactly

@@ -48,7 +48,6 @@ use super::InsertTextFormat;
 use super::InsertTextMode;
 use super::Itertools as _;
 use super::LanguageServerId;
-use super::LanguageSettings;
 use super::LinkedEdits;
 use super::LspAction;
 use super::MultiBufferOffset;
@@ -249,7 +248,7 @@ impl Editor {
         let position = self.selections.newest_anchor().head();
         let (buffer, buffer_position) = self.buffer.read(cx).text_anchor_for_position(position, cx)?;
 
-        let settings = LanguageSettings::for_buffer_at(buffer.read(cx), buffer_position, cx);
+        let settings = buffer.read(cx).settings_at(buffer_position, cx);
         if !settings.use_on_type_format {
             return None;
         }

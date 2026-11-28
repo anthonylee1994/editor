@@ -152,7 +152,6 @@ use language::LanguageAwareStyling;
 use language::Point;
 use language::Subscription as BufferSubscription;
 use language::language_settings::AllLanguageSettings;
-use language::language_settings::LanguageSettings;
 use multi_buffer::Anchor;
 use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::MultiBuffer;
@@ -1143,7 +1142,7 @@ impl DisplayMap {
 
     fn tab_size(buffer: &Entity<MultiBuffer>, cx: &App) -> NonZeroU32 {
         if let Some(buffer) = buffer.read(cx).as_singleton().map(|buffer| buffer.read(cx)) {
-            LanguageSettings::for_buffer(buffer, cx).tab_size
+            buffer.settings().tab_size
         } else {
             AllLanguageSettings::get_global(cx).fallback.tab_size
         }
