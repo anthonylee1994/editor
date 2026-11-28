@@ -170,6 +170,7 @@ use workspace::notifications::simple_message_notification::MessageNotification;
 use worktree::CreatedEntry;
 
 use crate::ProjectPanel;
+use crate::RemovalPrompt;
 
 enum Operation {
     Trash(ProjectPath),
@@ -831,8 +832,7 @@ impl Inner {
     where
         S: AsRef<str>,
     {
-        // lint: expect(module_cycle)
-        let prompt = ProjectPanel::build_removal_prompt(names, dirty_buffers);
+        let prompt = RemovalPrompt::new(names, dirty_buffers);
         let answer = self
             .panel
             .update_in(cx, |_panel, window, _| {

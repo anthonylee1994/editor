@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::ops::Neg as _;
 use std::ops::Range;
 use std::path::Path;
@@ -7,9 +6,7 @@ use std::time::Duration;
 
 use editor::items::entry_diagnostic_aware_icon_decoration_and_color;
 use editor::items::entry_diagnostic_aware_icon_name_and_color;
-use editor::items::entry_git_aware_label_color;
 use file_icons::FileIcons;
-use git::status::GitSummary;
 use gpui::Action as _;
 use gpui::AnyElement;
 use gpui::App;
@@ -47,10 +44,8 @@ use gpui::size;
 use gpui::transparent_white;
 use gpui::uniform_list;
 use project::Entry;
-use project::EntryKind;
 use project::ProjectEntryId;
 use project::Worktree;
-use project::WorktreeId;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use ui::DecoratedIcon;
@@ -86,7 +81,6 @@ use ui::prelude::h_flex;
 use ui::prelude::v_flex;
 use util::ResultExt as _;
 use util::paths::PathExt as _;
-use util::rel_path::RelPath;
 use workspace::DraggedSelection;
 use workspace::SelectedEntry;
 
@@ -103,38 +97,9 @@ use super::ProjectPanel;
 use super::StickyDetails;
 use super::TITLE_TOOLTIP_DELAY;
 use super::ValidationState;
-use super::entry_file_name;
 use super::last_entry_in_subtree;
 
 impl ProjectPanel {
-    fn calculate_depth_and_difference(
-        entry: &Entry,
-        visible_worktree_entries: &HashSet<Arc<RelPath>>,
-    ) -> (usize, usize) {
-        let (depth, difference) = entry
-            .path
-            .ancestors()
-            .skip(1) // Skip the entry itself
-            .find_map(|ancestor| {
-                if let Some(parent_entry) = visible_worktree_entries.get(ancestor) {
-                    let entry_path_components_count = entry.path.components().count();
-                    let parent_path_components_count = parent_entry.components().count();
-                    let difference = entry_path_components_count - parent_path_components_count;
-                    let depth = parent_entry
-                        .ancestors()
-                        .skip(1)
-                        .filter(|ancestor| visible_worktree_entries.contains(*ancestor))
-                        .count();
-                    Some((depth + 1, difference))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_else(|| (0, entry.path.components().count()));
-
-        (depth, difference)
-    }
-
     fn highlight_entry_for_selection_drag(
         &self,
         target_entry: &Entry,
@@ -858,104 +823,6 @@ impl ProjectPanel {
                 })
             })
             .child(Label::new(delimiter.clone()).single_line().color(filename_text_color))
-    }
-
-    pub(super) fn entry_icon(entry: &Entry, is_expanded: bool, cx: &App) -> Option<SharedString> {
-        match entry.kind {
-            EntryKind::File => FileIcons::get_icon(entry.path.as_std_path(), cx),
-            EntryKind::UnloadedDir | EntryKind::PendingDir | EntryKind::Dir => {
-                FileIcons::get_folder_icon(is_expanded, entry.path.as_std_path(), cx)
-            }
-        }
-    }
-
-    pub(super) fn details_for_entry(
-        &self,
-        entry: &Entry,
-        worktree_id: WorktreeId,
-        root_name: &RelPath,
-        entries_paths: &HashSet<Arc<RelPath>>,
-        git_status: GitSummary,
-        sticky: Option<StickyDetails>,
-        _window: &mut Window,
-        cx: &Context<Self>,
-    ) -> EntryDetails {
-        let expanded_entry_ids = self.state.expanded_dir_ids.get(&worktree_id).map_or(&[][..], Vec::as_slice);
-        let is_expanded = expanded_entry_ids.binary_search(&entry.id).is_ok();
-
-        let mut icon = Self::entry_icon(entry, is_expanded, cx);
-        let (depth, difference) = ProjectPanel::calculate_depth_and_difference(entry, entries_paths);
-        let depth = depth
-            + self
-                .state
-                .visible_entries
-                .iter()
-                .find(|visible| visible.worktree_id == worktree_id)
-                .map_or(0, |visible| visible.depth_offset);
-
-        let library_name = if entry.path.is_empty() {
-            self.project
-                .read(cx)
-                .worktree_for_id(worktree_id, cx)
-                .and_then(|worktree| worktree.read(cx).library_name().cloned())
-        } else {
-            None
-        };
-        if library_name.is_some() {
-            icon = Some(IconName::Box.path().into());
-        }
-
-        let filename = if let Some(library_name) = library_name {
-            library_name.to_string()
-        } else if difference > 1 {
-            entry.path.last_n_components(difference).map_or(String::new(), |suffix| suffix.display().to_owned())
-        } else {
-            entry_file_name(entry, root_name).to_owned()
-        };
-
-        let selection = SelectedEntry { worktree_id, entry_id: entry.id };
-        let is_marked = self.marked_entries.contains(&selection);
-        let is_selected = self.selection == Some(selection);
-
-        let diagnostic_severity = self.diagnostics.get(&(worktree_id, Arc::clone(&entry.path))).copied();
-
-        let diagnostic_count = self.diagnostic_counts.get(&(worktree_id, Arc::clone(&entry.path))).copied();
-
-        let diagnostic_mark = if icon.is_some() {
-            entry_diagnostic_aware_icon_decoration_and_color(diagnostic_severity).map(|(kind, _)| {
-                DiagnosticMark::OnIcon(if entry.kind.is_file() { kind } else { IconDecorationKind::Dot })
-            })
-        } else {
-            entry_diagnostic_aware_icon_name_and_color(diagnostic_severity)
-                .map(|(name, _)| DiagnosticMark::Standalone(name))
-        };
-
-        let filename_text_color = entry_git_aware_label_color(git_status, entry.is_ignored, is_marked);
-
-        let is_cut = self.clipboard.as_ref().is_some_and(|e| e.is_cut() && e.items().contains(&selection));
-
-        EntryDetails {
-            filename,
-            icon,
-            path: Arc::clone(&entry.path),
-            depth,
-            kind: entry.kind,
-            is_ignored: entry.is_ignored,
-            is_expanded,
-            is_selected,
-            is_marked,
-            is_editing: false,
-            is_processing: false,
-            is_cut,
-            sticky,
-            filename_text_color,
-            diagnostic_severity,
-            diagnostic_mark,
-            diagnostic_count,
-            git_status,
-            worktree_id,
-            canonical_path: entry.canonical_path.clone(),
-        }
     }
 
     fn find_active_indent_guide(&self, indent_guides: &[IndentGuideLayout], cx: &App) -> Option<usize> {

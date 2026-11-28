@@ -303,6 +303,25 @@ enum ClipboardEntry {
     Cut(BTreeSet<SelectedEntry>),
 }
 
+impl ClipboardEntry {
+    const fn is_cut(&self) -> bool {
+        matches!(self, Self::Cut { .. })
+    }
+
+    const fn items(&self) -> &BTreeSet<SelectedEntry> {
+        match self {
+            ClipboardEntry::Copied(entries) | ClipboardEntry::Cut(entries) => entries,
+        }
+    }
+
+    fn into_copy_entry(self) -> Self {
+        match self {
+            ClipboardEntry::Copied(_) => self,
+            ClipboardEntry::Cut(entries) => ClipboardEntry::Copied(entries),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum EntryTransferOperation {
     Copy,
@@ -633,6 +652,54 @@ enum TrashEntryOutcome {
 struct RemovalPrompt {
     message: String,
     confirmation_label: &'static str,
+}
+
+impl RemovalPrompt {
+    /// Builds the confirmation prompt shared by direct removal and undo/redo.
+    ///
+    /// The `names` slice must contain every path being removed, and this
+    /// function will apply markdown formatting and display truncation. The
+    /// `dirty_buffers` parameter should be the number of those paths that have
+    /// unsaved changes.
+    fn new<S>(names: &[S], dirty_buffers: usize) -> Self
+    where
+        S: AsRef<str>,
+    {
+        let message_start = "Do you want to delete";
+
+        let mut message = if let [name] = names {
+            format!("{message_start} {}?", MarkdownInlineCode(name.as_ref()))
+        } else {
+            const CUTOFF_POINT: usize = 10;
+            let mut listed_names = names
+                .iter()
+                .take(CUTOFF_POINT)
+                .map(|name| MarkdownInlineCode(name.as_ref()).to_string())
+                .collect::<Vec<_>>();
+            let omitted_count = names.len().saturating_sub(CUTOFF_POINT);
+            if omitted_count == 1 {
+                listed_names.push(".. 1 file not shown".into());
+            } else if omitted_count > 1 {
+                listed_names.push(format!(".. {omitted_count} files not shown"));
+            }
+
+            format!("{message_start} the following {} files?\n{}", names.len(), listed_names.join("\n"))
+        };
+        match dirty_buffers {
+            0 => {}
+            1 if names.len() == 1 => {
+                message.push_str("\n\nIt has unsaved changes, which will be lost.");
+            }
+            1 => {
+                message.push_str("\n\n1 of these has unsaved changes, which will be lost.");
+            }
+            dirty_buffers => {
+                util::write_str!(message, "\n\n{dirty_buffers} of these have unsaved changes, which will be lost.");
+            }
+        }
+
+        Self { message, confirmation_label: "Delete" }
+    }
 }
 
 impl ProjectPanel {
@@ -2728,8 +2795,12 @@ mod tests {
     use super::EntryKind;
     use super::GitEntry;
     use super::GitSummary;
+    use super::HashSet;
+    use super::MarkdownInlineCode;
     use super::ProjectEntryId;
+    use super::ProjectPanel;
     use super::RelPath;
+    use super::RemovalPrompt;
     use super::context_menu_placement;
     use super::last_entry_in_subtree;
     use super::libraries_header_entry;
@@ -2738,6 +2809,46 @@ mod tests {
     use super::size;
     use super::sort_worktree_entries;
     use super::strongest_diagnostic_severity;
+
+    #[test]
+    fn removal_prompt_new_works() {
+        let code = |name: &str| MarkdownInlineCode(name).to_string();
+
+        let single = RemovalPrompt::new(&["a.rs"], 1);
+        assert_eq!(
+            single.message,
+            format!("Do you want to delete {}?\n\nIt has unsaved changes, which will be lost.", code("a.rs"))
+        );
+        assert_eq!(single.confirmation_label, "Delete");
+
+        let pair = RemovalPrompt::new(&["a.rs", "b.rs"], 0);
+        assert_eq!(
+            pair.message,
+            format!("Do you want to delete the following 2 files?\n{}\n{}", code("a.rs"), code("b.rs"))
+        );
+
+        let names = (0..12).map(|ix| format!("{ix}.rs")).collect::<Vec<_>>();
+        let many = RemovalPrompt::new(&names, 3);
+        assert!(many.message.starts_with("Do you want to delete the following 12 files?\n"));
+        assert!(many.message.contains(&code("9.rs")));
+        assert!(!many.message.contains(&code("10.rs")));
+        assert!(many.message.ends_with(".. 2 files not shown\n\n3 of these have unsaved changes, which will be lost."));
+    }
+
+    #[test]
+    fn calculate_depth_and_difference_works() {
+        let entry =
+            |path: &str| Entry { path: RelPath::new_test(path).into_owned().into(), ..libraries_header_entry().entry };
+        // `a/b` is folded away, so `a/b/c` hangs directly under `a`.
+        let visible = ["a", "a/b/c", "a/b/c/d"]
+            .into_iter()
+            .map(|path| RelPath::new_test(path).into_owned().into())
+            .collect::<HashSet<_>>();
+
+        assert_eq!(ProjectPanel::calculate_depth_and_difference(&entry("a"), &visible), (0, 1));
+        assert_eq!(ProjectPanel::calculate_depth_and_difference(&entry("a/b/c"), &visible), (1, 2));
+        assert_eq!(ProjectPanel::calculate_depth_and_difference(&entry("a/b/c/d"), &visible), (2, 1));
+    }
 
     #[test]
     fn last_entry_in_subtree_works() {

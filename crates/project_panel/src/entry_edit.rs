@@ -24,7 +24,6 @@ use ui::prelude::Icon;
 use ui::prelude::IconName;
 use ui::prelude::IconSize;
 use util::ResultExt as _;
-use util::markdown::MarkdownInlineCode;
 use util::paths::compare_paths;
 use util::rel_path::RelPath;
 use workspace::OpenOptions;
@@ -473,52 +472,6 @@ impl ProjectPanel {
         self.rename_impl(None, window, cx);
     }
 
-    /// Builds the confirmation prompt shared by direct removal and undo/redo.
-    ///
-    /// The `names` slice must contain every path being removed, and this
-    /// function will apply markdown formatting and display truncation. The
-    /// `dirty_buffers` parameter should be the number of those paths that have
-    /// unsaved changes.
-    pub(super) fn build_removal_prompt<S>(names: &[S], dirty_buffers: usize) -> RemovalPrompt
-    where
-        S: AsRef<str>,
-    {
-        let message_start = "Do you want to delete";
-
-        let mut message = if let [name] = names {
-            format!("{message_start} {}?", MarkdownInlineCode(name.as_ref()))
-        } else {
-            const CUTOFF_POINT: usize = 10;
-            let mut listed_names = names
-                .iter()
-                .take(CUTOFF_POINT)
-                .map(|name| MarkdownInlineCode(name.as_ref()).to_string())
-                .collect::<Vec<_>>();
-            let omitted_count = names.len().saturating_sub(CUTOFF_POINT);
-            if omitted_count == 1 {
-                listed_names.push(".. 1 file not shown".into());
-            } else if omitted_count > 1 {
-                listed_names.push(format!(".. {omitted_count} files not shown"));
-            }
-
-            format!("{message_start} the following {} files?\n{}", names.len(), listed_names.join("\n"))
-        };
-        match dirty_buffers {
-            0 => {}
-            1 if names.len() == 1 => {
-                message.push_str("\n\nIt has unsaved changes, which will be lost.");
-            }
-            1 => {
-                message.push_str("\n\n1 of these has unsaved changes, which will be lost.");
-            }
-            dirty_buffers => {
-                util::write_str!(message, "\n\n{dirty_buffers} of these have unsaved changes, which will be lost.");
-            }
-        }
-
-        RemovalPrompt { message, confirmation_label: "Delete" }
-    }
-
     /// Moves the selection to the system trash and records it for undo.
     pub(super) fn delete(&mut self, action: &Delete, window: &mut Window, cx: &mut Context<ProjectPanel>) {
         (|| {
@@ -547,7 +500,7 @@ impl ProjectPanel {
                 None
             } else {
                 let names = file_paths.iter().map(|(_, _, name)| name.as_str()).collect::<Vec<_>>();
-                let prompt = ProjectPanel::build_removal_prompt(&names, dirty_buffers);
+                let prompt = RemovalPrompt::new(&names, dirty_buffers);
 
                 Some(window.prompt(PromptLevel::Info, &prompt.message, None, &[prompt.confirmation_label, "Cancel"]))
             };

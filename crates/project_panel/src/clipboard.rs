@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use anyhow::Context as _;
 use anyhow::Result;
 use gpui::App;
 use gpui::ClipboardEntry as GpuiClipboardEntry;
@@ -10,13 +12,17 @@ use gpui::ClipboardItem;
 use gpui::Context;
 use gpui::Entity;
 use gpui::ExternalPaths;
+use gpui::PromptLevel;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::Window;
 use project::Entry;
+use project::ProjectEntryId;
 use project::ProjectPath;
 use project::Worktree;
 use util::ResultExt as _;
+use util::TryFutureExt as _;
+use util::markdown::MarkdownInlineCode;
 use util::rel_path::RelPath;
 use workspace::SelectedEntry;
 use workspace::notifications::NotifyResultExt as _;
@@ -117,13 +123,105 @@ impl ProjectPanel {
         {
             let target_entry_id = self.selection.map(|s| s.entry_id).or(self.state.last_worktree_root_id);
             if let Some(entry_id) = target_entry_id {
-                // lint: expect(module_cycle)
-                self.drop_external_files(external_paths.paths(), entry_id, window, cx);
+                self.import_external_files(external_paths.paths(), entry_id, window, cx);
             }
             return;
         }
 
         self.paste_from_internal_clipboard(window, cx);
+    }
+
+    fn import_external_files(&self, paths: &[PathBuf], entry_id: ProjectEntryId, window: &Window, cx: &Context<Self>) {
+        let mut paths: Vec<Arc<Path>> = paths.iter().map(|path| Arc::from(path.clone())).collect();
+
+        let open_file_after_drop = paths.len() == 1 && paths[0].is_file();
+
+        let Some((target_directory, worktree)) = (|| {
+            let project = self.project.read(cx);
+            let worktree = project.worktree_for_entry(entry_id, cx)?;
+            let entry = worktree.read(cx).entry_for_id(entry_id)?;
+            let path = Arc::clone(&entry.path);
+            let target_directory = if entry.is_dir() { path } else { path.parent()?.into() };
+            Some((target_directory, worktree))
+        })() else {
+            return;
+        };
+
+        let mut paths_to_replace = Vec::new();
+        for path in &paths {
+            if let Some(name) = path.file_name()
+                && let Some(name) = name.to_str()
+            {
+                let target_path =
+                    target_directory.join(RelPath::from_unix_str(name).expect("file name is a valid relative path"));
+                if worktree.read(cx).entry_for_path(&target_path).is_some() {
+                    paths_to_replace.push((name.to_owned(), Arc::clone(path)));
+                }
+            }
+        }
+
+        cx.spawn_in(window, async move |this, cx| {
+            async move {
+                for (filename, original_path) in &paths_to_replace {
+                    let prompt_message = format!(
+                        concat!(
+                            "A file or folder with name {} ",
+                            "already exists in the destination folder. ",
+                            "Do you want to replace it?"
+                        ),
+                        MarkdownInlineCode(filename)
+                    );
+                    let answer = cx
+                        .update(|window, _| {
+                            window.prompt(PromptLevel::Info, &prompt_message, None, &["Replace", "Cancel"])
+                        })?
+                        .await?;
+
+                    if answer == 1
+                        && let Some(item_idx) = paths.iter().position(|p| p == original_path)
+                    {
+                        paths.remove(item_idx);
+                    }
+                }
+
+                if paths.is_empty() {
+                    return Ok(());
+                }
+
+                let (worktree_id, task) = worktree.update(cx, |worktree, cx| {
+                    (worktree.id(), worktree.copy_external_entries(target_directory, paths, cx))
+                });
+
+                let opened_entries: Vec<_> = task.await.with_context(|| "failed to copy external paths")?;
+                this.update_in(cx, |this, window, cx| {
+                    let did_open = open_file_after_drop && !opened_entries.is_empty();
+                    if did_open {
+                        this.open_entry(opened_entries[0], true, false, cx);
+                    } else {
+                        let new_selection = opened_entries.last().map(|&entry_id| (worktree_id, entry_id));
+                        for &entry_id in &opened_entries {
+                            this.expand_entry(worktree_id, entry_id, cx);
+                        }
+                        this.marked_entries.clear();
+                        this.update_visible_entries(new_selection, false, false, window, cx);
+                    }
+
+                    let changes: Vec<Change> = opened_entries
+                        .iter()
+                        .filter_map(|entry_id| {
+                            worktree.read(cx).entry_for_id(*entry_id).map(|entry| {
+                                Change::Created(ProjectPath { worktree_id, path: Arc::clone(&entry.path) })
+                            })
+                        })
+                        .collect();
+
+                    this.undo_manager.record(changes).log_err();
+                })
+            }
+            .log_err()
+            .await
+        })
+        .detach();
     }
 
     fn paste_from_internal_clipboard(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -329,24 +427,5 @@ impl ProjectPanel {
             return true;
         }
         self.external_paths_from_system_clipboard(cx).is_some()
-    }
-}
-
-impl ClipboardEntry {
-    pub(super) const fn is_cut(&self) -> bool {
-        matches!(self, Self::Cut { .. })
-    }
-
-    pub(super) const fn items(&self) -> &BTreeSet<SelectedEntry> {
-        match self {
-            ClipboardEntry::Copied(entries) | ClipboardEntry::Cut(entries) => entries,
-        }
-    }
-
-    fn into_copy_entry(self) -> Self {
-        match self {
-            ClipboardEntry::Copied(_) => self,
-            ClipboardEntry::Cut(entries) => ClipboardEntry::Copied(entries),
-        }
     }
 }

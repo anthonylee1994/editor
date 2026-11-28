@@ -1,11 +1,11 @@
 # Module cycles
 
 `cargo lint` rule `module_cycle`: sibling modules must not use each other in a circle. The sets below still do; each
-was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 971 lines in total. To work on
+was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 967 lines in total. To work on
 one, remove its markers and run `cargo lint`, which then prints the shortest circle.
 
-Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `ProjectPanel`,
-`LspStore`, `MultiBuffer`, `Workspace`), or core types that are mutually recursive (`App`, `Window`, `Context`,
+Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `LspStore`,
+`MultiBuffer`, `Workspace`), or core types that are mutually recursive (`App`, `Window`, `Context`,
 `Entity`). Each table lists the uses that were marked: fixing a set means removing those uses, not necessarily all of
 the set's uses.
 
@@ -205,18 +205,6 @@ Modules: `capabilities`, `diagnostics`, `dynamic_registration`, `file_watchers`,
 | `dynamic_registration` | `diagnostics` | 4 | `pull_document_diagnostics_for_server`, `clear_unregistered_diagnostics`, `lsp_workspace_diagnostics_refresh` |
 | `dynamic_registration` | `semantic_tokens` | 2 | `refresh_semantic_tokens` |
 | `file_watchers` | `dynamic_registration` | 2 | `did_change_watched_files` |
-
-## `project_panel`
-
-6 modules, 3 uses marked on 4 lines.
-
-Modules: `clipboard`, `drag`, `entry_edit`, `render`, `undo`, `visible_entries`.
-
-| From | To | Lines | Items |
-| --- | --- | --- | --- |
-| `clipboard` | `drag` | 1 | `drop_external_files` |
-| `undo` | `entry_edit` | 1 | `build_removal_prompt` |
-| `visible_entries` | `render` | 2 | `entry_icon`, `details_for_entry` |
 
 ## `workspace`
 
