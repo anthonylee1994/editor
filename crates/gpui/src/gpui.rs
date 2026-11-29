@@ -168,7 +168,6 @@ pub use elements::uniform_list;
 pub use executor::BackgroundExecutor;
 pub use executor::ForegroundExecutor;
 pub use executor::Priority;
-pub use executor::RunnableMeta;
 pub use executor::Scope;
 pub use executor::Task;
 pub use executor::TaskExt;
@@ -214,8 +213,6 @@ pub use global::ReadGlobal;
 pub use global::UpdateGlobal;
 // lint: expect(foreign_reexport)
 pub use gpui_macros::IntoElement;
-// lint: expect(foreign_reexport)
-pub use gpui_macros::Render;
 pub use input::ElementInputHandler;
 pub use input::EntityInputHandler;
 pub use interactive::ClickEvent;

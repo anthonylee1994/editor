@@ -1,5 +1,4 @@
 mod derive_into_element;
-mod derive_render;
 mod styles;
 
 use proc_macro::TokenStream;
@@ -9,12 +8,6 @@ use proc_macro::TokenStream;
 #[proc_macro_derive(IntoElement)]
 pub fn derive_into_element(input: TokenStream) -> TokenStream {
     derive_into_element::derive_into_element(input)
-}
-
-#[proc_macro_derive(Render)]
-#[doc(hidden)]
-pub fn derive_render(input: TokenStream) -> TokenStream {
-    derive_render::derive_render(input)
 }
 
 /// Used by GPUI to generate the style helpers.
