@@ -4,10 +4,10 @@ use std::path::Path;
 
 use git::RepoPath;
 use git::status::GitSummary;
+use path::rel_path::RelPath;
 use rustc_hash::FxHashMap;
+use sum_tree::Bias;
 use sum_tree::Cursor;
-use text::Bias;
-use util::rel_path::RelPath;
 use worktree::Entry;
 use worktree::PathProgress;
 use worktree::PathTarget;

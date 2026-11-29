@@ -1,34 +1,34 @@
 use std::rc::Rc;
 
 use gpui::AbsoluteLength;
+use gpui::AnyElement;
+use gpui::App;
 use gpui::AppContext as _;
 use gpui::Bounds;
+use gpui::Context;
 use gpui::DefiniteLength;
+use gpui::Div;
 use gpui::DragMoveEvent;
 use gpui::Empty;
 use gpui::Entity;
 use gpui::EntityId;
+use gpui::FluentBuilder as _;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement as _;
 use gpui::Length;
+use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Stateful;
+use gpui::StatefulInteractiveElement as _;
+use gpui::Styled as _;
 use gpui::WeakEntity;
+use gpui::Window;
+use gpui::div;
+use gpui::px;
 
 use super::table_row::IntoTableRow as _;
 use super::table_row::TableRow;
-use crate::AnyElement;
-use crate::App;
-use crate::Context;
-use crate::Div;
-use crate::FluentBuilder as _;
-use crate::InteractiveElement as _;
-use crate::IntoElement as _;
-use crate::ParentElement as _;
-use crate::Pixels;
-use crate::StatefulInteractiveElement as _;
-use crate::Styled as _;
-use crate::Window;
-use crate::div;
 use crate::h_flex;
-use crate::px;
 
 const RESIZE_COLUMN_WIDTH: f32 = 8.0;
 const RESIZE_DIVIDER_WIDTH: f32 = 1.0;

@@ -21,8 +21,6 @@ pub(crate) use corner_solver::inner_corner_radius;
 pub use highlight_contrast::ensure_highlight_contrast;
 pub use highlight_contrast::merge_highlight_backgrounds;
 pub use search_input::SearchInputWidth;
-pub use theme::contrast::apca_contrast;
-pub use theme::contrast::ensure_minimum_contrast;
 pub use window_drag::window_drag_area;
 pub use with_rem_size::WithRemSize;
 

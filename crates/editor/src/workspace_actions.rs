@@ -18,8 +18,6 @@ use gpui::WeakEntity;
 use gpui::Window;
 use itertools::Itertools as _;
 use language::Capability;
-use language::OffsetRangeExt as _;
-use language::Point;
 use multi_buffer::BufferOffset;
 use multi_buffer::EXCERPT_CONTEXT_LINES;
 use multi_buffer::MultiBuffer;
@@ -27,8 +25,10 @@ use multi_buffer::MultiBufferPoint;
 use multi_buffer::PathKey;
 use project::ProjectItem as _;
 use project::ProjectTransaction;
+use rope::Point;
 use rustc_hash::FxHashMap;
-use text::Bias;
+use sum_tree::Bias;
+use text::OffsetRangeExt as _;
 use workspace::CopyPath;
 use workspace::CopyRelativePath;
 use workspace::Item as _;
@@ -509,7 +509,7 @@ impl Editor {
                 if let Some(buffer) = self.buffer.read(cx).buffer(anchor.buffer_id) {
                     let buffer_snapshot = buffer.read(cx).snapshot();
                     let jump_to_point = if buffer_snapshot.can_resolve(&anchor) {
-                        language::ToPoint::to_point(&anchor, &buffer_snapshot)
+                        text::ToPoint::to_point(&anchor, &buffer_snapshot)
                     } else {
                         buffer_snapshot.clip_point(position, Bias::Left)
                     };
@@ -590,7 +590,7 @@ impl Editor {
                     for (buffer, (ranges, scroll_offset)) in new_selections_by_buffer {
                         let buffer_read = buffer.read(cx);
                         let (has_file, is_project_file) = if let Some(file) = buffer_read.file() {
-                            (true, project::File::from_dyn(Some(file)).is_some())
+                            (true, worktree::File::from_dyn(Some(file)).is_some())
                         } else {
                             (false, false)
                         };

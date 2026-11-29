@@ -5,6 +5,7 @@ use gpui::AnyElement;
 use gpui::App;
 use gpui::AvailableSpace;
 use gpui::Bounds;
+use gpui::DefiniteLength;
 use gpui::Edges;
 use gpui::Hitbox;
 use gpui::InteractiveElement as _;
@@ -21,7 +22,6 @@ use gpui::size;
 use itertools::Itertools as _;
 use theme::built_in::BUFFER_LINE_HEIGHT;
 use ui::POPOVER_Y_PADDING;
-use ui::prelude::DefiniteLength;
 
 use super::EditorElement;
 use super::EditorLayout;

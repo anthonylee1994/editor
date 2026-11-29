@@ -1,24 +1,24 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use gpui::App;
 use gpui::HighlightStyle;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
 use gpui::StyleRefinement;
+use gpui::Styled as _;
 use gpui::StyledText;
 use gpui::TextAlign;
+use gpui::Window;
+use gpui_shared_string::SharedString;
 
+use crate::Color;
+use crate::LabelCommon;
 use crate::LabelLike;
+use crate::LabelSize;
+use crate::LineHeightStyle;
 use crate::font;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::IntoElement;
-use crate::prelude::LabelCommon;
-use crate::prelude::LabelSize;
-use crate::prelude::LineHeightStyle;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
 use crate::utils::replace_control_characters;
 
 /// A struct representing a label element in the UI.
@@ -67,7 +67,7 @@ impl Label {
         self.base.base.style()
     }
 
-    gpui::margin_style_methods!({
+    gpui_macros::margin_style_methods!({
         visibility: pub
     });
 

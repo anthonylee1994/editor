@@ -111,7 +111,7 @@ impl EditorElement {
                     .snapshot
                     .buffer_snapshot()
                     .anchor_to_buffer_anchor(buffer_anchor)
-                    .is_some_and(|(_, buffer_snapshot)| project::File::from_dyn(buffer_snapshot.file()).is_some())
+                    .is_some_and(|(_, buffer_snapshot)| worktree::File::from_dyn(buffer_snapshot.file()).is_some())
                 {
                     let is_visible = editor.gutter_hover_button.0.is_some_and(|button| button.is_active);
 

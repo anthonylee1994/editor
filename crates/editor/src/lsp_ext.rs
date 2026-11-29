@@ -1,6 +1,7 @@
 use gpui::App;
 use gpui::Entity;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 use lsp::LanguageServerName;
 use project::LanguageServerToQuery;
 use project::LocationLink;
@@ -9,7 +10,6 @@ use project::lsp_store::lsp_ext_command::GetLspRunnables;
 use rustc_hash::FxHashMap;
 use task::SpawnInTerminal;
 use text::BufferId;
-use util::ResultExt as _;
 
 /// Runnables from the language servers in `task_sources`, for their buffers (or only `for_position`'s).
 pub(crate) fn lsp_tasks(

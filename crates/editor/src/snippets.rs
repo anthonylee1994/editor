@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 use gpui::Context;
 use gpui::Window;
+use gpui_util::post_inc;
 use language::AutoindentMode;
-use language::Point;
 use multi_buffer::Anchor;
 use multi_buffer::MultiBufferOffset;
+use rope::Point;
 use snippet::Snippet;
-use text::Bias;
-use util::post_inc;
+use sum_tree::Bias;
 
 use super::AutocloseRegion;
 use super::Editor;

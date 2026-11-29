@@ -10,12 +10,12 @@ use gpui::Task;
 use gpui::Window;
 use language::Buffer;
 use language::BufferSnapshot;
-use language::Point;
+use multi_buffer::EXCERPT_CONTEXT_LINES;
 use multi_buffer::PathKey;
+use rope::Point;
 use text::OffsetRangeExt as _;
 use text::ToOffset as _;
 
-use crate::EXCERPT_CONTEXT_LINES;
 use crate::Editor;
 use crate::HighlightKey;
 use crate::actions::ToggleTestReferences;

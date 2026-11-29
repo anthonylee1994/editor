@@ -1,20 +1,20 @@
+use gpui::App;
+use gpui::Div;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use icons::IconName;
+use ui::Color;
 use ui::HighlightedLabel;
-use ui::prelude::App;
-use ui::prelude::Color;
-use ui::prelude::Div;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::IntoElement;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::ParentElement as _;
-use ui::prelude::RenderOnce;
-use ui::prelude::Styled as _;
-use ui::prelude::Window;
-use ui::prelude::h_flex;
-use ui::prelude::v_flex;
+use ui::Icon;
+use ui::IconSize;
+use ui::LabelCommon as _;
+use ui::LabelSize;
+use ui::h_flex;
+use ui::v_flex;
 
 #[derive(Clone)]
 pub struct HighlightedMatchWithPaths {

@@ -1,9 +1,9 @@
 use std::cmp;
 
-use ui::prelude::Element;
-use ui::prelude::ElementId;
-use ui::prelude::IntoElement;
-use ui::prelude::px;
+use gpui::Element;
+use gpui::ElementId;
+use gpui::IntoElement;
+use gpui::px;
 
 use super::AnyElement;
 use super::App;

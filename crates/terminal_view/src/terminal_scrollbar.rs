@@ -3,13 +3,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::Bounds;
+use gpui::Pixels;
 use gpui::Point;
 use gpui::point;
+use gpui::px;
 use gpui::size;
 use terminal::Terminal;
-use ui::Pixels;
 use ui::ScrollableHandle;
-use ui::px;
 
 #[derive(Debug)]
 struct ScrollHandleState {

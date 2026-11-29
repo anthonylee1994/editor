@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use language_core::ManifestName;
 // Re-export ManifestName from language_core.
-pub use language_core::ManifestName;
-use util::rel_path::RelPath;
+use path::rel_path::RelPath;
 
 use crate::WorktreeId;
 

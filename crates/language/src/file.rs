@@ -6,7 +6,7 @@ use anyhow::Result;
 use fs::MTime;
 use gpui::App;
 use gpui::Task;
-use util::rel_path::RelPath;
+use path::rel_path::RelPath;
 
 use crate::WorktreeId;
 

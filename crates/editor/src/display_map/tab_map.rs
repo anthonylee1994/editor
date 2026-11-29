@@ -6,8 +6,8 @@ use std::ops::Range;
 use std::str;
 
 use language::LanguageAwareStyling;
-use language::Point;
 use multi_buffer::MultiBufferSnapshot;
+use rope::Point;
 use sum_tree::Bias;
 
 use super::Highlights;
@@ -518,7 +518,7 @@ pub(crate) struct TextSummary {
 
 impl<'a> From<&'a str> for TextSummary {
     fn from(text: &'a str) -> Self {
-        let sum = text::TextSummary::from(text);
+        let sum = rope::TextSummary::from(text);
 
         TextSummary {
             lines: sum.lines,

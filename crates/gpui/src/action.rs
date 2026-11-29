@@ -5,6 +5,7 @@ use std::fmt;
 use std::fmt::Debug;
 use std::fmt::Formatter;
 
+// lint: expect(foreign_reexport)
 pub use gpui_macros::Action;
 use gpui_util::TypeIdHashBuilder;
 pub use no_action::NoAction;
@@ -167,7 +168,7 @@ mod no_action {
     ///
     #[derive(Clone, Debug, PartialEq, Eq, gpui::Action)]
     #[action(namespace = ed, no_build)]
-    pub(crate) struct Unbind(pub(crate) gpui::SharedString);
+    pub(crate) struct Unbind(pub(crate) gpui_shared_string::SharedString);
 
     /// Returns whether or not this action represents a removed key binding.
     pub(crate) fn is_no_action(action: &dyn gpui::Action) -> bool {

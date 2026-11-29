@@ -85,7 +85,7 @@ mod tests {
 
     use language::RunContext;
 
-    use super::shell_block_task;
+    use crate::markdown::shell_block_task;
 
     #[test]
     fn shell_block_task_runs_code_from_env() {

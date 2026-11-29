@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::Context as _;
 use anyhow::Result;
 use gpui::Context;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use indexmap::IndexMap;
 use lsp::LanguageServer;
 use lsp::LanguageServerId;

@@ -2,53 +2,52 @@ use std::borrow::Cow;
 use std::str;
 use std::sync::Arc;
 
+use fs::Fs;
 use futures::FutureExt as _;
 use gpui::App;
 use language::ContextProvider;
 use language::Language;
-use language::LanguageConfig;
-use language::LanguageQueries;
 use language::LanguageRegistry;
 use language::LoadedLanguage;
 use language::LspAdapter;
-use language::ManifestName;
 use language::ManifestProvider;
 use language::PLAIN_TEXT;
 use language::language_settings::AllLanguageSettings;
 use language::language_settings::LanguageSettings;
 use language::language_settings::SemanticTokenRules;
+use language_core::LanguageConfig;
+use language_core::LanguageQueries;
+use language_core::ManifestName;
 use language_core::QueryFile;
 use language_core::QueryFileContents;
-use project::Fs;
 use project::library::LibraryProviders;
 use python::PyprojectTomlManifestProvider;
 use rust::CargoLibraryProvider;
 use rust::CargoManifestProvider;
 use rust_embed::RustEmbed;
 
-mod bash;
+pub mod bash;
 mod biome;
 mod css;
 mod diff;
 mod env;
 mod git_commit;
-mod go;
+pub mod go;
 mod html;
-mod json;
-mod markdown;
+pub mod json;
+pub mod markdown;
 mod npx;
-mod package_json;
+pub mod package_json;
 mod plain_text;
-mod python;
+pub mod python;
 mod rust;
 mod terraform;
 mod tombi;
 mod tsgo;
-mod typescript;
+pub mod typescript;
 mod yaml;
 
 pub(crate) use package_json::PackageJson;
-pub(crate) use package_json::PackageJsonData;
 
 pub fn init(languages: Arc<LanguageRegistry>, fs: Arc<Fs>, cx: &mut App) {
     let biome: Arc<dyn LspAdapter> = Arc::new(biome::BiomeLspAdapter::new(Arc::clone(&fs)));
@@ -173,18 +172,6 @@ fn assert_queries_compile(dir: &str, grammar: tree_sitter::Language) {
 /// The bundled language in `dir` (its config and queries) on `grammar`, without a registry.
 pub fn bundled_language(dir: &str, grammar: tree_sitter::Language) -> anyhow::Result<Language> {
     Language::new(load_config(dir), Some(grammar)).with_queries(load_queries(dir))
-}
-
-/// App-free task builders behind each language's `ContextProvider::runnables`.
-pub mod runnables {
-    pub use crate::bash::bash_tasks;
-    pub use crate::go::go_tasks;
-    pub use crate::json::composer_script_task;
-    pub use crate::json::package_script_task;
-    pub use crate::markdown::shell_block_task;
-    pub use crate::package_json::PackageJsonData;
-    pub use crate::python::python_tasks;
-    pub use crate::typescript::js_test_tasks;
 }
 
 #[cfg(test)]

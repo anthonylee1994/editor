@@ -183,7 +183,7 @@ mod tests {
         BufferSearchBar::register(&mut count);
 
         assert_eq!(PANE_ACTIONS.action_types().len(), count.0);
-        assert!(PANE_ACTIONS.action_types().contains(&TypeId::of::<crate::buffer_search::Deploy>()));
+        assert!(PANE_ACTIONS.action_types().contains(&TypeId::of::<actions::buffer_search::Deploy>()));
         assert!(PANE_ACTIONS.conditional().all(|conditional| !conditional));
     }
 }

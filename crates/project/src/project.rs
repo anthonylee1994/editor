@@ -44,24 +44,8 @@ use buffer_store::BufferStore;
 use buffer_store::BufferStoreEvent;
 pub use buffer_store::ProjectTransaction;
 pub use environment::ProjectEnvironment;
-pub use fs::CopyOptions;
-pub use fs::CreateOptions;
-pub use fs::Fs;
-pub use fs::JobEvent;
-pub use fs::JobId;
-pub use fs::JobInfo;
-pub use fs::MTime;
-pub use fs::Metadata;
-pub use fs::PathEvent;
-pub use fs::PathEventKind;
-pub use fs::RemoveOptions;
-pub use fs::RenameOptions;
+use fs::Fs;
 pub use fs::TrashId;
-pub use fs::TrashRestoreError;
-pub use fs::Watcher;
-pub use fs::copy_recursive;
-pub use fs::file_current_path;
-pub use fs::fs_watcher;
 use futures::StreamExt as _;
 use futures::future::try_join_all;
 pub use git_store::ConflictRegion;
@@ -80,28 +64,24 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::Hsla;
-use gpui::SharedString;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui_shared_string::SharedString;
 pub use image_store::ImageItem;
 use image_store::ImageItemEvent;
 pub(crate) use image_store::ImageStore;
 use image_store::ImageStoreEvent;
 use language::Buffer;
 use language::BufferEvent;
-use language::CodeLabel;
 use language::DiskState;
 use language::Language;
 use language::LanguageRegistry;
-pub use language::Location;
-use language::PointUtf16;
-use language::ToOffset;
-use language::ToPointUtf16;
-use language::Transaction;
-use language::Unclipped;
+use language::Location;
+use language::WorktreeId;
 use language::language_settings::InlayHintKind;
+use language_core::CodeLabel;
 use lsp::LanguageServerId;
 use lsp::LanguageServerName;
 use lsp::LanguageServerSelector;
@@ -135,8 +115,12 @@ use lsp_types::InsertTextMode;
 use lsp_types::request::Request;
 pub use manifest_tree::ManifestProvidersStore;
 pub(crate) use manifest_tree::ManifestTree;
+use path::rel_path::RelPath;
 pub use project_search::Search;
 pub use project_search::SearchResults;
+use rope::PointUtf16;
+use rope::Rope;
+use rope::Unclipped;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use search::SearchInputKind;
@@ -147,24 +131,18 @@ use snippet::Snippet;
 use terminals::Terminals;
 use text::Anchor;
 use text::BufferId;
-use text::Rope;
+use text::ToOffset;
+use text::ToPointUtf16;
+use text::Transaction;
 use util::paths::SanitizedPath;
-use util::rel_path::RelPath;
 use worktree::CreatedEntry;
-pub use worktree::Entry;
-pub use worktree::EntryKind;
-pub use worktree::FS_WATCH_LATENCY;
-pub use worktree::File;
-pub use worktree::PathChange;
-pub use worktree::ProjectEntryId;
+use worktree::Entry;
+use worktree::File;
+use worktree::ProjectEntryId;
 use worktree::Snapshot;
 use worktree::Traversal;
-pub use worktree::UpdatedEntriesSet;
-pub use worktree::UpdatedGitRepositoriesSet;
-pub use worktree::Worktree;
-pub use worktree::WorktreeId;
-pub use worktree::WorktreeSettings;
-pub use worktree::discover_root_repo_common_dir;
+use worktree::UpdatedEntriesSet;
+use worktree::Worktree;
 pub(crate) use worktree_store::WorktreePaths;
 use worktree_store::WorktreeStore;
 use worktree_store::WorktreeStoreEvent;
@@ -703,7 +681,7 @@ pub struct Symbol {
     pub path: SymbolLocation,
     pub label: CodeLabel,
     pub name: String,
-    pub kind: language::SymbolKind,
+    pub kind: language_core::SymbolKind,
     pub range: Range<Unclipped<PointUtf16>>,
     pub container_name: Option<String>,
 }
@@ -761,10 +739,10 @@ impl Eq for DocumentColor {}
 impl Hash for DocumentColor {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.lsp_range.hash(state);
-        util::canonical_float_bits(self.color.red).hash(state);
-        util::canonical_float_bits(self.color.green).hash(state);
-        util::canonical_float_bits(self.color.blue).hash(state);
-        util::canonical_float_bits(self.color.alpha).hash(state);
+        gpui_util::canonical_float_bits(self.color.red).hash(state);
+        gpui_util::canonical_float_bits(self.color.green).hash(state);
+        gpui_util::canonical_float_bits(self.color.blue).hash(state);
+        gpui_util::canonical_float_bits(self.color.alpha).hash(state);
         self.resolved.hash(state);
         self.color_presentations.hash(state);
     }

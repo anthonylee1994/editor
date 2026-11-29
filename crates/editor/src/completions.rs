@@ -3,18 +3,23 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::Context as _;
 use language::language_settings::COMPLETIONS;
+use lsp_types::CompletionContext;
+use multi_buffer::Anchor;
+use multi_buffer::AnchorRangeExt as _;
+use multi_buffer::BufferOffset;
+use multi_buffer::ExcerptRange;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::ToOffset;
 use snippet::Snippet;
+use sum_tree::Bias;
 use text::ToOffset as _;
 
-use super::Anchor;
-use super::AnchorRangeExt as _;
 use super::App;
 use super::AppContext as _;
 use super::Arc;
 use super::BTreeMap;
-use super::Bias;
 use super::Buffer;
-use super::BufferOffset;
 use super::BufferSnapshot;
 use super::CharClassifier;
 use super::CharKind;
@@ -23,7 +28,6 @@ use super::CodeAction;
 use super::CodeContextMenu;
 use super::CodeLabel;
 use super::Completion;
-use super::CompletionContext;
 use super::CompletionDisplayOptions;
 use super::CompletionDocumentation;
 use super::CompletionId;
@@ -42,7 +46,6 @@ use super::Context;
 use super::Editor;
 use super::EditorEvent;
 use super::Entity;
-use super::ExcerptRange;
 use super::FxHashMap;
 use super::InsertTextFormat;
 use super::InsertTextMode;
@@ -50,8 +53,6 @@ use super::Itertools as _;
 use super::LanguageServerId;
 use super::LinkedEdits;
 use super::LspAction;
-use super::MultiBufferOffset;
-use super::MultiBufferSnapshot;
 use super::Point;
 use super::Project;
 use super::Range;
@@ -70,7 +71,6 @@ use super::StringMatch;
 use super::StringMatchCandidate;
 use super::Task;
 use super::TextLayoutDetails;
-use super::ToOffset;
 use super::Window;
 use super::WordsCompletionMode;
 use super::WordsQuery;
@@ -188,7 +188,7 @@ impl Editor {
         let Some(project) = self.project() else {
             return false;
         };
-        let Some(buffer_file) = project::File::from_dyn(file) else {
+        let Some(buffer_file) = worktree::File::from_dyn(file) else {
             return false;
         };
         let Some(entry_id) = buffer_file.project_entry_id() else {
@@ -750,7 +750,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) -> Option<Task<Result<()>>> {
-        use language::ToOffset as _;
+        use text::ToOffset as _;
 
         let CodeContextMenu::Completions(completions_menu) = self.hide_context_menu(cx)? else {
             return None;
@@ -886,7 +886,7 @@ impl Editor {
                 })?;
             available_commands.contains(&lsp_command.command).then(|| CodeAction {
                 server_id: *server_id,
-                range: language::Anchor::min_min_range_for_buffer(buffer.buffer_id()),
+                range: text::Anchor::min_min_range_for_buffer(buffer.buffer_id()),
                 lsp_action: LspAction::Command(lsp_command.clone()),
                 resolved: false,
             })
@@ -963,16 +963,16 @@ pub(crate) trait CompletionProvider {
         _completions: Rc<RefCell<Box<[Completion]>>>,
         _completion_index: usize,
         _push_to_history: bool,
-        _all_commit_ranges: Vec<Range<language::Anchor>>,
+        _all_commit_ranges: Vec<Range<text::Anchor>>,
         _cx: &mut Context<Editor>,
-    ) -> Task<Result<Option<language::Transaction>>> {
+    ) -> Task<Result<Option<text::Transaction>>> {
         Task::ready(Ok(None))
     }
 
     fn is_completion_trigger(
         &self,
         buffer: &Entity<Buffer>,
-        position: language::Anchor,
+        position: text::Anchor,
         text: &str,
         trigger_in_words: bool,
         cx: &mut Context<Editor>,
@@ -1237,9 +1237,9 @@ impl CompletionProvider for Entity<Project> {
         completions: Rc<RefCell<Box<[Completion]>>>,
         completion_index: usize,
         push_to_history: bool,
-        all_commit_ranges: Vec<Range<language::Anchor>>,
+        all_commit_ranges: Vec<Range<text::Anchor>>,
         cx: &mut Context<Editor>,
-    ) -> Task<Result<Option<language::Transaction>>> {
+    ) -> Task<Result<Option<text::Transaction>>> {
         self.update(cx, |project, cx| {
             project.lsp_store().update(cx, |lsp_store, cx| {
                 lsp_store.apply_additional_edits_for_completion(
@@ -1257,7 +1257,7 @@ impl CompletionProvider for Entity<Project> {
     fn is_completion_trigger(
         &self,
         buffer: &Entity<Buffer>,
-        position: language::Anchor,
+        position: text::Anchor,
         text: &str,
         trigger_in_words: bool,
         cx: &mut Context<Editor>,

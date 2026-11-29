@@ -36,13 +36,13 @@ use gpui::AppContext as _;
 use gpui::AsyncApp;
 use gpui::Entity;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::BufferSnapshot;
-use language::Point;
+use path::rel_path::RelPath;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
-use text::Rope;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
 use worktree::Entry;
 use worktree::ProjectEntryId;
 use worktree::Snapshot;
@@ -450,7 +450,7 @@ impl Search {
     async fn grab_buffer_snapshots(
         rx: Receiver<(Entity<Buffer>, MatchPositionHint)>,
         find_all_matches_tx: Sender<FindAllMatchesRequest>,
-        results: Sender<oneshot::Receiver<(Entity<Buffer>, Vec<Range<language::Anchor>>)>>,
+        results: Sender<oneshot::Receiver<(Entity<Buffer>, Vec<Range<text::Anchor>>)>>,
         cx: AsyncApp,
     ) {
         _ = async move {
@@ -469,7 +469,7 @@ impl Search {
 
     #[allow(clippy::type_complexity)]
     async fn ensure_matched_ranges_are_reported_in_order(
-        rx: Receiver<oneshot::Receiver<(Entity<Buffer>, Vec<Range<language::Anchor>>)>>,
+        rx: Receiver<oneshot::Receiver<(Entity<Buffer>, Vec<Range<text::Anchor>>)>>,
         tx: Sender<SearchResult>,
     ) {
         _ = async move {
@@ -767,7 +767,7 @@ struct FindAllMatchesRequest {
     buffer: Entity<Buffer>,
     snapshot: BufferSnapshot,
     line_hint: MatchPositionHint,
-    report_matches: oneshot::Sender<(Entity<Buffer>, Vec<Range<language::Anchor>>)>,
+    report_matches: oneshot::Sender<(Entity<Buffer>, Vec<Range<text::Anchor>>)>,
 }
 
 /// This struct encapsulates the logic to decide whether a given gitignored directory should be

@@ -1,10 +1,11 @@
-use crate::prelude::App;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::IntoElement;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::div;
+use gpui::App;
+use gpui::IntoElement;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+
+use crate::DynamicSpacing;
 
 #[derive(IntoElement)]
 pub(crate) struct ListSeparator;

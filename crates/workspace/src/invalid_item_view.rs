@@ -1,25 +1,25 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use gpui::App;
+use gpui::Context;
 use gpui::EventEmitter;
 use gpui::FocusHandle;
 use gpui::Focusable;
-use ui::App;
+use gpui::InteractiveElement as _;
+use gpui::ParentElement as _;
+use gpui::Render;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui_shared_string::SharedString;
 use ui::Button;
 use ui::ButtonCommon as _;
 use ui::ButtonStyle;
 use ui::Clickable as _;
-use ui::Context;
-use ui::InteractiveElement as _;
 use ui::KeyBinding;
 use ui::Label;
 use ui::LabelCommon as _;
 use ui::LabelSize;
-use ui::ParentElement as _;
-use ui::Render;
-use ui::SharedString;
-use ui::Styled as _;
-use ui::Window;
 use ui::h_flex;
 use ui::v_flex;
 

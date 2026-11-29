@@ -7,8 +7,8 @@ use futures::future::join_all;
 use gpui::App;
 use gpui::AppContext as _;
 use gpui::Entity;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
 use language::Buffer;
 use language::Language;
 use language::RunContext;
@@ -57,7 +57,7 @@ impl Project {
     }
 
     /// The root of a visible, directory worktree; `None` for a single-file one.
-    fn worktree_root_dir(&self, worktree_id: worktree::WorktreeId, cx: &App) -> Option<PathBuf> {
+    fn worktree_root_dir(&self, worktree_id: language::WorktreeId, cx: &App) -> Option<PathBuf> {
         let worktree = self.worktree_store.read(cx).worktree_for_id(worktree_id, cx)?;
         let worktree = worktree.read(cx);
         if !worktree.is_visible() {

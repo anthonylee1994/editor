@@ -1,34 +1,34 @@
 use editor::Editor;
 use editor::EditorElement;
 use editor::EditorStyle;
-use editor::MultiBufferOffset;
-use editor::ToOffset as _;
 use gpui::Action;
 use gpui::App;
 use gpui::ClickEvent;
 use gpui::Context;
+use gpui::Div;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Hsla;
 use gpui::IntoElement;
+use gpui::Styled as _;
 use gpui::TextStyle;
 use gpui::Window;
+use gpui::relative;
+use gpui::rems;
+use gpui_shared_string::SharedString;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::ToOffset as _;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Color;
+use ui::Disableable as _;
 use ui::IconButton;
 use ui::IconButtonShape;
+use ui::Toggleable as _;
 use ui::Tooltip;
 use ui::font;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::Disableable as _;
-use ui::prelude::Div;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::SharedString;
-use ui::prelude::Styled as _;
-use ui::prelude::Toggleable as _;
-use ui::prelude::h_flex;
-use ui::prelude::relative;
-use ui::prelude::rems;
+use ui::h_flex;
 
 pub(super) enum HistoryNavigationDirection {
     Previous,
@@ -67,7 +67,7 @@ pub(super) enum ActionButtonState {
 /// active pane before a click in another pane has activated it.
 pub(super) fn render_local_action_button<T: 'static, A: Action>(
     id_prefix: &'static str,
-    icon: ui::IconName,
+    icon: icons::IconName,
     button_state: Option<ActionButtonState>,
     tooltip: &'static str,
     action: &'static A,

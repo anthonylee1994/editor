@@ -7,10 +7,11 @@ use gpui::AsyncWindowContext;
 use gpui::Axis;
 use gpui::Entity;
 use gpui::WeakEntity;
+use gpui_util::ResultExt as _;
 use project::Project;
 use serde::Deserialize;
 use serde::Serialize;
-use util::ResultExt as _;
+use util::path_list::PathList;
 
 use crate::Member;
 use crate::Pane;
@@ -18,7 +19,6 @@ use crate::PaneAxis;
 use crate::Workspace;
 use crate::item::ItemHandle;
 use crate::item_registry::SerializableItemRegistry;
-use crate::path_list::PathList;
 
 /// A project that was open when ed last quit.
 #[derive(Debug, PartialEq, Eq, Clone)]

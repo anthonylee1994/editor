@@ -1,11 +1,11 @@
 use std::ops::Range;
 use std::str;
 
-use language::Bias;
 use language::LanguageAwareStyling;
-use language::Point;
 use multi_buffer::MBTextSummary;
 use multi_buffer::MultiBufferRow;
+use rope::Point;
+use sum_tree::Bias;
 use unicode_segmentation::GraphemeCursor;
 use unicode_segmentation::GraphemeIncomplete;
 

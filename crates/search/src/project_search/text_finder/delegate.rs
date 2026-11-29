@@ -32,10 +32,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use async_macos::yield_now;
-use editor::EXCERPT_CONTEXT_LINES;
 use editor::Editor;
-use editor::MultiBufferSnapshot;
-use editor::PathKey;
 use file_icons::FileIcons;
 use futures::StreamExt as _;
 use futures::channel::oneshot;
@@ -44,22 +41,32 @@ use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncApp;
 use gpui::ClickEvent;
+use gpui::Context;
 use gpui::DismissEvent;
 use gpui::Entity;
 use gpui::EntityId;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::HighlightStyle;
+use gpui::IntoElement as _;
 use gpui::Modifiers;
+use gpui::ParentElement as _;
+use gpui::Styled as _;
 use gpui::StyledText;
 use gpui::Task;
 use gpui::TextStyle;
 use gpui::WeakEntity;
-use gpui::prelude::Context;
-use gpui::prelude::IntoElement as _;
-use gpui::prelude::ParentElement as _;
-use gpui::prelude::Styled as _;
+use gpui::Window;
+use gpui::div;
+use gpui::relative;
+use gpui::rems;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::LanguageAwareStyling;
+use multi_buffer::EXCERPT_CONTEXT_LINES;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::PathKey;
 use picker::Picker;
 use picker::PickerDelegate;
 use picker::parts;
@@ -72,32 +79,25 @@ use project::search::SearchResult;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use text::Anchor;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Color;
 use ui::Disclosure;
 use ui::Divider;
-use ui::FluentBuilder as _;
+use ui::DynamicSpacing;
+use ui::Icon;
+use ui::IconButton;
+use ui::IconSize;
+use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
 use ui::ListItem;
 use ui::ListItemSpacing;
 use ui::Toggleable as _;
 use ui::Tooltip;
 use ui::font;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::DynamicSpacing;
-use ui::prelude::Icon;
-use ui::prelude::IconButton;
-use ui::prelude::IconSize;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::SharedString;
-use ui::prelude::Window;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::relative;
-use ui::prelude::rems;
+use ui::h_flex;
 use ui::text_for_keystroke;
-use util::ResultExt as _;
 use workspace::SplitDirection;
 use workspace::Workspace;
 use workspace::pane::Pane;
@@ -186,7 +186,7 @@ async fn get_ongoing_search(
 
 fn multibuffer_ranges_to_search_matches<'a>(
     match_ranges: &'a [Range<multi_buffer::Anchor>],
-    multi_buffer: &'a editor::MultiBuffer,
+    multi_buffer: &'a multi_buffer::MultiBuffer,
     snapshot: MultiBufferSnapshot,
     cx: &'a App,
 ) -> impl Iterator<Item = SearchMatch> + 'a {
@@ -519,7 +519,7 @@ impl Delegate {
                 active_editor
                     .downgrade()
                     .update_in(cx, |editor, window, cx| {
-                        editor.go_to_singleton_buffer_point(text::Point::new(row, column), window, cx);
+                        editor.go_to_singleton_buffer_point(rope::Point::new(row, column), window, cx);
                     })
                     .log_err();
             }
@@ -571,7 +571,7 @@ impl Delegate {
                 active_editor
                     .downgrade()
                     .update_in(cx, |editor, window, cx| {
-                        editor.go_to_singleton_buffer_point(text::Point::new(row, column), window, cx);
+                        editor.go_to_singleton_buffer_point(rope::Point::new(row, column), window, cx);
                     })
                     .log_err();
             }
@@ -790,7 +790,7 @@ pub(crate) async fn matches_to_multibuffer(
     }
 
     let excerpts = project_search_view.read_with(cx, |view, cx| view.entity.read(cx).excerpts.clone());
-    excerpts.update(cx, editor::MultiBuffer::clear);
+    excerpts.update(cx, multi_buffer::MultiBuffer::clear);
 
     // Every await point is a place where the user could type a search
     // query in which case we gotta abort. Store the search id so we
@@ -1189,10 +1189,10 @@ async fn stream_results_to_picker(
 fn matched_line_window(snapshot: &language::BufferSnapshot, match_range: &Range<usize>, column: u32) -> Range<usize> {
     let line_start = match_range.start.saturating_sub(column as usize);
     let row = snapshot.offset_to_point(match_range.start).row;
-    let line_end = snapshot.point_to_offset(text::Point::new(row, snapshot.line_len(row)));
+    let line_end = snapshot.point_to_offset(rope::Point::new(row, snapshot.line_len(row)));
     let start = snapshot
-        .clip_offset(match_range.start.saturating_sub(MAX_MATCH_CONTEXT_BYTES).max(line_start), text::Bias::Left);
-    let end = snapshot.clip_offset((match_range.end + MAX_MATCH_CONTEXT_BYTES).min(line_end), text::Bias::Right);
+        .clip_offset(match_range.start.saturating_sub(MAX_MATCH_CONTEXT_BYTES).max(line_start), sum_tree::Bias::Left);
+    let end = snapshot.clip_offset((match_range.end + MAX_MATCH_CONTEXT_BYTES).min(line_end), sum_tree::Bias::Right);
     start..end
 }
 

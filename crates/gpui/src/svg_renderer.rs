@@ -2,6 +2,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
+use gpui_shared_string::SharedString;
 use image::Frame;
 use resvg::tiny_skia::Pixmap;
 use resvg::tiny_skia::Transform;
@@ -19,7 +20,6 @@ use crate::DevicePixels;
 use crate::IsZero as _;
 use crate::RenderImage;
 use crate::Result;
-use crate::SharedString;
 use crate::Size;
 use crate::swap_rgba_pa_to_bgra;
 

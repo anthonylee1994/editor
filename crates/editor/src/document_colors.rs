@@ -1,10 +1,13 @@
 use std::cmp;
 use std::ops::Range;
 
+use gpui::Context;
 use gpui::Entity;
 use gpui::Rgba;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui::Window;
+use gpui_util::post_inc;
 use language::Buffer;
 use language::range_from_lsp;
 use multi_buffer::Anchor;
@@ -13,11 +16,8 @@ use project::DocumentColor;
 use project::InlayId;
 use project::Project;
 use rustc_hash::FxHashMap;
-use text::Bias;
+use sum_tree::Bias;
 use text::BufferId;
-use ui::Context;
-use ui::Window;
-use util::post_inc;
 
 use crate::Editor;
 use crate::InlaySplice;

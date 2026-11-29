@@ -28,7 +28,6 @@ pub use highlight_map::HighlightMap;
 pub use language_config::BlockCommentConfig;
 pub use language_config::BracketPair;
 pub use language_config::BracketPairConfig;
-pub use language_config::BracketPairContent;
 pub use language_config::DecreaseIndentConfig;
 pub use language_config::JsxTagAutoCloseConfig;
 pub use language_config::LanguageConfig;
@@ -38,9 +37,6 @@ pub use language_config::OrderedListConfig;
 pub use language_config::Override;
 pub use language_config::TaskListConfig;
 pub use language_config::WrapCharactersConfig;
-pub use language_config::deserialize_regex;
-pub use language_config::deserialize_regex_vec;
-pub use language_config::serialize_regex;
 
 mod code_label;
 mod language_name;

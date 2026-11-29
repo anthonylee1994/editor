@@ -8,10 +8,7 @@ use anyhow::Result;
 use control::Highlight;
 use control::HighlightKind;
 use control::Position;
-use editor::Anchor;
 use editor::Editor;
-use editor::MultiBufferSnapshot;
-use editor::ToPoint as _;
 use gpui::App;
 use gpui::Entity;
 use gpui::HighlightStyle;
@@ -20,7 +17,10 @@ use gpui::Rgba;
 use gpui::Window;
 use language::BufferSnapshot;
 use language::Node;
-use language::Point;
+use multi_buffer::Anchor;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::ToPoint as _;
+use rope::Point;
 use workspace::Workspace;
 
 /// Zero-based inclusive rows; everything when unset.
@@ -131,7 +131,9 @@ pub(crate) fn highlights(window: &Window, rows: Rows, cx: &mut App) -> Result<Ve
     let grammars = captures.grammars().to_vec();
     let highlight_maps: Vec<_> = grammars.iter().map(|grammar| grammar.highlight_map()).collect();
     for capture in captures {
-        let Some(highlight_id) = highlight_maps[capture.grammar_index].get(language::CaptureId(capture.index)) else {
+        let Some(highlight_id) =
+            highlight_maps[capture.grammar_index].get(language_core::highlight_map::CaptureId(capture.index))
+        else {
             continue;
         };
         let Some(style) = syntax_theme.get(highlight_id).copied() else {

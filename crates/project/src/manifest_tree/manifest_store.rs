@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use gpui::App;
 use gpui::Global;
-use gpui::SharedString;
-use language::ManifestName;
+use gpui_shared_string::SharedString;
 use language::ManifestProvider;
+use language_core::ManifestName;
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;

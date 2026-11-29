@@ -16,6 +16,7 @@ use gpui::AsyncWindowContext;
 use gpui::Bounds;
 use gpui::Context;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::Focusable as _;
 use gpui::FontWeight;
 use gpui::Hsla;
@@ -33,10 +34,14 @@ use gpui::Subscription;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::TextStyleRefinement;
+use gpui::VisualContext as _;
 use gpui::Window;
 use gpui::canvas;
 use gpui::div;
 use gpui::px;
+use gpui::rems;
+use gpui_shared_string::SharedString;
+use gpui_util::TryFutureExt as _;
 use language::CharKind;
 use language::DiagnosticEntry;
 use language::Language;
@@ -45,35 +50,30 @@ use lsp_types::DiagnosticSeverity;
 use markdown::Markdown;
 use markdown::MarkdownElement;
 use markdown::MarkdownStyle;
+use multi_buffer::Anchor;
+use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::MultiBufferOffset;
 use multi_buffer::MultiBufferSnapshot;
 use multi_buffer::ToOffset as _;
 use multi_buffer::ToPoint as _;
 use project::HoverBlock;
 use project::HoverBlockKind;
+use refineable::Refineable as _;
+use ui::Color;
 use ui::CopyButton;
 use ui::ScrollAxes;
 use ui::Scrollbars;
+use ui::StyledExt as _;
+use ui::StyledTypography as _;
 use ui::WithScrollbar as _;
 use ui::font;
-use ui::prelude::Color;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Refineable as _;
-use ui::prelude::SharedString;
-use ui::prelude::StyledExt as _;
-use ui::prelude::StyledTypography as _;
-use ui::prelude::VisualContext as _;
-use ui::prelude::h_flex;
-use ui::prelude::rems;
+use ui::h_flex;
 use ui::theme_is_transparent;
 use url::Url;
-use util::TryFutureExt as _;
 use workspace::OpenOptions;
 use workspace::OpenVisible;
 use workspace::Workspace;
 
-use crate::Anchor;
-use crate::AnchorRangeExt as _;
 use crate::DisplayPoint;
 use crate::DisplayRow;
 use crate::Editor;
@@ -943,7 +943,7 @@ pub fn open_markdown_url(workspace: Option<Entity<Workspace>>, link: SharedStrin
                 editor.update_in(cx, |editor, window, cx| {
                     // lint: expect(module_cycle)
                     editor.change_selections(crate::SelectionEffects::default(), window, cx, |selections| {
-                        selections.select_ranges([text::Point::new(accum - 1, 0)..text::Point::new(accum - 1, 0)]);
+                        selections.select_ranges([rope::Point::new(accum - 1, 0)..rope::Point::new(accum - 1, 0)]);
                     });
                 })
             })

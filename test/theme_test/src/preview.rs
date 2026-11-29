@@ -4,11 +4,12 @@
 use gpui::Div;
 use gpui::HighlightStyle;
 use gpui::Hsla;
-use gpui::SharedString;
+use gpui::ParentElement as _;
+use gpui::Styled as _;
 use gpui::StyledText;
 use gpui::div;
-use gpui::prelude::*;
 use gpui::px;
+use gpui_shared_string::SharedString;
 use theme::Appearance;
 use theme::Theme;
 use theme::built_in::BUFFER_LINE_HEIGHT;

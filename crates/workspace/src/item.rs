@@ -15,24 +15,24 @@ use gpui::EntityId;
 use gpui::EventEmitter;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::IntoElement as _;
 use gpui::Pixels;
 use gpui::Point;
 use gpui::Render;
-use gpui::SharedString;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui_shared_string::SharedString;
 use language::Capability;
 use project::Project;
-use project::ProjectEntryId;
 use project::ProjectPath;
 use smallvec::SmallVec;
 use ui::Color;
 use ui::Icon;
-use ui::IntoElement as _;
 use ui::Label;
 use ui::LabelCommon as _;
+use worktree::ProjectEntryId;
 
 // lint: expect(module_cycle)
 use crate::ItemNavHistory;

@@ -2,6 +2,7 @@ use std::mem;
 use std::sync::Arc;
 
 use anyhow::Context as _;
+use multi_buffer::ToOffset;
 
 use super::BlockCommentConfig;
 use super::Context;
@@ -18,7 +19,6 @@ use super::Result;
 use super::ResultExt as _;
 use super::RewrapBehavior;
 use super::RewrapOptions;
-use super::ToOffset;
 use super::text_diff_with_options;
 
 impl Editor {

@@ -1,20 +1,21 @@
+use gpui::App;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::StatefulInteractiveElement as _;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+
+use crate::Color;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
 use crate::Tooltip;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::ElementId;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::IntoElement;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::StatefulInteractiveElement as _;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::h_flex;
+use crate::h_flex;
 
 #[derive(IntoElement)]
 pub struct DiffStat {

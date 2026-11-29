@@ -3,13 +3,13 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Global;
+use gpui::IntoElement as _;
 use gpui::Window;
 use gpui::actions;
-use ui::IconName;
+use icons::IconName;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
 use ui::Tooltip;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::IntoElement as _;
 
 use crate::ItemHandle;
 use crate::Pane;

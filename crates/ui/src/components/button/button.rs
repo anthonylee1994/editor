@@ -1,5 +1,16 @@
+use gpui::AnyElement;
 use gpui::AnyView;
+use gpui::App;
 use gpui::DefiniteLength;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
 use crate::ButtonCommon;
 use crate::ButtonLike;
@@ -9,30 +20,19 @@ use crate::Color;
 use crate::DynamicSpacing;
 use crate::ElevationIndex;
 use crate::Icon;
+use crate::IconSize;
 use crate::KeyBinding;
 use crate::KeybindingPosition;
 use crate::Label;
-use crate::prelude::AnyElement;
-use crate::prelude::App;
-use crate::prelude::Clickable;
-use crate::prelude::Disableable;
-use crate::prelude::ElementId;
-use crate::prelude::FixedWidth;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::IntoElement;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SelectableButton;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Toggleable;
-use crate::prelude::Window;
-use crate::prelude::h_flex;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::SelectableButton;
+use crate::h_flex;
 use crate::traits::animation_ext::CommonAnimationExt as _;
+use crate::traits::clickable::Clickable;
+use crate::traits::disableable::Disableable;
+use crate::traits::fixed::FixedWidth;
+use crate::traits::toggleable::Toggleable;
 
 /// An element that creates a button with a label and optional icons.
 ///

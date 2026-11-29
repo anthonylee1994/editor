@@ -19,11 +19,11 @@ use language::row_chunk::RowChunks;
 use lsp::LSP_REQUEST_TIMEOUT;
 use lsp::LanguageServerId;
 use lsp_types::request::InlayHintResolveRequest;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use text::Anchor;
 use text::BufferSnapshot;
-use text::Point;
 use text::ToOffset as _;
 
 use crate::InlayHint;

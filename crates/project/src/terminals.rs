@@ -12,16 +12,16 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
+use path::rel_path::RelPath;
 use rustc_hash::FxHashMap;
-use task::Shell;
-use task::ShellBuilder;
 use task::SpawnInTerminal;
 use terminal::Terminal;
 use terminal::TerminalBuilder;
 use terminal::TerminalMode;
 use terminal::terminal_settings::TerminalSettings;
 use util::get_system_shell;
-use util::rel_path::RelPath;
+use util::shell::Shell;
+use util::shell_builder::ShellBuilder;
 
 use crate::Project;
 

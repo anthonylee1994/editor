@@ -29,7 +29,6 @@ mod key_dispatch;
 mod keymap;
 mod path_builder;
 mod platform;
-pub mod prelude;
 mod scene;
 mod scroll_axis_lock;
 mod spring;
@@ -47,6 +46,7 @@ mod window;
 
 use std::any::Any;
 
+// lint: expect(foreign_reexport)
 pub use action::Action;
 pub(crate) use action::ActionRegistry;
 pub use action::MacroActionData;
@@ -213,11 +213,14 @@ pub use geometry::size;
 pub use global::Global;
 pub use global::ReadGlobal;
 pub use global::UpdateGlobal;
+// lint: expect(foreign_reexport)
 pub use gpui_macros::AppContext;
+// lint: expect(foreign_reexport)
 pub use gpui_macros::IntoElement;
+// lint: expect(foreign_reexport)
 pub use gpui_macros::Render;
+// lint: expect(foreign_reexport)
 pub use gpui_macros::VisualContext;
-pub use gpui_shared_string::SharedString;
 pub use input::ElementInputHandler;
 pub use input::EntityInputHandler;
 pub use interactive::ClickEvent;
@@ -310,8 +313,6 @@ pub(crate) use platform::decode_static_image;
 pub(crate) use platform::decode_webp_image;
 pub(crate) use platform::init_app_menus;
 pub use platform::refresh_interval_from_hz;
-pub use refineable::IsEmpty;
-pub use refineable::Refineable;
 pub use scene::BorderStyle;
 pub use scene::MonochromeSprite;
 pub use scene::Path;
@@ -355,8 +356,6 @@ pub use style::Visibility;
 pub use style::WhiteSpace;
 pub use style::combine_highlights;
 pub use styled::Styled;
-pub use styled::margin_style_methods;
-pub use styled::padding_style_methods;
 pub(crate) use subscription::SingleSubscriberSet;
 pub(crate) use subscription::SubscriberSet;
 pub use subscription::Subscription;
@@ -400,6 +399,7 @@ pub use text_system::font_name_with_fallbacks;
 pub use text_system::underline_y_offset;
 pub use ui_snapshot::UiElement;
 pub use ui_snapshot::UiText;
+pub use util::FluentBuilder;
 pub use util::block_on;
 pub use view::AnyView;
 pub use view::AnyWeakView;

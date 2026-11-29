@@ -7,10 +7,10 @@ use gpui::Pixels;
 use gpui::Window;
 use gpui::px;
 use language::Language;
-use language::Point;
 use multi_buffer::MultiBufferPoint;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::ToOffset;
+use rope::Point;
 
 use super::Editor;
 use super::EditorSnapshot;
@@ -113,10 +113,10 @@ impl EditorSnapshot {
                     true
                 } else if row_candidate == buffer_point.row {
                     let display_row =
-                        self.display_snapshot.point_to_display_point(buffer_point, text::Bias::Left).row();
+                        self.display_snapshot.point_to_display_point(buffer_point, sum_tree::Bias::Left).row();
                     let line_start_display_row = self
                         .display_snapshot
-                        .point_to_display_point(Point::new(buffer_point.row, 0), text::Bias::Left)
+                        .point_to_display_point(Point::new(buffer_point.row, 0), sum_tree::Bias::Left)
                         .row();
                     if display_row > line_start_display_row {
                         self.display_snapshot
@@ -150,12 +150,12 @@ impl EditorSnapshot {
 
         let mut new_display_row = self
             .display_snapshot
-            .point_to_display_point(Point { row: new_buffer_row, column: buffer_point.column }, text::Bias::Left)
+            .point_to_display_point(Point { row: new_buffer_row, column: buffer_point.column }, sum_tree::Bias::Left)
             .row();
 
         let line_start_display_row = self
             .display_snapshot
-            .point_to_display_point(Point { row: new_buffer_row, column: 0 }, text::Bias::Left)
+            .point_to_display_point(Point { row: new_buffer_row, column: 0 }, sum_tree::Bias::Left)
             .row();
 
         if new_display_row > line_start_display_row

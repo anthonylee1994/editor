@@ -46,6 +46,14 @@ Directions the fork deliberately doesn't follow, even in kept crates:
   Display P3.
 - Large git panel modes and settings surfaces (branch-compare mode, date
   format settings) unless they're specifically asked for.
+- Preludes and cross-crate re-exports (`gpui::prelude`, `ui::prelude`,
+  `language::Point`, `project::Fs`, ...): an item is named in the crate that
+  defines it, and a module re-exports only what is inside it
+  (`foreign_reexport` lint). Ported code that imports through a facade is
+  rewritten to the owning crate. The only exceptions are gpui's derive macros
+  (`Action`, `IntoElement`, `Render`, `AppContext`, `VisualContext`) and
+  `refineable`'s `Refineable` derive, which share a name with their trait and
+  are what `actions!` expands to.
 
 ## Porting
 

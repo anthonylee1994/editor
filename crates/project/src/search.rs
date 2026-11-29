@@ -21,9 +21,9 @@ use gpui::Entity;
 use language::Buffer;
 use language::BufferSnapshot;
 use language::CharKind;
+use path::rel_path::RelPath;
 use text::Anchor;
 use util::paths::PathMatcher;
-use util::rel_path::RelPath;
 
 #[derive(Debug)]
 pub enum SearchResult {

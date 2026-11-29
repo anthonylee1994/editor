@@ -1,6 +1,7 @@
 use gpui::AnyElement;
 use gpui::App;
 use gpui::Element as _;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement;
 use gpui::ParentElement;
 use gpui::Pixels;
@@ -8,11 +9,10 @@ use gpui::RenderOnce;
 use gpui::Styled as _;
 use gpui::Window;
 use gpui::div;
+use gpui::px;
 use smallvec::SmallVec;
 
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::StyledExt as _;
-use crate::prelude::px;
+use crate::traits::styled_ext::StyledExt as _;
 use crate::v_flex;
 
 /// Y height added beyond the size of the contents.

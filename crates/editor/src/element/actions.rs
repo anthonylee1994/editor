@@ -9,7 +9,7 @@ use gpui::DispatchPhase;
 use gpui::ModifiersChangedEvent;
 use gpui::TaskExt as _;
 use gpui::Window;
-use util::ResultExt as _;
+use gpui_util::ResultExt as _;
 use workspace::item::Item as _;
 use workspace::item::ItemBufferKind;
 

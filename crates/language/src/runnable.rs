@@ -3,6 +3,8 @@ use std::iter;
 use std::ops::Range;
 use std::sync::Arc;
 
+use language_core::RunnableCapture;
+use language_core::RunnableConfig;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use tree_sitter::QueryCapture;
@@ -11,8 +13,6 @@ use util::RangeExt as _;
 use crate::BufferSnapshot;
 use crate::Language;
 use crate::ResolvedRunnable;
-use crate::RunnableCapture;
-use crate::RunnableConfig;
 use crate::RunnableMatchCapture;
 use crate::RunnableTag;
 use crate::task_context::ResolverCapture;

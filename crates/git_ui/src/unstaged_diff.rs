@@ -22,42 +22,42 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Render;
-use gpui::SharedString;
+use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui::Window;
+use gpui::div;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use language::Capability;
 use project::Project;
 use project::ProjectPath;
 use project::git_store::diff_buffer_list::DiffBase;
 use project::git_store::diff_buffer_list::DiffBufferList;
+use ui::Button;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Color;
 use ui::DiffStat;
+use ui::Disableable as _;
 use ui::Divider;
+use ui::FixedWidth as _;
 use ui::Icon;
+use ui::IconButton;
+use ui::IconSize;
 use ui::Tooltip;
-use ui::Window;
-use ui::prelude::Button;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::Disableable as _;
-use ui::prelude::FixedWidth as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::IntoElement;
-use ui::prelude::ParentElement as _;
-use ui::prelude::Pixels;
-use ui::prelude::Styled as _;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::h_group_sm;
-use ui::prelude::rems_from_px;
+use ui::h_flex;
+use ui::h_group_sm;
+use ui::rems_from_px;
 use workspace::ItemNavHistory;
 use workspace::SerializableItem;
 use workspace::ToolbarItemEvent;
@@ -82,7 +82,7 @@ impl DiffHunkRenderer for UnstagedDiffHunkRenderer {
         &self,
         row: u32,
         status: &DiffHunkStatus,
-        hunk_range: Range<editor::Anchor>,
+        hunk_range: Range<multi_buffer::Anchor>,
         is_created_file: bool,
         line_height: Pixels,
         editor: &Entity<Editor>,

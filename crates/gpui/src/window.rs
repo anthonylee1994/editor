@@ -65,6 +65,8 @@ use crate::Global;
 // lint: expect(module_cycle)
 use crate::GlobalElementId;
 use crate::InputHandler;
+// lint: expect(module_cycle)
+use crate::IntoElement as _;
 use crate::IsZero as _;
 use crate::KeyContext;
 use crate::KeyEvent;
@@ -108,8 +110,6 @@ use crate::WindowParams;
 use crate::WindowTextSystem;
 use crate::WindowVisibility;
 use crate::point;
-// lint: expect(module_cycle)
-use crate::prelude::IntoElement as _;
 use crate::px;
 use crate::size;
 

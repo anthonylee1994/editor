@@ -7,12 +7,12 @@ use std::ops::Sub;
 use std::ops::SubAssign;
 use std::str;
 
-use language::OffsetUtf16;
-use language::Point;
-use language::PointUtf16;
-use language::TextDimension;
 use rope::DimensionPair;
-use text::TextSummary;
+use rope::OffsetUtf16;
+use rope::Point;
+use rope::PointUtf16;
+use rope::TextDimension;
+use rope::TextSummary;
 
 use super::MultiBufferSnapshot;
 
@@ -155,25 +155,25 @@ impl AddAssign<DimensionPair<usize, Point>> for BufferOffset {
     }
 }
 
-impl language::ToPoint for BufferOffset {
+impl text::ToPoint for BufferOffset {
     fn to_point(&self, snapshot: &text::BufferSnapshot) -> Point {
         self.0.to_point(snapshot)
     }
 }
 
-impl language::ToPointUtf16 for BufferOffset {
+impl text::ToPointUtf16 for BufferOffset {
     fn to_point_utf16(&self, snapshot: &text::BufferSnapshot) -> PointUtf16 {
         self.0.to_point_utf16(snapshot)
     }
 }
 
-impl language::ToOffset for BufferOffset {
+impl text::ToOffset for BufferOffset {
     fn to_offset(&self, snapshot: &text::BufferSnapshot) -> usize {
         self.0.to_offset(snapshot)
     }
 }
 
-impl language::ToOffsetUtf16 for BufferOffset {
+impl text::ToOffsetUtf16 for BufferOffset {
     fn to_offset_utf16(&self, snapshot: &text::BufferSnapshot) -> OffsetUtf16 {
         self.0.to_offset_utf16(snapshot)
     }

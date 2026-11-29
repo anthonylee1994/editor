@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use anyhow::anyhow;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use path::rel_path::RelPath;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use serde::Serialize;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
 
 use crate::Oid;
 use crate::RepoPath;

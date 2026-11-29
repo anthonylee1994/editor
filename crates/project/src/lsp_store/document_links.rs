@@ -9,6 +9,7 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::point_to_lsp;
 use lsp::LSP_REQUEST_TIMEOUT;
@@ -18,7 +19,6 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use text::BufferId;
 use text::ToPointUtf16 as _;
-use util::ResultExt as _;
 
 use crate::lsp_store::LspStore;
 use crate::lsp_store::LspStoreEvent;

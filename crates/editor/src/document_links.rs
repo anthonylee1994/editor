@@ -1,4 +1,5 @@
 use futures::future::join_all;
+use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use language::Buffer;
@@ -9,7 +10,6 @@ use project::lsp_store::LspDocumentLink;
 use project::lsp_store::ResolvedDocumentLink;
 use rustc_hash::FxHashMap;
 use text::BufferId;
-use ui::Context;
 
 use crate::Editor;
 use crate::LSP_REQUEST_DEBOUNCE_TIMEOUT;

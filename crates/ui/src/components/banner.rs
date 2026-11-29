@@ -1,19 +1,19 @@
 use gpui::AnyElement;
+use gpui::App;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement;
 use gpui::ParentElement;
+use gpui::RenderOnce;
 use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+use icons::IconName;
 
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::Icon;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::RenderOnce;
-use crate::prelude::Severity;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
+use crate::Color;
+use crate::Icon;
+use crate::IconSize;
+use crate::h_flex;
+use crate::styles::Severity;
 
 /// Banners provide informative and brief messages without interrupting the user.
 /// This component offers four severity levels that can be used depending on the message.

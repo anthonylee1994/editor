@@ -30,19 +30,8 @@ use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use anyhow::Result;
-pub use gpui_util::Deferred;
-pub use gpui_util::ResultExt;
-pub use gpui_util::TryFutureExt;
-pub use gpui_util::TypeIdHashBuilder;
-pub use gpui_util::canonical_float_bits;
-pub use gpui_util::defer;
-pub use gpui_util::is_utf8_char_boundary;
-pub use gpui_util::new_std_command;
-pub use gpui_util::post_inc;
+use gpui_util::ResultExt as _;
 use itertools::Either;
-pub use path::PathExt;
-pub use path::normalize_path;
-pub use path::rel_path;
 use regex::Regex;
 
 pub use self::shell::get_default_system_shell;

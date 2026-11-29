@@ -1,19 +1,19 @@
 use gpui::App;
 use gpui::Div;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
 use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::ParentElement;
-use gpui::Refineable as _;
 use gpui::Stateful;
 use gpui::Styled;
 use gpui::Window;
-use gpui::prelude::FluentBuilder as _;
-use ui::prelude::ElementId;
-use ui::prelude::IntoElement;
-use ui::prelude::ToggleState;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::px;
-use ui::prelude::rems;
+use gpui::div;
+use gpui::px;
+use gpui::rems;
+use refineable::Refineable as _;
+use ui::ToggleState;
+use ui::h_flex;
 
 use super::Alignment;
 use super::AnyElement;

@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
+use path::rel_path::RelPath;
 use util::paths::PathMatcher;
-use util::rel_path::RelPath;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WorktreeSettings {

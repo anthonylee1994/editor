@@ -1,9 +1,11 @@
 use futures::future::join_all;
 use gpui::App;
+use gpui::Context;
 use gpui::Entity;
-use gpui::SharedString;
 use gpui::Task;
 use gpui::TaskExt as _;
+use gpui::Window;
+use gpui_shared_string::SharedString;
 use itertools::Itertools as _;
 use language::Buffer;
 use language::ClientCommand;
@@ -12,8 +14,6 @@ use project::LspAction;
 use text::OffsetRangeExt as _;
 use text::ToOffset as _;
 use text::ToPoint as _;
-use ui::Context;
-use ui::Window;
 
 use crate::Editor;
 use crate::SelectionEffects;

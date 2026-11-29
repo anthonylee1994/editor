@@ -110,11 +110,12 @@ pub fn clamp_font_size(size: Pixels) -> Pixels {
 #[cfg(test)]
 mod tests {
 
+    use gpui::px;
+
     use super::MAX_FONT_SIZE;
     use super::MIN_FONT_SIZE;
     use super::buffer_font;
     use super::clamp_font_size;
-    use super::px;
     use super::ui_font;
 
     #[test]

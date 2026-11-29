@@ -7,6 +7,11 @@ edition.workspace = true
 path = "src/editor.rs"
 
 [dependencies]
+icons.workspace = true
+worktree.workspace = true
+language_core.workspace = true
+refineable.workspace = true
+gpui_shared_string.workspace = true
 actions.workspace = true
 async_macos.workspace = true
 aho-corasick.workspace = true

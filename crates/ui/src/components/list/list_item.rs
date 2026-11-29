@@ -2,34 +2,34 @@ use std::sync::Arc;
 
 use gpui::AnyElement;
 use gpui::AnyView;
+use gpui::App;
 use gpui::ClickEvent;
+use gpui::DefiniteLength;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::MouseButton;
 use gpui::MouseDownEvent;
+use gpui::ParentElement;
 use gpui::Pixels;
+use gpui::RenderOnce;
+use gpui::StatefulInteractiveElement as _;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
 use gpui::px;
+use gpui::relative;
+use gpui::rems;
+use gpui_shared_string::SharedString;
 use smallvec::SmallVec;
 
 use crate::Disclosure;
-use crate::prelude::App;
-use crate::prelude::DefiniteLength;
-use crate::prelude::Disableable;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::ElementId;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::IntoElement;
-use crate::prelude::ParentElement;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::StatefulInteractiveElement as _;
-use crate::prelude::Styled as _;
-use crate::prelude::Toggleable;
-use crate::prelude::VisibleOnHover as _;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
-use crate::prelude::relative;
-use crate::prelude::rems;
+use crate::DynamicSpacing;
+use crate::h_flex;
+use crate::traits::disableable::Disableable;
+use crate::traits::toggleable::Toggleable;
+use crate::traits::visible_on_hover::VisibleOnHover as _;
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy, Default)]
 pub enum ListItemSpacing {

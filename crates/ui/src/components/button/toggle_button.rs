@@ -1,35 +1,35 @@
 use std::rc::Rc;
 
 use gpui::AnyView;
+use gpui::App;
 use gpui::ClickEvent;
+use gpui::DefiniteLength;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::Rems;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
 use gpui::relative;
+use gpui_shared_string::SharedString;
 
+use crate::ButtonCommon as _;
 use crate::ButtonLike;
 use crate::ButtonLikeRounding;
-use crate::prelude::App;
-use crate::prelude::ButtonCommon as _;
-use crate::prelude::ButtonSize;
-use crate::prelude::ButtonStyle;
-use crate::prelude::Clickable as _;
-use crate::prelude::Color;
-use crate::prelude::DefiniteLength;
-use crate::prelude::FixedWidth;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IntoElement;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::Rems;
-use crate::prelude::RenderOnce;
-use crate::prelude::SelectableButton as _;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Toggleable as _;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
-use crate::prelude::v_flex;
+use crate::ButtonSize;
+use crate::ButtonStyle;
+use crate::Color;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::SelectableButton as _;
+use crate::h_flex;
+use crate::traits::clickable::Clickable as _;
+use crate::traits::fixed::FixedWidth;
+use crate::traits::toggleable::Toggleable as _;
+use crate::v_flex;
 
 /// The position of a [`ToggleButton`] within a group of buttons.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

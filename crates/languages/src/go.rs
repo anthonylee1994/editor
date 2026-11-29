@@ -11,9 +11,7 @@ use async_trait::async_trait;
 use gpui::App;
 use gpui::AsyncApp;
 use gpui::Task;
-use language::CodeLabel;
 use language::ContextProvider;
-use language::HighlightId;
 use language::Language;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
@@ -21,18 +19,20 @@ use language::ResolvedRunnable;
 use language::RunContext;
 use language::RunnableMatchCapture;
 use language::RunnableResolver;
-use language::TextBufferSnapshot;
 use language::language_settings::Formatter;
 use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::SemanticTokenRules;
 use language::language_settings::WordsCompletionMode;
+use language_core::CodeLabel;
+use language_core::highlight_map::HighlightId;
 use lsp::LanguageServerBinary;
 use lsp::LanguageServerName;
 use regex::Regex;
 use rustc_hash::FxHashMap;
 use serde_json::json;
 use task::SpawnInTerminal;
+use text::BufferSnapshot as TextBufferSnapshot;
 
 use crate::LanguageDef;
 
@@ -191,46 +191,46 @@ impl LspAdapter for GoLspAdapter {
         None
     }
 
-    async fn label_for_symbol(&self, symbol: &language::Symbol, language: &Arc<Language>) -> Option<CodeLabel> {
+    async fn label_for_symbol(&self, symbol: &language_core::Symbol, language: &Arc<Language>) -> Option<CodeLabel> {
         let name = &symbol.name;
         let (text, filter_range, display_range) = match symbol.kind {
-            language::SymbolKind::Method | language::SymbolKind::Function => {
+            language_core::SymbolKind::Method | language_core::SymbolKind::Function => {
                 let text = format!("func {name} () {{}}");
                 let filter_range = 5..5 + name.len();
                 let display_range = 0..filter_range.end;
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Struct => {
+            language_core::SymbolKind::Struct => {
                 let text = format!("type {name} struct {{}}");
                 let filter_range = 5..5 + name.len();
                 let display_range = 0..text.len();
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Interface => {
+            language_core::SymbolKind::Interface => {
                 let text = format!("type {name} interface {{}}");
                 let filter_range = 5..5 + name.len();
                 let display_range = 0..text.len();
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Class => {
+            language_core::SymbolKind::Class => {
                 let text = format!("type {name} T");
                 let filter_range = 5..5 + name.len();
                 let display_range = 0..filter_range.end;
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Constant => {
+            language_core::SymbolKind::Constant => {
                 let text = format!("const {name} = nil");
                 let filter_range = 6..6 + name.len();
                 let display_range = 0..filter_range.end;
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Variable => {
+            language_core::SymbolKind::Variable => {
                 let text = format!("var {name} = nil");
                 let filter_range = 4..4 + name.len();
                 let display_range = 0..filter_range.end;
                 (text, filter_range, display_range)
             }
-            language::SymbolKind::Module => {
+            language_core::SymbolKind::Module => {
                 let text = format!("package {name}");
                 let filter_range = 8..8 + name.len();
                 let display_range = 0..filter_range.end;
@@ -456,7 +456,7 @@ mod tests {
     use language::RunContext;
 
     use super::go_package_label;
-    use super::go_tasks;
+    use crate::go::go_tasks;
 
     #[test]
     fn go_package_label_is_relative_to_the_worktree() {

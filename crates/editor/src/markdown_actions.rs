@@ -1,8 +1,9 @@
+use multi_buffer::MultiBufferOffset;
+
 use super::App;
 use super::Context;
 use super::Cow;
 use super::Editor;
-use super::MultiBufferOffset;
 use super::ToggleBlockQuote;
 use super::Window;
 

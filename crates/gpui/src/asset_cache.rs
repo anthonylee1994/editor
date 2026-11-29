@@ -10,13 +10,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::TryFutureExt as _;
+use gpui_shared_string::SharedString;
 use rustc_hash::FxHashSet;
 
 // lint: expect(module_cycle)
 use crate::App;
 // lint: expect(module_cycle)
 use crate::EntityId;
-use crate::SharedString;
 use crate::Task;
 
 pub(crate) struct CachedLoad<T> {

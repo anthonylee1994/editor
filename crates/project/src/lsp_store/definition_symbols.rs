@@ -5,14 +5,14 @@ use gpui::App;
 use gpui::AsyncApp;
 use gpui::Entity;
 use gpui::WeakEntity;
-use language::Bias;
 use language::Buffer;
 use language::CharKind;
 use language::Location;
-use language::PointUtf16;
-use language::ToOffset as _;
 use lsp::LanguageServerName;
+use rope::PointUtf16;
+use sum_tree::Bias;
 use text::Anchor;
+use text::ToOffset as _;
 
 use crate::LocationLink;
 use crate::ProjectPath;
@@ -108,12 +108,12 @@ fn definition_symbol(
 
 #[cfg(test)]
 mod tests {
-    use language::CodeLabel;
-    use language::SymbolKind;
-    use language::Unclipped;
+    use language::WorktreeId;
+    use language_core::CodeLabel;
+    use language_core::SymbolKind;
     use lsp::LanguageServerId;
-    use util::rel_path::RelPath;
-    use worktree::WorktreeId;
+    use path::rel_path::RelPath;
+    use rope::Unclipped;
 
     use super::*;
 

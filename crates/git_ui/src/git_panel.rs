@@ -10,7 +10,6 @@ use actions::menu;
 use editor::Editor;
 use editor::EditorMode;
 use editor::EditorStyle;
-use editor::MultiBuffer;
 use editor::actions::Copy;
 use editor::actions::Cut;
 use editor::actions::Paste;
@@ -32,9 +31,13 @@ use git_ui_core::notifications::show_error_toast;
 use gpui::AbsoluteLength;
 use gpui::Action;
 use gpui::AnyElement;
+use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncWindowContext;
+use gpui::BorrowAppContext as _;
 use gpui::ClipboardItem;
+use gpui::Context;
+use gpui::Div;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::FocusHandle;
@@ -42,16 +45,24 @@ use gpui::Focusable;
 use gpui::KeyContext;
 use gpui::Pixels;
 use gpui::PromptLevel;
+use gpui::Rems;
+use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::TextStyle;
 use gpui::UniformListScrollHandle;
 use gpui::WeakEntity;
+use gpui::Window;
 use gpui::actions;
+use gpui::px;
+use gpui::rems;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use itertools::Itertools as _;
 use language::Buffer;
 use multi_buffer::ExcerptBoundaryInfo;
+use multi_buffer::MultiBuffer;
 use project::Project;
 use project::git_store::GitAccess;
 use project::git_store::GitStoreEvent;
@@ -66,20 +77,9 @@ use strum::VariantNames;
 use theme::built_in::BUFFER_LINE_HEIGHT;
 use ui::ContextMenu;
 use ui::PopoverMenuHandle;
+use ui::ToggleState;
 use ui::font;
-use ui::prelude::App;
-use ui::prelude::BorrowAppContext as _;
-use ui::prelude::Context;
-use ui::prelude::Div;
-use ui::prelude::Rems;
-use ui::prelude::SharedString;
-use ui::prelude::Styled as _;
-use ui::prelude::ToggleState;
-use ui::prelude::Window;
-use ui::prelude::px;
-use ui::prelude::rems;
-use ui::prelude::v_flex;
-use util::ResultExt as _;
+use ui::v_flex;
 use workspace::CopyPath;
 use workspace::CopyRelativePath;
 use workspace::Item as _;
@@ -1694,8 +1694,8 @@ impl Panel for GitPanel {
         Some(SIDEBAR_MIN_WIDTH)
     }
 
-    fn icon(&self, _: &Window, _: &App) -> Option<ui::IconName> {
-        Some(ui::IconName::GitBranch)
+    fn icon(&self, _: &Window, _: &App) -> Option<icons::IconName> {
+        Some(icons::IconName::GitBranch)
     }
 
     fn icon_tooltip(&self, _window: &Window, _cx: &App) -> Option<&'static str> {

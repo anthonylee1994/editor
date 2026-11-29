@@ -1,22 +1,22 @@
 use gpui::AnyElement;
 use gpui::App;
 use gpui::BoxShadow;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
 use gpui::ParentElement as _;
 use gpui::RenderOnce;
 use gpui::Styled as _;
 use gpui::Window;
 use gpui::div;
 use gpui::hsla;
-use gpui::prelude::FluentBuilder as _;
-use gpui::prelude::IntoElement;
 use gpui::px;
 
 use super::ButtonLike;
+use crate::Button;
 use crate::Divider;
 use crate::ElevationIndex;
-use crate::prelude::Button;
-use crate::prelude::IconButton;
-use crate::prelude::h_flex;
+use crate::IconButton;
+use crate::h_flex;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SplitButtonStyle {

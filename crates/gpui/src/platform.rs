@@ -26,6 +26,7 @@ pub use app_menu::SystemMenuType;
 pub(crate) use app_menu::init_app_menus;
 use async_task::Runnable;
 use futures::channel::oneshot;
+use gpui_shared_string::SharedString;
 use image::DynamicImage;
 use image::Frame;
 use image::Rgba;
@@ -85,7 +86,6 @@ use crate::RunnableMeta;
 use crate::Scene;
 use crate::ShapedGlyph;
 use crate::ShapedRun;
-use crate::SharedString;
 use crate::Size;
 use crate::SvgRenderer;
 // lint: expect(module_cycle)

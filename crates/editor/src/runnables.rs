@@ -14,19 +14,19 @@ use gpui::Task;
 use gpui::Window;
 use language::Buffer;
 use language::BufferRow;
-use language::Point;
 use lsp::LanguageServerName;
 use multi_buffer::Anchor;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::MultiBufferSnapshot;
 use multi_buffer::ToPoint as _;
 use project::Project;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
+use sum_tree::Bias;
 use task::RunnableTag;
 use task::SpawnInTerminal;
-use text::Bias;
 use text::BufferId;
 use text::ToPoint as _;
 use ui::Clickable as _;
@@ -398,10 +398,10 @@ impl Editor {
         cx: &Context<Self>,
     ) -> IconButton {
         let (icon, color) = match task_status {
-            Some(RunnableTaskStatus::Running) => (ui::IconName::PlayOutlined, Color::Accent),
-            Some(RunnableTaskStatus::Passed) => (ui::IconName::Check, Color::Success),
-            Some(RunnableTaskStatus::Failed) => (ui::IconName::XCircle, Color::Error),
-            None => (ui::IconName::PlayOutlined, Color::Muted),
+            Some(RunnableTaskStatus::Running) => (icons::IconName::PlayOutlined, Color::Accent),
+            Some(RunnableTaskStatus::Passed) => (icons::IconName::Check, Color::Success),
+            Some(RunnableTaskStatus::Failed) => (icons::IconName::XCircle, Color::Error),
+            None => (icons::IconName::PlayOutlined, Color::Muted),
         };
 
         IconButton::new(("run_indicator", row.0 as usize), icon)

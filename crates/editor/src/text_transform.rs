@@ -9,13 +9,13 @@ use gpui::Pixels;
 use gpui::Window;
 use gpui::px;
 use itertools::Itertools as _;
-use language::Point;
-use language::Selection;
-use language::SelectionGoal;
 use multi_buffer::Anchor;
 use multi_buffer::MultiBufferOffset;
 use multi_buffer::ToOffset as _;
 use multi_buffer::ToPoint as _;
+use rope::Point;
+use text::Selection;
+use text::SelectionGoal;
 
 use super::Editor;
 use super::SelectionEffects;

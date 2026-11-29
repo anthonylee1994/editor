@@ -1,18 +1,18 @@
 use gpui::AnyElement;
+use gpui::App;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::ParentElement;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
 use smallvec::SmallVec;
 
+use crate::Color;
+use crate::DynamicSpacing;
 use crate::Label;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IntoElement;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::ParentElement;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::v_flex;
+use crate::LabelCommon as _;
+use crate::v_flex;
 
 /// Vertical list that shows "No items" when it has no children.
 #[derive(IntoElement, Default)]

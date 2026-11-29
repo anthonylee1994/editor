@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::ops::Sub;
 
 use language::BufferSnapshot;
-use language::Point;
+use rope::Point;
 use sum_tree::Bias;
 use text::BufferId;
 

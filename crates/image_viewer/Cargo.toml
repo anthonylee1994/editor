@@ -7,6 +7,9 @@ edition.workspace = true
 path = "src/image_viewer.rs"
 
 [dependencies]
+gpui_util.workspace = true
+gpui_shared_string.workspace = true
+icons.workspace = true
 actions.workspace = true
 serde.workspace = true
 serde_json.workspace = true

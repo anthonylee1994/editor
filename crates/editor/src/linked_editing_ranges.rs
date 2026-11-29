@@ -7,16 +7,16 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Window;
+use gpui_util::ResultExt as _;
 use itertools::Itertools as _;
 use language::Buffer;
 use rustc_hash::FxHashMap;
+use sum_tree::Bias;
 use text::Anchor;
 use text::AnchorRangeExt as _;
-use text::Bias;
 use text::BufferId;
 use text::ToOffset as _;
 use text::ToPoint as _;
-use util::ResultExt as _;
 
 use crate::Editor;
 

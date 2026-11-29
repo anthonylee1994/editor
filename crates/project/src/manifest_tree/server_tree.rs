@@ -16,13 +16,13 @@ use std::sync::Weak;
 use gpui::App;
 use gpui::Entity;
 use language::CachedLspAdapter;
-use language::LanguageName;
 use language::LanguageRegistry;
 use language::ManifestDelegate;
-use language::ManifestName;
 use language::WorktreeId;
+use language_core::LanguageName;
+use language_core::ManifestName;
 use lsp::LanguageServerName;
-use util::rel_path::RelPath;
+use path::rel_path::RelPath;
 
 use super::ManifestTree;
 use crate::LanguageServerId;

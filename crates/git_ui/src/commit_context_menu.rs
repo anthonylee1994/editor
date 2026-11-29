@@ -1,20 +1,20 @@
 use git::Oid;
 use gpui::Action as _;
+use gpui::App;
 use gpui::ClipboardItem;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
-use gpui::SharedString;
+use gpui::Rems;
 use gpui::WeakEntity;
 use gpui::Window;
 use gpui::actions;
+use gpui::rems;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use project::git_store::Repository;
 use ui::ContextMenu;
 use ui::ContextMenuEntry;
-use ui::prelude::App;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Rems;
-use ui::prelude::rems;
-use util::ResultExt as _;
 use workspace::Workspace;
 
 use crate::commit_view::CommitView;

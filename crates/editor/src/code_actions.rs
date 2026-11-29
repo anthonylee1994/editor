@@ -1,9 +1,9 @@
 use anyhow::Context as _;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement as _;
-use gpui::prelude::FluentBuilder as _;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::Toggleable as _;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Toggleable as _;
 
 use super::ActionFetchReady;
 use super::AnyElement;
@@ -278,7 +278,7 @@ impl Editor {
         cx: &Context<Self>,
     ) -> AnyElement {
         let show_tooltip = !self.context_menu_visible();
-        IconButton::new("inline_code_actions", ui::IconName::BoltFilled)
+        IconButton::new("inline_code_actions", icons::IconName::BoltFilled)
             .icon_size(icon_size)
             .shape(ui::IconButtonShape::Square)
             .icon_color(ui::Color::Hidden)

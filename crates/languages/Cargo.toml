@@ -4,6 +4,11 @@ version = "0.1.0"
 edition.workspace = true
 
 [dependencies]
+text.workspace = true
+path.workspace = true
+rope.workspace = true
+gpui_shared_string.workspace = true
+fs.workspace = true
 async_macos.workspace = true
 anyhow.workspace = true
 async-lock.workspace = true

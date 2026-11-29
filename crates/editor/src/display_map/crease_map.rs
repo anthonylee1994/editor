@@ -6,19 +6,19 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::AnyElement;
+use gpui::App;
+use gpui::Window;
 use multi_buffer::Anchor;
 use multi_buffer::AnchorRangeExt;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::MultiBufferSnapshot;
 use multi_buffer::ToPoint as _;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use sum_tree::Bias;
 use sum_tree::SeekTarget;
 use sum_tree::SumTree;
-use text::Point;
-use ui::App;
-use ui::Window;
 
 use crate::FoldPlaceholder;
 

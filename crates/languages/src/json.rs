@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
+use fs::Fs;
 use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncApp;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
 use language::ContextProvider;
-use language::LanguageName;
 use language::LanguageRegistry;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
@@ -19,18 +19,18 @@ use language::language_settings::Formatter;
 use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::WordsCompletionMode;
+use language_core::LanguageName;
 use lsp::LanguageServerBinary;
 use lsp::LanguageServerName;
 use lsp_types::Uri;
-use project::Fs;
 use rustc_hash::FxHashMap;
 use serde_json::Value;
 use serde_json::json;
 use task::SpawnInTerminal;
 
 use crate::LanguageDef;
-use crate::PackageJsonData;
 use crate::npx;
+use crate::package_json::PackageJsonData;
 
 struct JsonTaskProvider {
     fs: Arc<Fs>,

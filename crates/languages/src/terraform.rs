@@ -3,15 +3,15 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use gpui::AsyncApp;
-use language::LanguageName;
-use language::LanguageServerName;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
 use language::language_settings::Formatter;
 use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::WordsCompletionMode;
+use language_core::LanguageName;
 use lsp::LanguageServerBinary;
+use lsp::LanguageServerName;
 use rustc_hash::FxHashMap;
 
 use crate::LanguageDef;

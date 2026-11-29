@@ -1,27 +1,27 @@
 use std::cmp::Ordering;
 
 use gpui::AnyElement;
+use gpui::App;
+use gpui::Div;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
+use gpui::InteractiveElement;
 use gpui::IntoElement;
+use gpui::ParentElement;
+use gpui::Pixels;
+use gpui::RenderOnce;
 use gpui::Stateful;
+use gpui::StatefulInteractiveElement;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+use gpui::px;
 use smallvec::SmallVec;
 
-use crate::prelude::App;
-use crate::prelude::Div;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::ElementId;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement;
-use crate::prelude::ParentElement;
-use crate::prelude::Pixels;
-use crate::prelude::RenderOnce;
-use crate::prelude::StatefulInteractiveElement;
-use crate::prelude::Styled as _;
-use crate::prelude::Toggleable;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
-use crate::prelude::px;
+use crate::DynamicSpacing;
+use crate::h_flex;
+use crate::traits::toggleable::Toggleable;
 
 const START_TAB_SLOT_SIZE: Pixels = px(12.);
 const END_TAB_SLOT_SIZE: Pixels = px(14.);

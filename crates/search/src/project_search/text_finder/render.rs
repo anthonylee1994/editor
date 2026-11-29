@@ -1,10 +1,10 @@
+use gpui::Context;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::KeyContext;
-use ui::Context;
-use ui::InteractiveElement as _;
-use ui::IntoElement;
-use ui::ParentElement as _;
-use ui::Render;
-use ui::Window;
+use gpui::ParentElement as _;
+use gpui::Render;
+use gpui::Window;
 use ui::v_flex;
 
 use super::TextFinder;

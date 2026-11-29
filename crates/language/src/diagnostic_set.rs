@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use lsp::LanguageServerId;
+use rope::PointUtf16;
 use rustc_hash::FxHashMap;
 use serde::Serialize;
 use sum_tree::Bias;
 use sum_tree::SumTree;
 use text::Anchor;
 use text::FromAnchor;
-use text::PointUtf16;
 use text::ToOffset;
 
 use crate::Diagnostic;

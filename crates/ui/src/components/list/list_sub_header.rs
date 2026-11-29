@@ -1,23 +1,24 @@
-use crate::prelude::AnyElement;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::Icon;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::IntoElement;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Toggleable;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
+use gpui::AnyElement;
+use gpui::App;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+use gpui_shared_string::SharedString;
+use icons::IconName;
+
+use crate::Color;
+use crate::DynamicSpacing;
+use crate::Icon;
+use crate::IconSize;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::h_flex;
+use crate::traits::toggleable::Toggleable;
 
 #[derive(IntoElement)]
 pub struct ListSubHeader {

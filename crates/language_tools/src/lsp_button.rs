@@ -15,63 +15,63 @@ use editor::EditorEvent;
 use gpui::Anchor;
 use gpui::App;
 use gpui::AppContext as _;
+use gpui::Context;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement as _;
+use gpui::ParentElement as _;
+use gpui::Render;
+use gpui::StatefulInteractiveElement as _;
+use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::WeakEntity;
+use gpui::Window;
 use gpui::actions;
-use language::BinaryStatus;
-use language::BufferId;
-use language::LanguageServerStatusUpdate;
-use language::ServerHealth;
+use gpui::div;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use icons::IconName;
+use language_core::BinaryStatus;
+use language_core::LanguageServerStatusUpdate;
+use language_core::ServerHealth;
 use lsp::LanguageServerId;
 use lsp::LanguageServerName;
 use lsp::LanguageServerSelector;
+use path::rel_path::RelPath;
 use project::LspStore;
 use project::LspStoreEvent;
-use project::Worktree;
 use project::lsp_store::log_store::GlobalLogStore;
 use rustc_hash::FxHashSet;
 use sysinfo::Pid;
 use sysinfo::ProcessRefreshKind;
 use sysinfo::RefreshKind;
 use sysinfo::System;
+use text::BufferId;
+use ui::ButtonCommon as _;
+use ui::Color;
 use ui::ContextMenu;
 use ui::ContextMenuEntry;
+use ui::Icon;
+use ui::IconButton;
+use ui::IconSize;
 use ui::Indicator;
+use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
 use ui::PopoverMenu;
 use ui::PopoverMenuHandle;
 use ui::Tooltip;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Color;
-use ui::prelude::Context;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Icon;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::IntoElement as _;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::ParentElement as _;
-use ui::prelude::Render;
-use ui::prelude::SharedString;
-use ui::prelude::StatefulInteractiveElement as _;
-use ui::prelude::Styled as _;
-use ui::prelude::Window;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::rems_from_px;
-use ui::prelude::v_flex;
-use util::ResultExt as _;
+use ui::h_flex;
+use ui::rems_from_px;
+use ui::v_flex;
 use util::paths::PathExt as _;
-use util::rel_path::RelPath;
 use workspace::StatusItemView;
 use workspace::Workspace;
 use workspace::WorkspaceActions;
+use worktree::Worktree;
 
 use crate::lsp_log_view;
 
@@ -888,7 +888,7 @@ impl LspButton {
                             .read(cx)
                             .all_buffers()
                             .into_iter()
-                            .filter_map(|buffer| project::File::from_dyn(buffer.read(cx).file()))
+                            .filter_map(|buffer| worktree::File::from_dyn(buffer.read(cx).file()))
                             .map(|buffer_file| buffer_file.worktree.clone())
                     })
                 })
@@ -1124,7 +1124,7 @@ impl StatusItemView for LspButton {
 }
 
 impl Render for LspButton {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl ui::IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         if self.server_state.read(cx).language_servers.is_empty() || self.lsp_menu.is_none() {
             return div().hidden();
         }

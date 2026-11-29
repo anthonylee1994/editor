@@ -92,7 +92,6 @@ use std::time::Instant;
 
 use ::actions::editor::MoveDown;
 use ::actions::editor::MoveUp;
-pub use ::actions::editor::RevealInFileManager;
 use ::git::Blame;
 use ::git::status::FileStatus;
 pub(crate) use actions::AcceptInlayHint;
@@ -338,26 +337,32 @@ pub use git::blame::BlameRenderer;
 pub use git::blame::GitBlame;
 use git::blame::GlobalBlameRenderer;
 pub use git::set_blame_renderer;
+use gpui::AbsoluteLength;
 use gpui::Action as _;
 use gpui::AnyElement;
 use gpui::App;
 use gpui::AppContext;
 use gpui::Background;
+use gpui::BorrowAppContext;
 use gpui::Bounds;
 use gpui::ClickEvent;
 use gpui::ClipboardEntry;
 use gpui::ClipboardItem;
 use gpui::Context;
+use gpui::Element;
 use gpui::Entity;
 use gpui::EntityId;
 use gpui::EntityInputHandler;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::FontId;
 use gpui::Global;
 use gpui::HighlightStyle;
 use gpui::Hsla;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::IsZero as _;
 use gpui::KeyContext;
 use gpui::Modifiers;
@@ -367,9 +372,10 @@ use gpui::PaintQuad;
 use gpui::ParentElement;
 use gpui::Pixels;
 use gpui::PressureStage;
+use gpui::Rems;
 use gpui::Render;
-use gpui::SharedString;
 use gpui::Size;
+use gpui::StatefulInteractiveElement as _;
 use gpui::Styled;
 use gpui::Subscription;
 use gpui::Task;
@@ -385,23 +391,21 @@ use gpui::WeakFocusHandle;
 use gpui::Window;
 use gpui::div;
 use gpui::point;
-use gpui::prelude::BorrowAppContext;
-use gpui::prelude::Element;
-use gpui::prelude::FluentBuilder as _;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::IntoElement;
-use gpui::prelude::Refineable as _;
-use gpui::prelude::StatefulInteractiveElement as _;
 use gpui::px;
 use gpui::relative;
+use gpui::rems;
 use gpui::size;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt;
 use gpui_util::TypeIdHashBuilder;
+use gpui_util::post_inc;
 use hover_links::HoverLink;
 use hover_links::HoveredLinkState;
 use hover_links::find_file;
 use hover_popover::HoverState;
 use hover_popover::hide_hover;
 pub use hover_popover::hover_markdown_style;
+use icons::IconName;
 use indent_guides::ActiveIndentGuidesState;
 use inlays::InlaySplice;
 use inlays::inlay_hints::InlayHintRefreshReason;
@@ -409,9 +413,7 @@ pub use items::MAX_TAB_TITLE_LEN;
 use itertools::Either;
 use itertools::Itertools;
 use language::AutoindentMode;
-use language::BlockCommentConfig;
 use language::BracketMatch;
-use language::BracketPair;
 use language::Buffer;
 use language::BufferRow;
 use language::BufferSnapshot;
@@ -419,7 +421,6 @@ use language::Capability;
 use language::CharClassifier;
 use language::CharKind;
 use language::CharScopeContext;
-use language::CodeLabel;
 use language::CursorShape;
 use language::DiagnosticEntryRef;
 use language::DiffOptions;
@@ -427,16 +428,10 @@ use language::IndentKind;
 use language::IndentSize;
 use language::Language;
 use language::LanguageAwareStyling;
-use language::LanguageName;
 use language::LanguageRegistry;
 use language::LanguageScope;
-use language::OffsetRangeExt;
+use language::Location;
 use language::OutlineItem;
-use language::Point;
-use language::Selection;
-use language::SelectionGoal;
-use language::TextObject;
-use language::TransactionId;
 use language::TreeSitterOptions;
 use language::WordsQuery;
 use language::language_settings::INLAY_HINTS;
@@ -445,43 +440,43 @@ use language::language_settings::RewrapBehavior;
 use language::language_settings::WordsCompletionMode;
 use language::point_to_lsp;
 use language::text_diff_with_options;
+use language_core::BlockCommentConfig;
+use language_core::BracketPair;
+use language_core::CodeLabel;
+use language_core::LanguageName;
+use language_core::TextObject;
 pub(crate) use linked_editing_ranges::LinkedEdits;
 use linked_editing_ranges::refresh_linked_ranges;
 use lsp::LanguageServerId;
 pub(crate) use lsp_ext::lsp_tasks;
-pub use lsp_types::CompletionContext;
 use lsp_types::CompletionItemKind;
 use lsp_types::CompletionTriggerKind;
 use lsp_types::InsertTextFormat;
 use lsp_types::InsertTextMode;
 use mouse_context_menu::MouseContextMenu;
 use movement::TextLayoutDetails;
-pub use multi_buffer::Anchor;
-pub use multi_buffer::AnchorRangeExt;
-pub use multi_buffer::BufferOffset;
-pub use multi_buffer::EXCERPT_CONTEXT_LINES;
+use multi_buffer::Anchor;
+use multi_buffer::AnchorRangeExt as _;
+use multi_buffer::BufferOffset;
 use multi_buffer::ExcerptBoundaryInfo;
-pub use multi_buffer::ExcerptRange;
+use multi_buffer::ExcerptRange;
 use multi_buffer::ExpandExcerptDirection;
-pub use multi_buffer::MBTextSummary;
-pub use multi_buffer::MultiBuffer;
+use multi_buffer::MultiBuffer;
 use multi_buffer::MultiBufferDiffHunk;
-pub use multi_buffer::MultiBufferOffset;
-pub use multi_buffer::MultiBufferOffsetUtf16;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::MultiBufferOffsetUtf16;
 use multi_buffer::MultiBufferPoint;
 use multi_buffer::MultiBufferRow;
-pub use multi_buffer::MultiBufferSnapshot;
-pub use multi_buffer::PathKey;
-pub use multi_buffer::RowInfo;
-pub use multi_buffer::ToOffset;
-pub use multi_buffer::ToPoint;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::PathKey;
+use multi_buffer::ToOffset;
+use multi_buffer::ToPoint;
 use project::CodeAction;
 use project::Completion;
 use project::CompletionDisplayOptions;
 use project::CompletionIntent;
 use project::CompletionResponse;
 use project::CompletionSource;
-use project::Location;
 use project::LocationLink;
 use project::LspAction;
 use project::Project;
@@ -492,7 +487,11 @@ use project::lsp_store::CompletionDocumentation;
 use project::lsp_store::OpenLspBufferHandle;
 use project::project_settings::DiagnosticSeverity;
 use project::project_settings::GoToDiagnosticSeverityFilter;
+use refineable::Refineable as _;
 use regex::Regex;
+use rope::OffsetUtf16;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use scroll::Autoscroll;
@@ -512,36 +511,32 @@ pub use split::DiffViewStyle;
 pub use split::GlobalDiffViewStyle;
 pub use split::SplittableEditor;
 pub use split::ToggleSplitDiff;
-pub use text::Bias;
+use sum_tree::Bias;
 use text::BufferId;
 use text::FromAnchor;
-use text::OffsetUtf16;
-use text::Rope;
+use text::OffsetRangeExt;
+use text::Selection;
+use text::SelectionGoal;
+use text::TransactionId;
 use theme::CursorColors;
 use theme::StatusColors;
 use theme::SyntaxTheme;
 use theme::Theme;
 use theme::built_in::BUFFER_LINE_HEIGHT;
 use theme::built_in::UNNECESSARY_CODE_FADE;
+use ui::ButtonCommon;
+use ui::ButtonStyle;
+use ui::Clickable;
+use ui::Color;
 use ui::ContextMenu;
 use ui::Disclosure;
+use ui::IconButton;
 use ui::IconButtonShape;
+use ui::IconSize;
 use ui::Tooltip;
 use ui::font::observe_buffer_font_size_adjustment;
-use ui::prelude::AbsoluteLength;
-use ui::prelude::ButtonCommon;
-use ui::prelude::ButtonStyle;
-use ui::prelude::Clickable;
-use ui::prelude::Color;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::Rems;
-use ui::prelude::rems;
 use ui::scrollbars::ScrollbarAutoHide;
 use util::RangeExt;
-use util::ResultExt;
-use util::post_inc;
 use workspace::Item as WorkspaceItem;
 use workspace::ItemNavHistory;
 use workspace::NavigationEntry;
@@ -551,7 +546,7 @@ use workspace::WorkspaceActions;
 use workspace::item::ItemBufferKind;
 use workspace::item::ItemHandle;
 use workspace::notifications::NotifyTaskExt as _;
-pub use workspace::searchable::Direction;
+use workspace::searchable::Direction;
 use workspace::searchable::SelectSearchOptions;
 
 use crate::code_context_menus::CompletionsMenuSource;
@@ -1603,7 +1598,7 @@ pub(crate) struct FocusedBlock {
 #[derive(Clone, Debug)]
 pub(crate) enum JumpData {
     MultiBufferRow { row: MultiBufferRow, line_offset_from_top: u32 },
-    MultiBufferPoint { anchor: language::Anchor, position: Point, line_offset_from_top: u32 },
+    MultiBufferPoint { anchor: text::Anchor, position: Point, line_offset_from_top: u32 },
 }
 
 pub(crate) enum MultibufferSelectionMode {
@@ -2806,7 +2801,7 @@ impl Editor {
         if !display_snapshot
             .buffer_snapshot()
             .anchor_to_buffer_anchor(anchor)
-            .is_some_and(|(_, buffer_snapshot)| project::File::from_dyn(buffer_snapshot.file()).is_some())
+            .is_some_and(|(_, buffer_snapshot)| worktree::File::from_dyn(buffer_snapshot.file()).is_some())
         {
             return;
         }
@@ -3591,9 +3586,9 @@ pub fn styled_runs_for_code_label<'a>(
 
     let mut prev_end = label.filter_range.end;
     Either::Right(label.runs.iter().enumerate().flat_map(move |(ix, (range, highlight_id))| {
-        let style = if *highlight_id == language::HighlightId::TABSTOP_INSERT_ID {
+        let style = if *highlight_id == language_core::highlight_map::HighlightId::TABSTOP_INSERT_ID {
             HighlightStyle { color: Some(cursor_colors.cursor), ..Default::default() }
-        } else if *highlight_id == language::HighlightId::TABSTOP_REPLACE_ID {
+        } else if *highlight_id == language_core::highlight_map::HighlightId::TABSTOP_REPLACE_ID {
             HighlightStyle { background_color: Some(cursor_colors.selection), ..Default::default() }
         } else if let Some(style) = syntax_theme.get(*highlight_id).copied() {
             style

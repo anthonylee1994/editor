@@ -12,17 +12,16 @@ use gpui::Entity;
 use gpui::Focusable as _;
 use gpui::FontWeight;
 use gpui::HighlightStyle;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement as _;
 use gpui::ParentElement as _;
 use gpui::Styled as _;
 use gpui::Task;
 use gpui::Window;
 use gpui::div;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::IntoElement as _;
+use gpui_util::TryFutureExt as _;
 use itertools::Itertools as _;
 use language::LanguageAwareStyling;
-use language::OffsetRangeExt as _;
-use language::Selection;
 use lsp_types::CodeActionKind;
 use multi_buffer::Anchor;
 use multi_buffer::AnchorRangeExt as _;
@@ -31,9 +30,10 @@ use multi_buffer::ToOffset as _;
 use project::Project;
 use project::lsp_store::LspFormatTarget;
 use rustc_hash::FxHashSet;
-use text::Bias;
+use sum_tree::Bias;
 use text::BufferId;
-use util::TryFutureExt as _;
+use text::OffsetRangeExt as _;
+use text::Selection;
 use workspace::Workspace;
 
 use super::CODE_ACTION_TIMEOUT;
@@ -91,7 +91,7 @@ impl Editor {
     }
 
     pub(crate) fn rename(&self, _: &Rename, window: &Window, cx: &mut Context<Self>) -> Option<Task<Result<()>>> {
-        use language::ToOffset as _;
+        use text::ToOffset as _;
 
         if self.read_only(cx) {
             return None;

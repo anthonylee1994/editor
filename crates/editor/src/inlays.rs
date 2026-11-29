@@ -24,7 +24,7 @@ use gpui::Rgba;
 use multi_buffer::Anchor;
 use project::InlayHint;
 use project::InlayId;
-use text::Rope;
+use rope::Rope;
 
 use crate::Editor;
 use crate::HighlightKey;

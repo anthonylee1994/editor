@@ -16,8 +16,6 @@ use std::path::PathBuf;
 
 use anyhow::Context as _;
 
-use crate::rel_path::RelPath;
-
 pub mod rel_path;
 
 pub fn try_from_bytes<'a, T>(bytes: &'a [u8]) -> anyhow::Result<T>
@@ -25,16 +23,6 @@ where
     T: From<&'a Path>,
 {
     Ok(T::from(Path::new(OsStr::from_bytes(bytes))))
-}
-
-pub trait PathExt {
-    fn to_rel_path_buf(&self) -> anyhow::Result<rel_path::RelPathBuf>;
-}
-
-impl<T: AsRef<Path> + ?Sized> PathExt for T {
-    fn to_rel_path_buf(&self) -> anyhow::Result<rel_path::RelPathBuf> {
-        Ok(RelPath::new(self.as_ref())?.into_owned())
-    }
 }
 
 /// Joins `right` onto `left` with a `/`, without normalizing. Returns `None`

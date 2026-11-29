@@ -6,12 +6,12 @@ use std::str;
 use language::BufferChunks;
 use language::Chunk;
 use language::LanguageAwareStyling;
-use language::Point;
-use language::ToPoint as _;
+use rope::Point;
 use sum_tree::Bias;
 use sum_tree::Cursor;
 use sum_tree::Dimensions;
 use text::BufferId;
+use text::ToPoint as _;
 
 use super::Anchor;
 use super::BufferOffset;
@@ -58,7 +58,7 @@ pub(crate) struct ReversedMultiBufferChunks<'a> {
 pub struct MultiBufferBytes<'a> {
     pub(super) range: Range<MultiBufferOffset>,
     pub(super) cursor: MultiBufferCursor<'a, MultiBufferOffset, BufferOffset>,
-    pub(super) excerpt_bytes: Option<text::Bytes<'a>>,
+    pub(super) excerpt_bytes: Option<rope::Bytes<'a>>,
     pub(super) has_trailing_newline: bool,
     pub(super) chunk: &'a [u8],
 }

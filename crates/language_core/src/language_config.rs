@@ -327,7 +327,7 @@ pub struct BracketPairConfig {
 }
 
 #[derive(Deserialize)]
-pub struct BracketPairContent {
+struct BracketPairContent {
     #[serde(flatten)]
     bracket_pair: BracketPair,
     #[serde(default)]
@@ -376,12 +376,13 @@ pub struct WrapCharactersConfig {
     pub end_suffix: String,
 }
 
-pub fn deserialize_regex<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Regex>, D::Error> {
+fn deserialize_regex<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Regex>, D::Error> {
     let source = Option::<String>::deserialize(d)?;
     if let Some(source) = source { Ok(Some(Regex::new(&source).map_err(de::Error::custom)?)) } else { Ok(None) }
 }
 
-pub fn serialize_regex<S>(regex: &Option<Regex>, serializer: S) -> Result<S::Ok, S::Error>
+#[expect(clippy::ref_option, reason = "serde serialize_with passes &Option<T>")]
+fn serialize_regex<S>(regex: &Option<Regex>, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
@@ -391,7 +392,7 @@ where
     }
 }
 
-pub fn deserialize_regex_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Regex>, D::Error> {
+fn deserialize_regex_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Regex>, D::Error> {
     let sources = Vec::<String>::deserialize(d)?;
     sources.into_iter().map(|source| Regex::new(&source)).collect::<Result<_, _>>().map_err(de::Error::custom)
 }

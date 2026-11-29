@@ -16,26 +16,26 @@ use futures::select_biased;
 use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::BufferSnapshot;
 use language::CachedLspAdapter;
-use language::CodeLabel;
 use language::CodeLabelExt as _;
 use language::Language;
 use language::LanguageAwareStyling;
-use language::PointUtf16;
-use language::ToOffset as _;
-use language::Transaction;
 use language::language_settings::COMPLETIONS;
+use language_core::CodeLabel;
 use lsp::LSP_REQUEST_TIMEOUT;
 use lsp_types::CompletionContext;
 use lsp_types::CompletionTriggerKind;
 use lsp_types::request::ResolveCompletionItem;
+use rope::PointUtf16;
 use rustc_hash::FxHashSet;
 use text::LineEnding;
-use util::ResultExt as _;
+use text::ToOffset as _;
+use text::Transaction;
 
 use super::LanguageServerToQuery;
 use super::LspStore;
@@ -603,7 +603,7 @@ impl LspStore {
         completions: Rc<RefCell<Box<[Completion]>>>,
         completion_index: usize,
         push_to_history: bool,
-        all_commit_ranges: Vec<Range<language::Anchor>>,
+        all_commit_ranges: Vec<Range<text::Anchor>>,
         cx: &mut Context<Self>,
     ) -> Task<Result<Option<Transaction>>> {
         let request_timeout = LSP_REQUEST_TIMEOUT;

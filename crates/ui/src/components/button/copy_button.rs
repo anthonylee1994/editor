@@ -9,17 +9,17 @@ use gpui::Entity;
 use gpui::IntoElement;
 use gpui::RenderOnce;
 use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
+use crate::ButtonCommon as _;
+use crate::Color;
+use crate::IconButton;
+use crate::IconSize;
 use crate::Tooltip;
-use crate::prelude::ButtonCommon as _;
-use crate::prelude::Clickable as _;
-use crate::prelude::Color;
-use crate::prelude::Disableable as _;
-use crate::prelude::IconButton;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::SharedString;
-use crate::prelude::VisibleOnHover as _;
+use crate::traits::clickable::Clickable as _;
+use crate::traits::disableable::Disableable as _;
+use crate::traits::visible_on_hover::VisibleOnHover as _;
 
 const COPIED_STATE_DURATION: Duration = Duration::from_secs(2);
 

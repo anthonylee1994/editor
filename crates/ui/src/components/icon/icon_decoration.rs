@@ -1,24 +1,23 @@
 use std::sync::Arc;
 
+use gpui::App;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Point;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+use gpui::px;
 use gpui::svg;
+use gpui_shared_string::SharedString;
 use strum::EnumIter;
 use strum::EnumString;
 use strum::IntoStaticStr;
-
-use crate::prelude::App;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::ParentElement as _;
-use crate::prelude::Pixels;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::px;
 
 const ICON_DECORATION_SIZE: Pixels = px(11.);
 

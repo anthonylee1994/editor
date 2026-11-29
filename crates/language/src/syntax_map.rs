@@ -20,8 +20,14 @@ use std::time::Duration;
 use std::time::Instant;
 
 use futures::FutureExt as _;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
+use language_core::Grammar;
+use language_core::InjectionConfig;
+use language_core::LanguageId;
+use language_core::highlight_map::CaptureId;
 use language_core::highlight_map::HighlightCaptureRef;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use sum_tree::Bias;
@@ -32,8 +38,6 @@ use text::Anchor;
 use text::BufferId;
 use text::BufferSnapshot;
 use text::OffsetRangeExt as _;
-use text::Point;
-use text::Rope;
 use text::ToOffset;
 use text::ToPoint as _;
 use tree_sitter::Node;
@@ -46,12 +50,8 @@ use tree_sitter::QueryMatches;
 use tree_sitter::QueryPredicateArg;
 use tree_sitter::StreamingIterator as _;
 
-use crate::CaptureId;
 use crate::File;
-use crate::Grammar;
-use crate::InjectionConfig;
 use crate::Language;
-use crate::LanguageId;
 use crate::LanguageRegistry;
 use crate::QUERY_CURSORS;
 use crate::with_parser;
@@ -2028,7 +2028,7 @@ impl fmt::Debug for SyntaxLayerEntry {
 }
 
 impl<'a> tree_sitter::TextProvider<&'a [u8]> for TextProvider<'a> {
-    type I = text::Bytes<'a>;
+    type I = rope::Bytes<'a>;
 
     fn text(&mut self, node: Node) -> Self::I {
         self.0.bytes_in_range(node.byte_range())

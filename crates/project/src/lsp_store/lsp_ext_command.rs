@@ -15,14 +15,14 @@ use lsp::LanguageServer;
 use lsp::LanguageServerId;
 use lsp_types::notification::Notification;
 use lsp_types::request::Request;
+use rope::PointUtf16;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use serde::Serialize;
-use task::ShellKind;
 use task::SpawnInTerminal;
 use text::BufferId;
-use text::PointUtf16;
 use text::ToPointUtf16 as _;
+use util::shell::ShellKind;
 
 use crate::LocationLink;
 use crate::lsp_store::LanguageServerToQuery;

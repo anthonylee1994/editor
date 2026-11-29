@@ -33,69 +33,57 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::EventEmitter;
 use gpui::HighlightStyle;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
+use language_core::Grammar;
+use language_core::OutlineConfig;
+use language_core::TextObject;
 use language_core::highlight_cache::ChunkHighlightCache;
 use language_core::highlight_cache::ResolvedHighlights;
+use language_core::highlight_map::CaptureId;
+use language_core::highlight_map::HighlightId;
+use language_core::highlight_map::HighlightMap;
 use lsp::LanguageServerId;
-pub use lsp_types::DiagnosticSeverity;
+use lsp_types::DiagnosticSeverity;
 use parking_lot::Mutex;
+use rope::ChunkBitmaps;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
+use sum_tree::Bias;
 use sum_tree::TreeMap;
-pub use text::Anchor;
-pub use text::Bias;
-pub use text::Buffer as TextBuffer;
-pub use text::BufferId;
-pub use text::BufferSnapshot as TextBufferSnapshot;
-use text::ChunkBitmaps;
-pub use text::Edit;
+use text::Anchor;
+use text::Buffer as TextBuffer;
+use text::BufferId;
+use text::BufferSnapshot as TextBufferSnapshot;
 use text::FromAnchor;
 use text::LineEnding;
-pub use text::LineIndent;
-pub use text::OffsetRangeExt;
-pub use text::OffsetUtf16;
-pub use text::Patch;
-pub use text::Point;
-pub use text::PointUtf16;
-pub use text::Rope;
-pub use text::Selection;
-pub use text::SelectionGoal;
-pub use text::Subscription;
-pub use text::TextDimension;
-pub use text::TextSummary;
-pub use text::ToOffset;
-pub use text::ToOffsetUtf16;
-pub use text::ToPoint;
-pub use text::ToPointUtf16;
-pub use text::Transaction;
-pub use text::TransactionId;
-pub use text::Unclipped;
+use text::OffsetRangeExt as _;
+use text::Subscription;
+use text::ToOffset;
+use text::ToPoint as _;
+use text::Transaction;
+use text::TransactionId;
 use theme::SyntaxTheme;
 use util::RangeExt as _;
 
-pub(crate) use crate::CaptureId;
 use crate::CharClassifier;
 use crate::CharKind;
 use crate::CharScopeContext;
 use crate::DiskState;
 use crate::FallbackHighlighter;
 use crate::File;
-pub(crate) use crate::Grammar;
-pub(crate) use crate::HighlightId;
-pub(crate) use crate::HighlightMap;
-pub(crate) use crate::Language;
-pub(crate) use crate::LanguageRegistry;
+use crate::Language;
+use crate::LanguageRegistry;
 use crate::LanguageScope;
 use crate::Outline;
-use crate::OutlineConfig;
 use crate::PLAIN_TEXT;
-use crate::TextObject;
 use crate::TreeSitterOptions;
 use crate::diagnostic_set::DiagnosticEntry;
 use crate::diagnostic_set::DiagnosticEntryRef;
-pub use crate::diagnostic_set::DiagnosticSet;
+use crate::diagnostic_set::DiagnosticSet;
 use crate::language_settings::LanguageSettings;
 use crate::language_settings::all_language_settings;
 use crate::outline::OutlineItem;
@@ -364,7 +352,7 @@ struct CachedChunkHighlightsIter {
 pub struct BufferChunks<'a> {
     buffer_snapshot: Option<&'a BufferSnapshot>,
     range: Range<usize>,
-    chunks: text::Chunks<'a>,
+    chunks: rope::Chunks<'a>,
     diagnostic_endpoints: Option<Peekable<vec::IntoIter<DiagnosticEndpoint>>>,
     error_depth: usize,
     warning_depth: usize,

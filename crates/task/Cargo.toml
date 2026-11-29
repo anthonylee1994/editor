@@ -7,9 +7,8 @@ edition.workspace = true
 path = "src/task.rs"
 
 [dependencies]
-gpui.workspace = true
+gpui_shared_string.workspace = true
 rustc-hash.workspace = true
-util.workspace = true
 
 [lints]
 workspace = true

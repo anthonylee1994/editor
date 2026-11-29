@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use anyhow::Context as _;
 use gpui::AssetSource;
 use gpui::Result;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]

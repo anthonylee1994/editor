@@ -4,13 +4,13 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Focusable as _;
+use gpui::IntoElement;
+use gpui::Pixels;
 use gpui::Render;
+use gpui::Window;
+use gpui::px;
 use gpui_util::ResultExt as _;
-use ui::Window;
 use ui::font;
-use ui::prelude::IntoElement;
-use ui::prelude::Pixels;
-use ui::prelude::px;
 
 use super::Event;
 use super::Workspace;

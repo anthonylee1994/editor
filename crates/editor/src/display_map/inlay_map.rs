@@ -18,11 +18,12 @@ use std::ops::SubAssign;
 use std::slice;
 use std::sync::Arc;
 
+use gpui::IntoElement as _;
+use gpui::ParentElement as _;
+use gpui::Styled as _;
+use gpui::div;
 use language::Chunk;
-use language::Edit;
 use language::LanguageAwareStyling;
-use language::Point;
-use language::TextSummary;
 use multi_buffer::Anchor;
 use multi_buffer::MBTextSummary;
 use multi_buffer::MultiBufferOffset;
@@ -32,17 +33,16 @@ use multi_buffer::MultiBufferSnapshot;
 use multi_buffer::RowInfo;
 use multi_buffer::ToOffset as _;
 use project::InlayId;
+use rope::ChunkBitmaps;
+use rope::Point;
+use rope::TextSummary;
 use smallvec::SmallVec;
 use sum_tree::Bias;
 use sum_tree::Cursor;
 use sum_tree::Dimensions;
 use sum_tree::SumTree;
-use text::ChunkBitmaps;
+use text::Edit;
 use text::Patch;
-use ui::IntoElement as _;
-use ui::ParentElement as _;
-use ui::Styled as _;
-use ui::div;
 
 use super::ChunkRendererId;
 use super::Highlights;
@@ -252,7 +252,7 @@ pub(crate) struct InlayChunks<'a> {
     transforms: Cursor<'a, 'static, Transform, Dimensions<InlayOffset, MultiBufferOffset>>,
     buffer_chunks: CustomHighlightsChunks<'a>,
     buffer_chunk: Option<Chunk<'a>>,
-    inlay_chunks: Option<text::ChunkWithBitmaps<'a>>,
+    inlay_chunks: Option<rope::ChunkWithBitmaps<'a>>,
     /// text, char bitmap, tabs bitmap.
     inlay_chunk: Option<ChunkBitmaps<'a>>,
     output_offset: InlayOffset,
@@ -406,7 +406,7 @@ impl<'a> Iterator for InlayChunks<'a> {
                     let end = cmp::min(self.max_output_offset, self.transforms.end().0) - self.transforms.start().0;
                     // lint: expect(module_cycle)
                     let chunks = inlay.text().chunks_in_range(start..end);
-                    text::ChunkWithBitmaps(chunks)
+                    rope::ChunkWithBitmaps(chunks)
                 });
                 let ChunkBitmaps { text: inlay_chunk, chars, tabs, newlines } = self
                     .inlay_chunk

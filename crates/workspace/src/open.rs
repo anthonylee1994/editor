@@ -15,18 +15,18 @@ use gpui::PathPromptOptions;
 use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::WeakEntity;
+use gpui::Window;
 use gpui::WindowHandle;
 use gpui_util::ResultExt as _;
+use path::rel_path::RelPath;
 use project::DirectoryLister;
 use project::Project;
-use project::ProjectEntryId;
 use project::ProjectPath;
 use project::ResolvedPath;
-use project::Worktree;
-use ui::Window;
 use url::Url;
 use util::paths::SanitizedPath;
-use util::rel_path::RelPath;
+use worktree::ProjectEntryId;
+use worktree::Worktree;
 
 use super::AddFolderToProject;
 use super::CloseIntent;
@@ -231,7 +231,7 @@ impl Workspace {
                         } else {
                             worktree.entry_for_path(&project_path.path)
                         };
-                        entry.map(project::Entry::is_dir)
+                        entry.map(worktree::Entry::is_dir)
                     });
                     let is_directory = match entry_is_directory {
                         Some(is_directory) => is_directory,

@@ -149,9 +149,6 @@ pub(crate) struct SeqBox {
     pub(crate) wrap: bool,
 }
 
-/// A JSON value from a `properties` statement, in `JSON.parse`'s shapes.
-pub(crate) use crate::yaml::Value as MenuValue;
-
 /// A participant.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SeqActor {
@@ -166,7 +163,7 @@ pub(crate) struct SeqActor {
     /// The id of the participant declared before it.
     pub(crate) prev_actor: Option<String>,
     /// Properties, in insertion order.
-    pub(crate) properties: Vec<(String, MenuValue)>,
+    pub(crate) properties: Vec<(String, crate::yaml::Value)>,
     /// The kind: `participant`, `actor`, `database`, and so on.
     pub(crate) r#type: String,
     /// Whether the label wraps.

@@ -4,6 +4,7 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
 use gpui::Pixels;
@@ -11,12 +12,11 @@ use gpui::Render;
 use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Window;
+use gpui::px;
 use ui::ButtonSize;
-use ui::prelude::Color;
-use ui::prelude::DynamicSpacing;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::h_flex;
-use ui::prelude::px;
+use ui::Color;
+use ui::DynamicSpacing;
+use ui::h_flex;
 
 use crate::ItemHandle;
 use crate::Pane;
@@ -86,7 +86,7 @@ impl Render for StatusBar {
             .size_full()
             .justify_between()
             .gap(DynamicSpacing::Base08.rems())
-            .px(crate::CARD_GAP)
+            .px(ui::utils::CARD_GAP)
             .py(vertical_padding())
             .bg(theme::theme().colors().status_bar_background)
             .child(self.render_left_tools())
@@ -96,7 +96,7 @@ impl Render for StatusBar {
 
 /// The even gap above and below the items, matching the floating card gap.
 fn vertical_padding() -> Pixels {
-    crate::CARD_GAP - px(2.)
+    ui::utils::CARD_GAP - px(2.)
 }
 
 /// The bar's height when its items are `item_height` tall.

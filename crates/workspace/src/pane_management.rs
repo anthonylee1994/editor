@@ -9,7 +9,7 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EntityId;
 use gpui::Focusable as _;
-use ui::Window;
+use gpui::Window;
 
 use super::ActivatePane;
 use super::Event;

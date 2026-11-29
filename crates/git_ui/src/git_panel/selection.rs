@@ -1,13 +1,13 @@
 use actions::menu;
 use git::RepoPath;
+use gpui::Context;
 use gpui::Entity;
 use gpui::ScrollStrategy;
+use gpui::Window;
 use itertools::Itertools as _;
 use project::ProjectPath;
 use project::git_store::Repository;
 use rustc_hash::FxHashSet;
-use ui::prelude::Context;
-use ui::prelude::Window;
 
 use super::CollapseSelectedEntry;
 use super::DiffTarget;

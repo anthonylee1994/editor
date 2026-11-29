@@ -1,11 +1,11 @@
 use ::actions::Quit;
+use ::actions::buffer_search;
 use ::actions::command_palette;
 use editor::actions;
 use gpui::App;
 use gpui::Menu;
 use gpui::MenuItem;
 use gpui::OsAction;
-use search::buffer_search;
 use terminal_view::terminal_panel;
 
 pub(super) fn app_menus(_cx: &mut App) -> Vec<Menu> {

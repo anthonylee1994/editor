@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use gpui::AsyncApp;
-use language::LanguageServerName;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
 use language::language_settings::Formatter;
@@ -11,6 +10,7 @@ use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::WordsCompletionMode;
 use lsp::LanguageServerBinary;
+use lsp::LanguageServerName;
 use rustc_hash::FxHashMap;
 
 use crate::LanguageDef;

@@ -1,15 +1,15 @@
+use gpui::Context;
 use gpui::FocusHandle;
+use gpui::ParentElement as _;
+use gpui::Render;
+use gpui::Window;
+use gpui::div;
+use icons::IconName;
 use ui::ButtonCommon as _;
 use ui::Clickable as _;
-use ui::Context;
-use ui::Render;
+use ui::IconButton;
+use ui::IconSize;
 use ui::Tooltip;
-use ui::Window;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::ParentElement as _;
-use ui::prelude::div;
 use workspace::ItemHandle;
 use workspace::StatusItemView;
 use workspace::status_item_color;
@@ -36,7 +36,7 @@ impl Default for SearchButton {
 }
 
 impl Render for SearchButton {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl ui::IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         let button = div();
 
         let focus_handle = self.pane_item_focus_handle.clone();

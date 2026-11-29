@@ -1,25 +1,25 @@
 use gpui::AnyView;
+use gpui::App;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
+use gpui::Pixels;
+use gpui::RenderOnce;
+use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::Icon;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::Pixels;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::StatefulInteractiveElement as _;
-use crate::prelude::Window;
-use crate::prelude::h_flex;
+use crate::Color;
+use crate::Icon;
+use crate::IconSize;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::h_flex;
 
 /// Chips provide a container for an informative label.
 #[derive(IntoElement)]

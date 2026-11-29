@@ -1,6 +1,6 @@
-use ui::prelude::DefiniteLength;
-use ui::prelude::px;
-use ui::prelude::rems;
+use gpui::DefiniteLength;
+use gpui::px;
+use gpui::rems;
 
 use super::App;
 use super::BlockQuoteKind;

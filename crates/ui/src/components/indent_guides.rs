@@ -5,28 +5,27 @@ use std::rc::Rc;
 use gpui::AnyElement;
 use gpui::App;
 use gpui::Bounds;
+use gpui::Context;
 use gpui::DispatchPhase;
+use gpui::Element;
+use gpui::ElementId;
 use gpui::Entity;
 use gpui::Hitbox;
 use gpui::HitboxBehavior;
 use gpui::Hsla;
+use gpui::IntoElement;
 use gpui::MouseButton;
 use gpui::MouseDownEvent;
 use gpui::MouseMoveEvent;
+use gpui::Pixels;
 use gpui::Point;
+use gpui::Render;
+use gpui::Window;
 use gpui::fill;
 use gpui::point;
+use gpui::px;
 use gpui::size;
 use smallvec::SmallVec;
-
-use crate::prelude::Context;
-use crate::prelude::Element;
-use crate::prelude::ElementId;
-use crate::prelude::IntoElement;
-use crate::prelude::Pixels;
-use crate::prelude::Render;
-use crate::prelude::Window;
-use crate::prelude::px;
 
 /// Represents the colors used for different states of indent guides.
 #[derive(Debug, Clone)]

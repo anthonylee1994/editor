@@ -80,33 +80,33 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::PromptLevel;
-use gpui::SharedString;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use gpui_util::defer;
 use itertools::Itertools as _;
 use language::Buffer;
 use language::BufferRow;
 use language::CachedLspAdapter;
-use language::CodeLabel;
 use language::DiagnosticEntry;
 use language::DiagnosticSet;
 use language::DiagnosticSourceKind;
 use language::File as _;
 use language::Language;
-use language::LanguageName;
 use language::LanguageRegistry;
-use language::LanguageServerStatusUpdate;
 use language::LocalFile as _;
 use language::Location;
 use language::LspAdapterDelegate;
 use language::ManifestDelegate;
-use language::ManifestName;
-use language::PointUtf16;
-use language::TextBufferSnapshot;
-use language::Unclipped;
+use language::WorktreeId;
 use language::lsp_to_symbol_kind;
 use language::point_to_lsp;
 use language::range_from_lsp;
+use language_core::CodeLabel;
+use language_core::LanguageName;
+use language_core::LanguageServerStatusUpdate;
+use language_core::ManifestName;
 use lsp::AdapterServerCapabilities;
 use lsp::LSP_REQUEST_TIMEOUT;
 use lsp::LanguageServer;
@@ -135,6 +135,10 @@ use lsp_types::MessageType;
 use lsp_types::OneOf;
 use lsp_types::Uri;
 use parking_lot::Mutex;
+use path::rel_path::RelPath;
+use path::rel_path::RelPathBuf;
+use rope::PointUtf16;
+use rope::Unclipped;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 pub use semantic_tokens::BufferSemanticToken;
@@ -151,15 +155,11 @@ use snippet::Snippet;
 use sum_tree::Dimensions;
 use text::Anchor;
 use text::BufferId;
+use text::BufferSnapshot as TextBufferSnapshot;
 use text::OffsetRangeExt as _;
-use util::ResultExt as _;
-use util::defer;
-use util::rel_path::RelPath;
-use util::rel_path::RelPathBuf;
 use worktree::File;
 use worktree::ProjectEntryId;
 use worktree::Worktree;
-use worktree::WorktreeId;
 
 use self::code_lens::CodeLensData;
 use self::document_colors::DocumentColorData;
@@ -1011,7 +1011,7 @@ struct CoreSymbol {
     source_language_server_id: LanguageServerId,
     path: SymbolLocation,
     name: String,
-    kind: language::SymbolKind,
+    kind: language_core::SymbolKind,
     range: Range<Unclipped<PointUtf16>>,
     container_name: Option<String>,
 }
@@ -2064,7 +2064,7 @@ impl LspStore {
                 server_id: LanguageServerId,
                 lsp_adapter: Arc<CachedLspAdapter>,
                 worktree: WeakEntity<Worktree>,
-                lsp_symbols: Vec<(String, language::SymbolKind, lsp_types::Location, Option<String>)>,
+                lsp_symbols: Vec<(String, language_core::SymbolKind, lsp_types::Location, Option<String>)>,
             }
 
             let mut requests = Vec::new();
@@ -2918,7 +2918,7 @@ async fn populate_labels_for_symbols(
     let mut label_params = Vec::new();
     for (language, mut symbols) in symbols_by_language {
         label_params.clear();
-        label_params.extend(symbols.iter_mut().map(|symbol| language::Symbol {
+        label_params.extend(symbols.iter_mut().map(|symbol| language_core::Symbol {
             name: mem::take(&mut symbol.name),
             kind: symbol.kind,
             container_name: symbol.container_name.take(),
@@ -2933,7 +2933,7 @@ async fn populate_labels_for_symbols(
             }
         }
 
-        for ((symbol, language::Symbol { name, container_name, .. }), label) in
+        for ((symbol, language_core::Symbol { name, container_name, .. }), label) in
             symbols.into_iter().zip(label_params.drain(..)).zip(labels.into_iter().chain(iter::repeat(None)))
         {
             output.push(Symbol {

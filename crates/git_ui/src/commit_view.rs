@@ -11,11 +11,9 @@ use async_macos::yield_now;
 use buffer_diff::BufferDiff;
 use editor::Addon;
 use editor::DiffViewStyle;
-use editor::EXCERPT_CONTEXT_LINES;
 use editor::Editor;
 use editor::EditorEvent;
 use editor::HiddenDiffHunkRenderer;
-use editor::MultiBuffer;
 use editor::SelectionEffects;
 use editor::SplittableEditor;
 use editor::scroll::Autoscroll;
@@ -37,6 +35,7 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EntityId;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::InteractiveElement as _;
@@ -51,48 +50,49 @@ use gpui::TaskExt as _;
 use gpui::WeakEntity;
 use gpui::Window;
 use gpui::actions;
+use gpui::div;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use icons::IconName;
 use language::Buffer;
 use language::Capability;
 use language::DiskState;
 use language::File;
 use language::LanguageRegistry;
-use language::LineEnding;
-use language::OffsetRangeExt as _;
-use language::Point;
-use language::Rope;
-use language::TextBuffer;
+use language::WorktreeId;
+use multi_buffer::EXCERPT_CONTEXT_LINES;
+use multi_buffer::MultiBuffer;
 use multi_buffer::PathKey;
+use path::rel_path::RelPath;
 use project::Project;
 use project::ProjectPath;
-use project::WorktreeId;
 use project::git_store::CommitDiff;
 use project::git_store::CommitFile;
 use project::git_store::Repository;
 use project::git_store::UnshallowState;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
+use text::Buffer as TextBuffer;
+use text::LineEnding;
+use text::OffsetRangeExt as _;
+use ui::Button;
+use ui::ButtonCommon as _;
+use ui::ButtonStyle;
+use ui::Clickable as _;
+use ui::Color;
 use ui::ContextMenu;
 use ui::DiffStat;
+use ui::Disableable as _;
 use ui::Divider;
+use ui::Icon;
+use ui::IconButton;
+use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
 use ui::Tooltip;
-use ui::prelude::Button;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::ButtonStyle;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::Disableable as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Icon;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::SharedString;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::v_flex;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
+use ui::h_flex;
+use ui::v_flex;
 use util::truncate_and_trailoff;
 use workspace::Item;
 use workspace::ItemHandle;
@@ -267,7 +267,7 @@ struct LoadedCommitFile {
 }
 
 struct CommitDiffAddon {
-    file_statuses: FxHashMap<language::BufferId, FileStatus>,
+    file_statuses: FxHashMap<text::BufferId, FileStatus>,
     commit_view: WeakEntity<CommitView>,
 }
 
@@ -276,7 +276,7 @@ impl Addon for CommitDiffAddon {
         self
     }
 
-    fn override_status_for_buffer_id(&self, buffer_id: language::BufferId, _cx: &App) -> Option<FileStatus> {
+    fn override_status_for_buffer_id(&self, buffer_id: text::BufferId, _cx: &App) -> Option<FileStatus> {
         self.file_statuses.get(&buffer_id).copied()
     }
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use anyhow::Result;
+use gpui_shared_string::SharedString;
 use gpui_util::ResultExt as _;
 
 use super::Stateful;
@@ -36,7 +37,6 @@ use crate::ObjectFit;
 use crate::Pixels;
 use crate::RenderImage;
 use crate::Resource;
-use crate::SharedString;
 use crate::StyleRefinement;
 use crate::Styled;
 use crate::Task;

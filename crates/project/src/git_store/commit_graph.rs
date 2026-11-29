@@ -27,11 +27,11 @@ use gpui::AppContext as _;
 use gpui::AsyncApp;
 use gpui::BackgroundExecutor;
 use gpui::Context;
-use gpui::SharedString;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use rustc_hash::FxHashMap;
-use util::ResultExt as _;
 
 use super::Repository;
 use super::RepositoryEvent;

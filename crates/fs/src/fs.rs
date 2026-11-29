@@ -10,7 +10,7 @@ use futures::channel::mpsc;
 use futures::channel::mpsc::UnboundedReceiver;
 use futures::channel::mpsc::UnboundedSender;
 use futures::channel::oneshot;
-pub mod fs_watcher;
+mod fs_watcher;
 mod fsevents;
 mod git_clone_progress;
 
@@ -50,7 +50,7 @@ use gpui::App;
 use gpui::BackgroundExecutor;
 use gpui::Global;
 use gpui::ReadGlobal as _;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use parking_lot::Mutex;
 use rope::Rope;
 use serde::Deserialize;

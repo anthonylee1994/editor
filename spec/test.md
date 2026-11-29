@@ -31,7 +31,7 @@
 - `test/task_test` runs each language's bundled `runnables.scm` over real
   fixture files in `assets/` (the folder stands in for the worktree root) and
   feeds the matches to the task builders behind `ContextProvider::runnables`
-  (exported from `languages::runnables`). It runs no app or project, so the
+  (public in each language module, e.g. `languages::go::go_tasks`). It runs no app or project, so the
   outline symbol and the async `package.json` lookups are supplied by the
   test; the click-to-terminal path is checked with `edctl`. Rust runnables
   come from rust-analyzer and are not covered.

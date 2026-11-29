@@ -1,3 +1,4 @@
+// lint: expect(foreign_reexport)
 pub use derive_refineable::Refineable;
 
 /// A trait for types that can be refined with partial updates.

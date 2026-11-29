@@ -7,6 +7,10 @@ edition.workspace = true
 path = "src/recent_projects.rs"
 
 [dependencies]
+gpui_util.workspace = true
+gpui_shared_string.workspace = true
+icons.workspace = true
+language.workspace = true
 actions.workspace = true
 fs.workspace = true
 fuzzy.workspace = true

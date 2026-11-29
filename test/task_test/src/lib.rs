@@ -5,7 +5,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use language::RunContext;
-use language::RunnableCapture;
+use language_core::RunnableCapture;
 use tree_sitter::StreamingIterator as _;
 
 pub fn assets() -> PathBuf {

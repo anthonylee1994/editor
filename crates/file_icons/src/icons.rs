@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use rustc_hash::FxHashMap;
 
 /// The built-in file icon set. To change icons, replace the SVGs under

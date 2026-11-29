@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use derive_more::Deref;
 use derive_more::DerefMut;
+use gpui_shared_string::SharedString;
 use smallvec::SmallVec;
 
 // lint: expect(module_cycle)
@@ -14,7 +15,6 @@ use crate::LineLayout;
 use crate::Pixels;
 use crate::Point;
 use crate::Result;
-use crate::SharedString;
 // lint: expect(module_cycle)
 use crate::StrikethroughStyle;
 // lint: expect(module_cycle)
@@ -924,6 +924,8 @@ fn aligned_origin_x(
 mod tests {
     use std::sync::Arc;
 
+    use gpui_shared_string::SharedString;
+
     use super::DecorationRun;
     use super::ShapedLine;
     use crate::FontId;
@@ -931,7 +933,6 @@ mod tests {
     use crate::LineLayout;
     use crate::Pixels;
     use crate::ShapedRun;
-    use crate::SharedString;
     use crate::px;
     use crate::red;
     use crate::text_system::monospace_glyphs;

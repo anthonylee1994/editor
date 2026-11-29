@@ -18,13 +18,9 @@ use actions::menu::SelectFirst;
 use actions::menu::SelectLast;
 use actions::menu::SelectNext;
 use actions::menu::SelectPrevious;
-use editor::AnchorRangeExt as _;
-use editor::Bias;
 use editor::DisplayPoint;
 use editor::Editor;
 use editor::EditorEvent;
-use editor::ExcerptRange;
-use editor::MultiBufferSnapshot;
 use editor::RangeToAnchorExt as _;
 use editor::SelectionEffects;
 use editor::display_map::ToDisplayPoint as _;
@@ -50,6 +46,7 @@ use gpui::Div;
 use gpui::ElementId;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::HighlightStyle;
@@ -65,7 +62,6 @@ use gpui::Pixels;
 use gpui::Point;
 use gpui::Render;
 use gpui::ScrollStrategy;
-use gpui::SharedString;
 use gpui::Stateful;
 use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
@@ -83,15 +79,18 @@ use gpui::point;
 use gpui::px;
 use gpui::size;
 use gpui::uniform_list;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use indexmap::IndexMap;
-use language::Anchor;
-use language::BufferId;
 use language::BufferSnapshot;
 use language::DiskState;
 use language::LanguageAwareStyling;
-use language::OffsetRangeExt as _;
 use language::OutlineItem;
-use project::File;
+use language::WorktreeId;
+use multi_buffer::AnchorRangeExt as _;
+use multi_buffer::ExcerptRange;
+use multi_buffer::MultiBufferSnapshot;
+use path::rel_path::RelPath;
 use project::Project;
 use project::ProjectPath;
 use rustc_hash::FxBuildHasher;
@@ -99,37 +98,38 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use search::BufferSearchBar;
 use search::ProjectSearchView;
+use sum_tree::Bias;
+use text::Anchor;
+use text::BufferId;
+use text::OffsetRangeExt as _;
 use theme::SyntaxTheme;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Color;
 use ui::ContextMenu;
-use ui::FluentBuilder as _;
 use ui::HighlightedLabel;
+use ui::Icon;
 use ui::IconButton;
 use ui::IconButtonShape;
+use ui::IconSize;
 use ui::IndentGuideColors;
 use ui::IndentGuideLayout;
 use ui::KeyBinding;
+use ui::Label;
+use ui::LabelCommon as _;
 use ui::ListItem;
 use ui::ScrollAxes;
 use ui::Scrollbars;
+use ui::StyledTypography as _;
 use ui::Tab;
+use ui::Toggleable as _;
 use ui::Tooltip;
 use ui::WithScrollbar as _;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::StyledTypography as _;
-use ui::prelude::Toggleable as _;
-use ui::prelude::h_flex;
-use ui::prelude::v_flex;
+use ui::h_flex;
 use ui::utils;
 use ui::utils::ui_text_style;
+use ui::v_flex;
 use util::RangeExt as _;
-use util::rel_path::RelPath;
 use workspace::CopyPath;
 use workspace::CopyRelativePath;
 use workspace::OpenInTerminal;
@@ -143,9 +143,9 @@ use workspace::dock::SIDEBAR_MIN_WIDTH;
 use workspace::item::ItemHandle;
 use workspace::searchable::SearchEvent;
 use workspace::searchable::SearchableItem as _;
+use worktree::File;
 use worktree::PathProgress;
 use worktree::PathTarget;
-use worktree::WorktreeId;
 
 actions!(
     outline_panel,
@@ -240,7 +240,7 @@ enum ItemsDisplayMode {
 struct SearchState {
     kind: SearchKind,
     query: String,
-    matches: Vec<(Range<editor::Anchor>, Arc<OnceLock<SearchData>>)>,
+    matches: Vec<(Range<multi_buffer::Anchor>, Arc<OnceLock<SearchData>>)>,
     highlight_search_match_tx: async_channel::Sender<HighlightArguments>,
     _search_match_highlighter: Task<()>,
     _search_match_notify: Task<()>,
@@ -248,7 +248,7 @@ struct SearchState {
 
 struct HighlightArguments {
     multi_buffer_snapshot: MultiBufferSnapshot,
-    match_range: Range<editor::Anchor>,
+    match_range: Range<multi_buffer::Anchor>,
     search_data: Arc<OnceLock<SearchData>>,
 }
 
@@ -256,8 +256,8 @@ impl SearchState {
     fn new(
         kind: SearchKind,
         query: String,
-        previous_matches: FxHashMap<Range<editor::Anchor>, Arc<OnceLock<SearchData>>>,
-        new_matches: Vec<Range<editor::Anchor>>,
+        previous_matches: FxHashMap<Range<multi_buffer::Anchor>, Arc<OnceLock<SearchData>>>,
+        new_matches: Vec<Range<multi_buffer::Anchor>>,
         theme: &'static SyntaxTheme,
         window: &Window,
         cx: &Context<OutlinePanel>,
@@ -697,7 +697,7 @@ enum PanelEntry {
 
 #[derive(Clone, Debug)]
 struct SearchEntry {
-    match_range: Range<editor::Anchor>,
+    match_range: Range<multi_buffer::Anchor>,
     kind: SearchKind,
     render_data: Arc<OnceLock<SearchData>>,
 }
@@ -710,7 +710,7 @@ enum SearchKind {
 
 #[derive(Clone, Debug)]
 struct SearchData {
-    context_range: Range<editor::Anchor>,
+    context_range: Range<multi_buffer::Anchor>,
     context_text: String,
     truncated_left: bool,
     truncated_right: bool,
@@ -721,7 +721,7 @@ struct SearchData {
 struct SearchPrecomputed {
     multi_buffer_snapshot: MultiBufferSnapshot,
     #[allow(clippy::type_complexity)]
-    matches_by_buffer: FxHashMap<BufferId, Vec<(Range<editor::Anchor>, Arc<OnceLock<SearchData>>)>>,
+    matches_by_buffer: FxHashMap<BufferId, Vec<(Range<multi_buffer::Anchor>, Arc<OnceLock<SearchData>>)>>,
     folded_buffers: FxHashSet<BufferId>,
 }
 
@@ -747,17 +747,17 @@ const TRUNCATED_CONTEXT_MARK: &str = "…";
 
 #[allow(clippy::single_range_in_vec_init)]
 impl SearchData {
-    fn new(match_range: &Range<editor::Anchor>, multi_buffer_snapshot: &MultiBufferSnapshot) -> Self {
+    fn new(match_range: &Range<multi_buffer::Anchor>, multi_buffer_snapshot: &MultiBufferSnapshot) -> Self {
         let match_point_range = match_range.to_point(multi_buffer_snapshot);
         let context_left_border = multi_buffer_snapshot.clip_point(
-            language::Point::new(
+            rope::Point::new(
                 match_point_range.start.row,
                 match_point_range.start.column.saturating_sub(SEARCH_MATCH_CONTEXT_SIZE),
             ),
             Bias::Left,
         );
         let context_right_border = multi_buffer_snapshot.clip_point(
-            language::Point::new(match_point_range.end.row, match_point_range.end.column + SEARCH_MATCH_CONTEXT_SIZE),
+            rope::Point::new(match_point_range.end.row, match_point_range.end.column + SEARCH_MATCH_CONTEXT_SIZE),
             Bias::Right,
         );
 
@@ -2179,7 +2179,7 @@ impl OutlinePanel {
     fn render_search_match(
         &mut self,
         multi_buffer_snapshot: Option<&MultiBufferSnapshot>,
-        match_range: &Range<editor::Anchor>,
+        match_range: &Range<multi_buffer::Anchor>,
         render_data: &Arc<OnceLock<SearchData>>,
         kind: SearchKind,
         depth: usize,

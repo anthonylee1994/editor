@@ -8,28 +8,28 @@ use std::time::Duration;
 
 pub use decorated_icon::DecoratedIcon;
 use gpui::AnimationElement;
+use gpui::App;
+use gpui::FluentBuilder as _;
 use gpui::ImgResourceLoader;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
+use gpui::Pixels;
 use gpui::Rems;
+use gpui::RenderOnce;
 use gpui::Resource;
+use gpui::Styled as _;
 use gpui::Transformation;
+use gpui::Window;
 use gpui::img;
 use gpui::svg;
+use gpui_shared_string::SharedString;
 pub use icon_decoration::IconDecoration;
 pub use icon_decoration::IconDecorationKind;
-pub use icons::IconName;
+use icons::IconName;
 
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::Pixels;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::rems_from_px;
+use crate::Color;
+use crate::DynamicSpacing;
+use crate::styles::rems_from_px;
 use crate::traits::transformable::Transformable;
 
 #[derive(IntoElement)]

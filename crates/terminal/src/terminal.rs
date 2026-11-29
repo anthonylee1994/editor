@@ -66,6 +66,7 @@ use gpui::Window;
 use gpui::actions;
 use gpui::black;
 use gpui::px;
+use gpui_util::ResultExt as _;
 use itertools::Itertools as _;
 use log::trace;
 use mappings::mouse::alt_scroll;
@@ -79,13 +80,12 @@ use pty_info::PtyProcessInfo;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use serde::Serialize;
-use task::Shell;
 use task::SpawnInTerminal;
 use terminal_settings::CursorShape as SettingsCursorShape;
 use terminal_settings::TerminalSettings;
 use theme::Theme;
 use thiserror::Error;
-use util::ResultExt as _;
+use util::shell::Shell;
 use util::truncate_and_trailoff;
 pub use vte::ansi::Color;
 use vte::ansi::Handler;
@@ -2339,7 +2339,7 @@ fn spawn_task_subprocess(
 
     use futures::io::AsyncReadExt as _;
 
-    let mut command = util::new_std_command(&program);
+    let mut command = gpui_util::new_std_command(&program);
     command.args(&args);
     command.envs(&env);
     if let Some(directory) = &working_directory {

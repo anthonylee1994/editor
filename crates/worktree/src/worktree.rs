@@ -90,10 +90,14 @@ use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::Priority;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 pub(crate) use ignore::IgnoreKind;
 pub(crate) use ignore::IgnoreStack;
 use language::DiskState;
-pub use language::WorktreeId;
+use language::WorktreeId;
+use path::rel_path::RelPath;
+use path::rel_path::RelPathBuf;
+use rope::Rope;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
@@ -108,15 +112,11 @@ use sum_tree::Summary;
 use sum_tree::TreeMap;
 use sum_tree::TreeSet;
 use text::LineEnding;
-use text::Rope;
-use util::ResultExt as _;
 use util::paths::SanitizedPath;
 use util::paths::home_dir;
-use util::rel_path::RelPath;
-use util::rel_path::RelPathBuf;
 pub use worktree_settings::WorktreeSettings;
 
-pub const FS_WATCH_LATENCY: Duration = Duration::from_millis(100);
+const FS_WATCH_LATENCY: Duration = Duration::from_millis(100);
 
 /// How often the background scanner verifies that the worktree root still
 /// exists at its recorded path. Native watchers report the root itself being

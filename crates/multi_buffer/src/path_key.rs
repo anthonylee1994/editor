@@ -9,16 +9,16 @@ use gpui::Entity;
 use itertools::Itertools as _;
 use language::Buffer;
 use language::BufferSnapshot;
+use path::rel_path::RelPath;
 use rope::Point;
+use sum_tree::Bias;
 use sum_tree::Cursor;
 use sum_tree::Dimensions;
 use sum_tree::SumTree;
-use text::Bias;
 use text::BufferId;
 use text::Edit;
 use text::OffsetRangeExt as _;
 use text::Patch;
-use util::rel_path::RelPath;
 
 use crate::Anchor;
 use crate::BufferState;
@@ -320,7 +320,7 @@ impl MultiBuffer {
         cx: &mut Context<Self>,
     ) -> (bool, PathKeyIndex)
     where
-        T: language::ToOffset,
+        T: text::ToOffset,
     {
         let anchor_ranges = new
             .into_iter()

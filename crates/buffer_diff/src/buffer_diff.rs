@@ -13,6 +13,7 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 use imara_diff::Algorithm;
 use imara_diff::Diff;
 use imara_diff::InternedInput;
@@ -22,18 +23,17 @@ use language::DiffOptions;
 use language::Language;
 use language::LanguageRegistry;
 use language::word_diff_ranges;
+use rope::Point;
 use rope::Rope;
+use sum_tree::Bias;
 use sum_tree::SumTree;
 use text::Anchor;
-use text::Bias;
 use text::BufferId;
 use text::Edit;
 use text::OffsetRangeExt as _;
 use text::Patch;
-use text::Point;
 use text::ToOffset as _;
 use text::ToPoint as _;
-use util::ResultExt as _;
 
 const MAX_WORD_DIFF_LINE_COUNT: usize = 5;
 

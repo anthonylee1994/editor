@@ -1,5 +1,8 @@
 use gpui::TaskExt as _;
-use util::rel_path::RelPath;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::ToPoint as _;
+use path::rel_path::RelPath;
 
 use super::App;
 use super::Arc;
@@ -22,9 +25,7 @@ use super::Entity;
 use super::Global;
 use super::KillRingCut;
 use super::KillRingYank;
-use super::MultiBufferOffset;
 use super::MultiBufferRow;
-use super::MultiBufferSnapshot;
 use super::Paste;
 use super::PathBuf;
 use super::Point;
@@ -37,7 +38,6 @@ use super::SelectionEffects;
 use super::SelectionGoal;
 use super::Serialize;
 use super::Snippet;
-use super::ToPoint as _;
 use super::Window;
 use super::cmp;
 

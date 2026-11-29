@@ -6,21 +6,21 @@ use std::rc::Rc;
 use gpui::Pixels;
 use gpui::WindowTextSystem;
 use language::CharClassifier;
-use language::Point;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::ToOffset as _;
+use multi_buffer::ToPoint as _;
+use rope::Point;
 use serde::Deserialize;
+use sum_tree::Bias;
 use workspace::searchable::Direction;
 
-use super::Bias;
 use super::DisplayPoint;
 use super::DisplaySnapshot;
 use super::SelectionGoal;
 use super::ToDisplayPoint as _;
 use crate::DisplayRow;
 use crate::EditorStyle;
-use crate::ToOffset as _;
-use crate::ToPoint as _;
 // lint: expect(module_cycle)
 use crate::scroll::SharedScrollAnchor;
 

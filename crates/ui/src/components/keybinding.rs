@@ -1,32 +1,32 @@
+use gpui::AbsoluteLength;
 use gpui::Action;
 use gpui::AnyElement;
 use gpui::App;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Global;
 use gpui::IntoElement;
 use gpui::KeybindingKeystroke;
 use gpui::Modifiers;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
 use gpui::Window;
+use gpui::div;
 use gpui::relative;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
+use crate::Color;
+use crate::DynamicSpacing;
 use crate::Icon;
-use crate::IconName;
 use crate::IconSize;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
 use crate::PlatformStyle;
 use crate::h_flex;
-use crate::prelude::AbsoluteLength;
-use crate::prelude::Color;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::TextSize;
-use crate::prelude::div;
+use crate::styles::TextSize;
 
 #[derive(Debug)]
 enum Source {

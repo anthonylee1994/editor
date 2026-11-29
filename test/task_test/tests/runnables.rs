@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 
 use language::RunContext;
-use languages::runnables::PackageJsonData;
-use languages::runnables::bash_tasks;
-use languages::runnables::composer_script_task;
-use languages::runnables::go_tasks;
-use languages::runnables::js_test_tasks;
-use languages::runnables::package_script_task;
-use languages::runnables::python_tasks;
-use languages::runnables::shell_block_task;
+use languages::bash::bash_tasks;
+use languages::go::go_tasks;
+use languages::json::composer_script_task;
+use languages::json::package_script_task;
+use languages::markdown::shell_block_task;
+use languages::package_json::PackageJsonData;
+use languages::python::python_tasks;
+use languages::typescript::js_test_tasks;
 use task::SpawnInTerminal;
 use task_test::assets;
 use task_test::relative;

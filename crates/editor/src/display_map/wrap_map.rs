@@ -20,8 +20,8 @@ use gpui::Pixels;
 use gpui::Task;
 use gpui::TextSystem;
 use language::LanguageAwareStyling;
-use language::Point;
 use multi_buffer::RowInfo;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use sum_tree::Bias;
 use sum_tree::Cursor;
@@ -41,7 +41,7 @@ use super::tab_map;
 use super::tab_map::TabEdit;
 use super::tab_map::TabPoint;
 use super::tab_map::TabSnapshot;
-pub(super) use super::tab_map::TextSummary;
+use crate::display_map::tab_map::TextSummary;
 pub(super) type WrapEdit = text::Edit<WrapRow>;
 pub(super) type WrapPatch = Patch<WrapRow>;
 

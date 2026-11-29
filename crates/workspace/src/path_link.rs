@@ -8,11 +8,11 @@ use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
 use itertools::Itertools as _;
-use project::Entry;
-use project::Worktree;
+use path::rel_path::RelPath;
 use util::paths::PathWithPosition;
 use util::paths::normalize_lexically;
-use util::rel_path::RelPath;
+use worktree::Entry;
+use worktree::Worktree;
 
 use crate::Workspace;
 

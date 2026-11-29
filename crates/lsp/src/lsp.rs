@@ -49,8 +49,8 @@ use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncApp;
 use gpui::BackgroundExecutor;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
 use gpui_util::ResultExt as _;
 use gpui_util::TryFutureExt as _;
 use lsp_types::CancelParams;
@@ -871,7 +871,7 @@ impl LanguageServer {
         Stdin: AsyncWrite + Unpin + Send + 'static,
     {
         let mut stdin = BufWriter::new(stdin);
-        let _clear_response_handlers = util::defer({
+        let _clear_response_handlers = gpui_util::defer({
             let response_handlers = Arc::clone(&response_handlers);
             move || {
                 response_handlers.lock().take();

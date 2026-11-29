@@ -11,6 +11,7 @@ use gpui::DispatchPhase;
 use gpui::Element;
 use gpui::ElementId;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::Focusable as _;
 use gpui::GlobalElementId;
 use gpui::HitboxBehavior;
@@ -30,15 +31,14 @@ use gpui::anchored;
 use gpui::deferred;
 use gpui::div;
 use gpui::point;
-use gpui::prelude::FluentBuilder as _;
 use gpui::px;
+use gpui::relative;
 use gpui::size;
 
-use crate::prelude::ButtonCommon;
-use crate::prelude::Clickable;
-use crate::prelude::Toggleable;
-use crate::prelude::relative;
-use crate::prelude::rems_from_px;
+use crate::ButtonCommon;
+use crate::styles::rems_from_px;
+use crate::traits::clickable::Clickable;
+use crate::traits::toggleable::Toggleable;
 
 pub trait PopoverTrigger: IntoElement + Clickable + Toggleable + 'static {}
 

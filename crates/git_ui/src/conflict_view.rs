@@ -8,37 +8,37 @@ use editor::ConflictsOuter;
 use editor::ConflictsTheirs;
 use editor::ConflictsTheirsMarker;
 use editor::Editor;
-use editor::MultiBuffer;
 use editor::RowHighlightOptions;
 use editor::display_map::BlockContext;
 use editor::display_map::BlockPlacement;
 use editor::display_map::BlockProperties;
 use editor::display_map::BlockStyle;
 use editor::display_map::CustomBlockId;
+use gpui::AnyElement;
 use gpui::App;
 use gpui::Context;
+use gpui::Element as _;
 use gpui::Entity;
 use gpui::InteractiveElement as _;
 use gpui::ParentElement as _;
+use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
-use language::Anchor;
+use gpui::Window;
 use language::Buffer;
-use language::BufferId;
+use multi_buffer::MultiBuffer;
 use project::ConflictRegion;
 use project::ConflictSet;
 use project::ConflictSetUpdate;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use ui::prelude::AnyElement;
-use ui::prelude::Button;
-use ui::prelude::Clickable as _;
-use ui::prelude::Element as _;
-use ui::prelude::LabelSize;
-use ui::prelude::Styled as _;
-use ui::prelude::Window;
-use ui::prelude::h_flex;
+use text::Anchor;
+use text::BufferId;
+use ui::Button;
+use ui::Clickable as _;
+use ui::LabelSize;
+use ui::h_flex;
 
 struct ConflictAddon {
     buffers: FxHashMap<BufferId, BufferConflicts>,
@@ -263,9 +263,9 @@ fn conflicts_updated(
 fn update_conflict_highlighting(
     editor: &mut Editor,
     conflict: &ConflictRegion,
-    outer: Range<editor::Anchor>,
-    ours: Range<editor::Anchor>,
-    theirs: Range<editor::Anchor>,
+    outer: Range<multi_buffer::Anchor>,
+    ours: Range<multi_buffer::Anchor>,
+    theirs: Range<multi_buffer::Anchor>,
     cx: &mut Context<Editor>,
 ) {
     log::debug!("update conflict highlighting for {conflict:?}");

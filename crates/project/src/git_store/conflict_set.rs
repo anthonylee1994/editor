@@ -5,7 +5,7 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use text::Anchor;
 use text::BufferId;
 use text::OffsetRangeExt as _;

@@ -1,11 +1,11 @@
 use std::time::Duration;
 
 use editor::Editor;
-use editor::MultiBufferOffset;
 use editor::actions::GoToDiagnostic;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
 use gpui::Render;
@@ -14,24 +14,24 @@ use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use icons::IconName;
 use language::Diagnostic;
+use multi_buffer::MultiBufferOffset;
 use project::project_settings::GoToDiagnosticSeverityFilter;
 use ui::Button;
+use ui::ButtonCommon as _;
 use ui::ButtonLike;
+use ui::Clickable as _;
 use ui::Color;
 use ui::Icon;
-use ui::IconName;
+use ui::IconSize;
 use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
 use ui::Tooltip;
 use ui::h_flex;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::IconSize;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::SharedString;
-use util::ResultExt as _;
 use workspace::StatusItemView;
 use workspace::ToolbarItemEvent;
 use workspace::Workspace;
@@ -169,7 +169,7 @@ impl DiagnosticIndicator {
         if let Some(editor) = self.active_editor.as_ref().and_then(WeakEntity::upgrade) {
             editor.update(cx, |editor, cx| {
                 editor.go_to_diagnostic_at_cursor(
-                    editor::Direction::Next,
+                    workspace::searchable::Direction::Next,
                     GoToDiagnosticSeverityFilter::default(),
                     window,
                     cx,

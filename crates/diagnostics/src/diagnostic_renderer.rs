@@ -1,41 +1,41 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use editor::Anchor;
 use editor::Editor;
 use editor::EditorSnapshot;
-use editor::ToOffset;
 use editor::display_map::BlockContext;
 use editor::display_map::BlockPlacement;
 use editor::display_map::BlockProperties;
 use editor::display_map::BlockStyle;
 use editor::hover_popover;
 use editor::hover_popover::diagnostics_markdown_style;
+use gpui::AnyElement;
+use gpui::App;
 use gpui::AppContext as _;
+use gpui::Context;
 use gpui::Entity;
 use gpui::Focusable as _;
+use gpui::IntoElement as _;
+use gpui::ParentElement as _;
+use gpui::Styled as _;
 use gpui::WeakEntity;
-use language::BufferId;
+use gpui::Window;
+use gpui::div;
+use gpui_shared_string::SharedString;
 use language::Diagnostic;
 use language::DiagnosticEntryRef;
 use language::LanguageRegistry;
 use lsp_types::DiagnosticSeverity;
 use markdown::Markdown;
 use markdown::MarkdownElement;
-use text::Point;
+use multi_buffer::Anchor;
+use multi_buffer::ToOffset;
+use rope::Point;
+use text::BufferId;
 use theme::built_in::BUFFER_LINE_HEIGHT;
 use ui::CopyButton;
 use ui::font;
-use ui::prelude::AnyElement;
-use ui::prelude::App;
-use ui::prelude::Context;
-use ui::prelude::IntoElement as _;
-use ui::prelude::ParentElement as _;
-use ui::prelude::SharedString;
-use ui::prelude::Styled as _;
-use ui::prelude::Window;
-use ui::prelude::div;
-use ui::prelude::h_flex;
+use ui::h_flex;
 
 /// A diagnostics view whose current diagnostics a block can look up when
 /// rendering.

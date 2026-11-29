@@ -2,11 +2,8 @@
 
 use std::path::PathBuf;
 
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use rustc_hash::FxHashMap;
-pub use util::shell::Shell;
-pub use util::shell::ShellKind;
-pub use util::shell_builder::ShellBuilder;
 
 /// Everything needed to spawn a task in a terminal tab.
 #[derive(Default, Debug, Clone, PartialEq, Eq)]

@@ -3,9 +3,9 @@ pub mod lsp_log_view;
 
 use gpui::App;
 use gpui::AppContext as _;
+use gpui::Context;
 use gpui::Entity;
-use ui::Context;
-use ui::Window;
+use gpui::Window;
 use workspace::Item;
 use workspace::ItemHandle as _;
 use workspace::SplitDirection;

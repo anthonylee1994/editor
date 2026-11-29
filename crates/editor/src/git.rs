@@ -8,24 +8,29 @@ use ::git::status::FileStatus;
 use buffer_diff::BufferDiff;
 use buffer_diff::DiffHunkStatus;
 use buffer_diff::DiffHunkStatusKind;
+use gpui::FluentBuilder as _;
 use gpui::InteractiveElement as _;
 use gpui::ParentElement as _;
 use gpui::Styled as _;
 use gpui::TaskExt as _;
-use gpui::prelude::FluentBuilder as _;
+use multi_buffer::Anchor;
+use multi_buffer::AnchorRangeExt as _;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::RowInfo;
+use multi_buffer::ToPoint as _;
 use project::git_store::Repository;
+use sum_tree::Bias;
 use ui::Button;
+use ui::Disableable as _;
 use ui::h_flex;
-use ui::prelude::Disableable as _;
+use workspace::searchable::Direction;
 
-use super::Anchor;
-use super::AnchorRangeExt as _;
 use super::AnyElement;
 use super::App;
 use super::AppContext as _;
 use super::Arc;
 use super::Autoscroll;
-use super::Bias;
 use super::BlamePreviousRevision;
 use super::BlameRenderer;
 use super::BlameRevision;
@@ -36,7 +41,6 @@ use super::Clickable as _;
 use super::CollapseAllDiffHunks;
 use super::Context;
 use super::Debug;
-use super::Direction;
 use super::DisplayPoint;
 use super::DisplayRow;
 use super::Editor;
@@ -58,9 +62,7 @@ use super::IconSize;
 use super::IntoElement as _;
 use super::Itertools as _;
 use super::MultiBufferDiffHunk;
-use super::MultiBufferOffset;
 use super::MultiBufferRow;
-use super::MultiBufferSnapshot;
 use super::OpenGitBlameCommit;
 use super::Pixels;
 use super::Point;
@@ -69,10 +71,8 @@ use super::Range;
 use super::RangeExt as _;
 use super::Result;
 use super::ResultExt as _;
-use super::RowInfo;
 use super::SelectionEffects;
 use super::Task;
-use super::ToPoint as _;
 use super::ToggleAllDiffHunks;
 use super::ToggleSelectedDiffHunks;
 use super::Tooltip;
@@ -936,7 +936,7 @@ impl Editor {
             let git_store = project.git_store().clone();
             git_store.update(cx, |git_store, cx| {
                 for buffer in buffers {
-                    if project::File::from_dyn(buffer.read(cx).file()).is_some() {
+                    if worktree::File::from_dyn(buffer.read(cx).file()).is_some() {
                         tasks.push(git_store.open_uncommitted_diff(buffer, cx));
                     }
                 }

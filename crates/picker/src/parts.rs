@@ -1,19 +1,19 @@
 //! Components used in multiple pickers.
 
+use gpui::App;
 use gpui::Entity;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::StatefulInteractiveElement as _;
+use icons::IconName;
 use project::Project;
+use ui::Color;
 use ui::CommonAnimationExt as _;
+use ui::Icon;
+use ui::IconSize;
 use ui::Tooltip;
-use ui::prelude::App;
-use ui::prelude::Color;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::IntoElement;
-use ui::prelude::ParentElement as _;
-use ui::prelude::StatefulInteractiveElement as _;
-use ui::prelude::h_flex;
+use ui::h_flex;
 
 pub fn project_scan_indicator(has_query: bool, project: &Entity<Project>, cx: &App) -> Option<impl IntoElement> {
     let is_project_scan_running = {

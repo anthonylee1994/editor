@@ -14,18 +14,18 @@ use gpui::EventEmitter;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::BufferEvent;
 use language::Capability;
 use language::DiskState;
 use language::File as _;
 use language::Language;
-use language::LineEnding;
+use path::rel_path::RelPath;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use text::BufferId;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
+use text::LineEnding;
 use worktree::File;
 use worktree::PathChange;
 use worktree::ProjectEntryId;
@@ -59,7 +59,7 @@ pub(crate) enum BufferStoreEvent {
 }
 
 #[derive(Default, Debug, Clone)]
-pub struct ProjectTransaction(pub FxHashMap<Entity<Buffer>, language::Transaction>);
+pub struct ProjectTransaction(pub FxHashMap<Entity<Buffer>, text::Transaction>);
 
 impl PartialEq for ProjectTransaction {
     fn eq(&self, other: &Self) -> bool {

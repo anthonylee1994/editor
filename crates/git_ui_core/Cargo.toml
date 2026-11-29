@@ -7,6 +7,11 @@ edition.workspace = true
 path = "src/git_ui_core.rs"
 
 [dependencies]
+rope.workspace = true
+multi_buffer.workspace = true
+gpui_util.workspace = true
+icons.workspace = true
+gpui_shared_string.workspace = true
 actions.workspace = true
 anyhow.workspace = true
 buffer_diff.workspace = true

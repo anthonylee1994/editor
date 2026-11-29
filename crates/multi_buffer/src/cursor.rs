@@ -6,7 +6,7 @@ use std::ops::Sub;
 
 use buffer_diff::DiffHunkStatus;
 use language::BufferSnapshot;
-use language::TextDimension;
+use rope::TextDimension;
 use sum_tree::Bias;
 use sum_tree::Cursor;
 use sum_tree::Dimension;

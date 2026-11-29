@@ -884,9 +884,9 @@ mod row_cache_tests {
 mod minimap_inputs_tests {
     use std::sync::Arc;
 
-    use language::SelectionGoal;
     use multi_buffer::Anchor;
     use rustc_hash::FxHashMap;
+    use text::SelectionGoal;
 
     use super::drawn_selections;
     use super::same_background_highlights;

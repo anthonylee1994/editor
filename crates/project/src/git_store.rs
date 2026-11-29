@@ -96,29 +96,29 @@ use gpui::AsyncApp;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
-use gpui::SharedString;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
+use gpui_util::post_inc;
 use language::Buffer;
 use language::BufferEvent;
 use language::LanguageRegistry;
 use language::WorktreeId;
+use path::rel_path::RelPath;
 use pending_op::PendingOp;
 use pending_op::PendingOpId;
 use pending_op::PendingOps;
 use pending_op::PendingOpsSummary;
 use rustc_hash::FxHashMap;
+use sum_tree::Bias;
 use sum_tree::Edit;
 use sum_tree::SumTree;
 use sum_tree::TreeMap;
-use task::Shell;
-use text::Bias;
 use text::BufferId;
-use util::ResultExt as _;
 use util::paths::SanitizedPath;
-use util::post_inc;
-use util::rel_path::RelPath;
+use util::shell::Shell;
 use worktree::File;
 use worktree::PathChange;
 use worktree::PathKey;
@@ -3303,7 +3303,7 @@ async fn append_pattern_to_ignore_file(fs: Arc<Fs>, file_path: PathBuf, pattern:
         format!("{existing_content}\n{pattern}\n")
     };
 
-    fs.save(&file_path, &text::Rope::from(new_content.as_str()), text::LineEnding::Unix).await
+    fs.save(&file_path, &rope::Rope::from(new_content.as_str()), text::LineEnding::Unix).await
 }
 
 /// This snapshot computes the repository state on the foreground thread while

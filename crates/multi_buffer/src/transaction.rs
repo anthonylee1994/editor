@@ -7,9 +7,9 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use language::Buffer;
-use language::TransactionId;
 use sum_tree::Bias;
 use text::BufferId;
+use text::TransactionId;
 
 use super::Event;
 use super::MultiBuffer;
@@ -86,7 +86,7 @@ impl History {
 
     fn push_transaction<'a, T>(&mut self, buffer_transactions: T, now: Instant, cx: &Context<MultiBuffer>)
     where
-        T: IntoIterator<Item = (&'a Entity<Buffer>, &'a language::Transaction)>,
+        T: IntoIterator<Item = (&'a Entity<Buffer>, &'a text::Transaction)>,
     {
         assert_eq!(self.transaction_depth, 0);
         let transaction = Transaction {
@@ -342,7 +342,7 @@ impl MultiBuffer {
 
     pub fn push_transaction<'a, T>(&mut self, buffer_transactions: T, cx: &Context<Self>)
     where
-        T: IntoIterator<Item = (&'a Entity<Buffer>, &'a language::Transaction)>,
+        T: IntoIterator<Item = (&'a Entity<Buffer>, &'a text::Transaction)>,
     {
         self.history.push_transaction(buffer_transactions, Instant::now(), cx);
         self.history.finalize_last_transaction();

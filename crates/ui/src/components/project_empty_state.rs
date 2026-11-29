@@ -1,28 +1,28 @@
+use gpui::App;
 use gpui::ClickEvent;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
+use gpui_shared_string::SharedString;
 
+use crate::Button;
+use crate::Color;
 use crate::Divider;
 use crate::DividerColor;
 use crate::KeyBinding;
-use crate::prelude::App;
-use crate::prelude::Button;
-use crate::prelude::Clickable as _;
-use crate::prelude::Color;
-use crate::prelude::FixedWidth as _;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::InteractiveElement as _;
-use crate::prelude::IntoElement;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::h_flex;
-use crate::prelude::v_flex;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::h_flex;
+use crate::traits::clickable::Clickable as _;
+use crate::traits::fixed::FixedWidth as _;
+use crate::v_flex;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 

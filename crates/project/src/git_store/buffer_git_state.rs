@@ -15,16 +15,16 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
-use language::Anchor;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use language::Capability;
 use language::Language;
 use language::LanguageRegistry;
 use language::WorktreeId;
+use path::rel_path::RelPath;
+use rope::Rope;
 use rustc_hash::FxHashMap;
-use text::Rope;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
+use text::Anchor;
 
 use super::DiffKind;
 use super::GitStore;
@@ -816,7 +816,7 @@ impl BufferGitState {
 
 #[cfg(test)]
 mod head_text_language_tests {
-    use text::Rope;
+    use rope::Rope;
 
     use super::head_text_shows_deletions;
 

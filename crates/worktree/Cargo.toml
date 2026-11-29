@@ -7,6 +7,9 @@ edition.workspace = true
 path = "src/worktree.rs"
 
 [dependencies]
+gpui_util.workspace = true
+rope.workspace = true
+path.workspace = true
 async_macos.workspace = true
 anyhow.workspace = true
 async-channel.workspace = true

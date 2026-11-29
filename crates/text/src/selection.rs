@@ -2,9 +2,10 @@ use std::cmp::Ordering;
 use std::ops::Range;
 use std::ops::Sub;
 
+use rope::TextDimension;
+
 use crate::Anchor;
 use crate::BufferSnapshot;
-use crate::TextDimension;
 
 #[derive(Default, Copy, Clone, Debug, PartialEq)]
 pub enum SelectionGoal {

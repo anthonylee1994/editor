@@ -7,7 +7,6 @@ use gpui::App;
 use gpui::AsyncApp;
 use gpui::Task;
 use language::ContextProvider;
-use language::LanguageServerName;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
 use language::RunContext;
@@ -16,6 +15,7 @@ use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::WordsCompletionMode;
 use lsp::LanguageServerBinary;
+use lsp::LanguageServerName;
 use rustc_hash::FxHashMap;
 use task::SpawnInTerminal;
 
@@ -95,7 +95,7 @@ mod tests {
 
     use language::RunContext;
 
-    use super::bash_tasks;
+    use crate::bash::bash_tasks;
 
     #[test]
     fn bash_script_runs_the_file_from_the_worktree_root() {

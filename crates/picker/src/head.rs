@@ -4,15 +4,15 @@ use editor::Editor;
 use editor::EditorEvent;
 use gpui::App;
 use gpui::AppContext as _;
+use gpui::Context;
 use gpui::Entity;
 use gpui::FocusHandle;
 use gpui::Focusable;
-use gpui::prelude::Context;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::IntoElement;
-use gpui::prelude::Render;
-use ui::prelude::Window;
-use ui::prelude::div;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
+use gpui::Render;
+use gpui::Window;
+use gpui::div;
 
 /// The head of a [`Picker`](crate::Picker).
 pub(crate) enum Head {

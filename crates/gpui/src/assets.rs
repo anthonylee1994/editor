@@ -4,6 +4,7 @@ use std::hash::Hash;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::SeqCst;
 
+use gpui_shared_string::SharedString;
 use image::Delay;
 use image::Frame;
 use smallvec::SmallVec;
@@ -11,7 +12,6 @@ use smallvec::SmallVec;
 use crate::DevicePixels;
 use crate::Pixels;
 use crate::Result;
-use crate::SharedString;
 use crate::Size;
 use crate::size;
 

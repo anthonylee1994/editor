@@ -1,13 +1,13 @@
+use gpui::App;
 use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
+use gpui::div;
 
+use crate::Icon;
 use crate::IconDecoration;
-use crate::prelude::App;
-use crate::prelude::Icon;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::div;
 
 #[derive(IntoElement)]
 pub struct DecoratedIcon {

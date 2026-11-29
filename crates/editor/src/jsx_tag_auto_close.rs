@@ -5,16 +5,16 @@ use anyhow::anyhow;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Window;
+use gpui_util::ResultExt as _;
 use language::BufferSnapshot;
-use language::JsxTagAutoCloseConfig;
 use language::Node;
+use language_core::JsxTagAutoCloseConfig;
 use multi_buffer::BufferOffset;
 use multi_buffer::MultiBuffer;
 use multi_buffer::ToOffset;
 use rustc_hash::FxHashMap;
 use text::Anchor;
 use text::OffsetRangeExt as _;
-use util::ResultExt as _;
 
 use crate::Editor;
 use crate::SelectionEffects;
@@ -307,7 +307,7 @@ pub(crate) fn refresh_enabled_in_any_buffer(
     };
 }
 
-pub(crate) type InitialBufferVersionsMap = FxHashMap<language::BufferId, clock::Global>;
+pub(crate) type InitialBufferVersionsMap = FxHashMap<text::BufferId, clock::Global>;
 
 // lint: expect(misplaced_item) first half of the protocol `handle_from` finishes
 pub(crate) fn construct_initial_buffer_versions_map<D: ToOffset + Copy, _S: Into<Arc<str>>>(
@@ -353,7 +353,8 @@ pub(crate) fn handle_from(
         edits: Vec<Range<Anchor>>,
     }
 
-    let mut edit_contexts = FxHashMap::<(language::BufferId, language::LanguageId), JsxAutoCloseEditContext>::default();
+    let mut edit_contexts =
+        FxHashMap::<(text::BufferId, language_core::LanguageId), JsxAutoCloseEditContext>::default();
 
     for (buffer_id, buffer_version_initial) in initial_buffer_versions {
         let Some(buffer) = editor.buffer.read(cx).buffer(buffer_id) else {
@@ -491,7 +492,8 @@ pub(crate) fn handle_from(
                 if let Some(selection) = buffer_selection_map
                     .get_mut(&(BufferOffset(edit_range_offset.start), BufferOffset(edit_range_offset.end)))
                 {
-                    if selection.0.head().bias() != text::Bias::Right || selection.0.tail().bias() != text::Bias::Right
+                    if selection.0.head().bias() != sum_tree::Bias::Right
+                        || selection.0.tail().bias() != sum_tree::Bias::Right
                     {
                         continue;
                     }

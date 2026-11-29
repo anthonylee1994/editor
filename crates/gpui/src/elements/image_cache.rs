@@ -5,6 +5,7 @@ use std::io;
 use std::mem;
 use std::sync::Arc;
 
+use gpui_shared_string::SharedString;
 use image::ImageError;
 use image::ImageFormat;
 use refineable::Refineable as _;
@@ -28,7 +29,6 @@ use crate::ParentElement;
 use crate::Pixels;
 use crate::RenderImage;
 use crate::Resource;
-use crate::SharedString;
 use crate::Style;
 use crate::StyleRefinement;
 use crate::Styled;

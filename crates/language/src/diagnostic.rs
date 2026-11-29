@@ -3,7 +3,7 @@ use std::fmt::Display;
 use std::fmt::Formatter;
 use std::ops::Range;
 
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use lsp_types::DiagnosticSeverity;
 use lsp_types::MarkupContent;
 use lsp_types::MarkupKind;

@@ -14,12 +14,12 @@ use gpui::Entity;
 use gpui::Global;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui::Window;
 use gpui_util::TypeIdHashBuilder;
 use project::Project;
-use project::ProjectEntryId;
 use project::ProjectPath;
 use rustc_hash::FxHashMap;
-use ui::Window;
+use worktree::ProjectEntryId;
 
 use super::Pane;
 use super::Workspace;
@@ -51,7 +51,7 @@ impl ProjectItemRegistry {
         });
         self.build_project_item_for_path_fns.push(|project, project_path, window, cx| {
             let project_path = project_path.clone();
-            let is_file = project.read(cx).entry_for_path(&project_path, cx).is_some_and(project::Entry::is_file);
+            let is_file = project.read(cx).entry_for_path(&project_path, cx).is_some_and(worktree::Entry::is_file);
             let entry_abs_path = project.read(cx).absolute_path(&project_path, cx);
             let project_item = <T::Item as project::ProjectItem>::try_open(project, &project_path, cx)?;
             let project = project.clone();

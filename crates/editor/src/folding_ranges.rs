@@ -1,6 +1,6 @@
+use gpui::Context;
+use gpui::Window;
 use text::BufferId;
-use ui::Context;
-use ui::Window;
 
 use crate::Editor;
 use crate::LSP_REQUEST_DEBOUNCE_TIMEOUT;

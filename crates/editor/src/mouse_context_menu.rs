@@ -3,15 +3,16 @@ use std::fmt::Debug;
 use std::fmt::Formatter;
 use std::ops::Range;
 
+use actions::editor::RevealInFileManager;
 use gpui::Context;
 use gpui::DismissEvent;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::Focusable as _;
 use gpui::Pixels;
 use gpui::Point;
 use gpui::Subscription;
 use gpui::Window;
-use gpui::prelude::FluentBuilder as _;
 use ui::utils;
 use workspace::OpenInTerminal;
 use workspace::preview::OpenPreview;
@@ -29,7 +30,6 @@ use crate::GoToRelatedTests;
 use crate::GoToTypeDefinition;
 use crate::Paste;
 use crate::Rename;
-use crate::RevealInFileManager;
 use crate::SelectMode;
 use crate::SelectionEffects;
 use crate::SelectionExt as _;
@@ -165,7 +165,7 @@ pub(crate) fn deploy_context_menu(
     }
 
     let display_map = editor.display_snapshot(cx);
-    let source_anchor = display_map.display_point_to_anchor(point, text::Bias::Right);
+    let source_anchor = display_map.display_point_to_anchor(point, sum_tree::Bias::Right);
     let context_menu = if let Some(custom) = editor.custom_context_menu.take() {
         let menu = custom(editor, point, window, cx);
         editor.custom_context_menu = Some(custom);

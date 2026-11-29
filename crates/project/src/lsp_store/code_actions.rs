@@ -13,6 +13,7 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_util::defer;
 use language::Buffer;
 use lsp::LSP_REQUEST_TIMEOUT;
 use lsp::LanguageServer;
@@ -23,7 +24,6 @@ use lsp_types::request::CodeLensResolve;
 use lsp_types::request::ExecuteCommand;
 use rustc_hash::FxHashSet;
 use text::Anchor;
-use util::defer;
 
 use super::LanguageServerToQuery;
 use super::LocalLspStore;

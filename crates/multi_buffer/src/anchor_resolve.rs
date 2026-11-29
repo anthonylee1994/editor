@@ -6,14 +6,14 @@ use std::ops::Range;
 use std::ops::Sub;
 
 use language::BufferSnapshot;
-use language::Point;
-use language::ToOffset as _;
 use rope::DimensionPair;
+use rope::Point;
+use rope::TextSummary;
 use sum_tree::Bias;
 use sum_tree::Cursor;
 use sum_tree::Dimensions;
 use text::BufferId;
-use text::TextSummary;
+use text::ToOffset as _;
 
 use super::Anchor;
 use super::DiffTransform;

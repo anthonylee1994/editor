@@ -68,7 +68,6 @@ pub use icon::DecoratedIcon;
 pub use icon::Icon;
 pub use icon::IconDecoration;
 pub use icon::IconDecorationKind;
-pub use icon::IconName;
 pub use icon::IconSize;
 pub use indent_guides::IndentGuideColors;
 pub use indent_guides::IndentGuideLayout;

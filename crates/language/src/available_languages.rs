@@ -5,20 +5,20 @@ use std::sync::Arc;
 use anyhow::Result;
 use futures::future::BoxFuture;
 use globset::GlobSet;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
+use language_core::LanguageConfig;
+use language_core::LanguageId;
+use language_core::LanguageMatcher;
+use language_core::LanguageName;
+use language_core::LanguageQueries;
+use language_core::ManifestName;
+use rope::Point;
+use rope::Rope;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use sum_tree::Bias;
-use text::Point;
-use text::Rope;
 use unicase::UniCase;
 
-use crate::LanguageConfig;
-use crate::LanguageId;
-use crate::LanguageMatcher;
-use crate::LanguageName;
-use crate::LanguageQueries;
-use crate::ManifestName;
 use crate::task_context::ContextProvider;
 
 pub struct LoadedLanguage {

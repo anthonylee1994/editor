@@ -1,35 +1,35 @@
 use std::rc::Rc;
 
 use gpui::AnyView;
+use gpui::App;
 use gpui::ClickEvent;
 use gpui::ElementId;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::Pixels;
+use gpui::RenderOnce;
+use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
 use gpui::Window;
 use gpui::div;
-use gpui::prelude::FluentBuilder as _;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::ParentElement as _;
-use gpui::prelude::RenderOnce;
-use gpui::prelude::StatefulInteractiveElement as _;
+use gpui::px;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
 use crate::Color;
+use crate::DynamicSpacing;
 use crate::ElevationIndex;
 use crate::Icon;
-use crate::IconName;
+use crate::IconSize;
 use crate::KeyBinding;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
 use crate::ToggleState;
-use crate::prelude::App;
-use crate::prelude::DynamicSpacing;
-use crate::prelude::IconSize;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::Pixels;
-use crate::prelude::SharedString;
-use crate::prelude::h_flex;
-use crate::prelude::px;
+use crate::h_flex;
 
 // TODO: Checkbox, CheckboxWithLabel, and Switch could all be
 // restructured to use a ToggleLike, similar to Button/Buttonlike, Label/Labellike

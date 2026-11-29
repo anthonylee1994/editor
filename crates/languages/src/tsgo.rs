@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
+use fs::Fs;
 use gpui::AsyncApp;
-use language::LanguageName;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
 use language::ServerNotInstalled;
+use language_core::LanguageName;
 use lsp::LanguageServerBinary;
 use lsp::LanguageServerName;
-use project::Fs;
 use rustc_hash::FxHashMap;
 use serde_json::Value;
 
@@ -102,7 +102,7 @@ impl LspAdapter for TsgoLspAdapter {
         &self,
         item: &lsp_types::CompletionItem,
         language: &Arc<language::Language>,
-    ) -> Option<language::CodeLabel> {
+    ) -> Option<language_core::CodeLabel> {
         use lsp_types::CompletionItemKind as Kind;
         let label_len = item.label.len();
         let grammar = language.grammar()?;
@@ -125,7 +125,7 @@ impl LspAdapter for TsgoLspAdapter {
         } else {
             item.label.clone()
         };
-        Some(language::CodeLabel::filtered(
+        Some(language_core::CodeLabel::filtered(
             text,
             label_len,
             item.filter_text.as_deref(),

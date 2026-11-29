@@ -1,18 +1,18 @@
 use gpui::App;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Rems;
 use gpui::RenderOnce;
-use gpui::SharedString;
 use gpui::Styled;
 use gpui::Window;
 use gpui::div;
+use gpui::px;
 use gpui::rems;
+use gpui_shared_string::SharedString;
 
 use crate::Color;
 use crate::font;
-use crate::prelude::Pixels;
-use crate::prelude::px;
 use crate::rems_from_px;
 
 /// Extends [`gpui::Styled`] with typography-related styling methods.

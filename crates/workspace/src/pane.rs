@@ -26,24 +26,34 @@ use gpui::AsyncWindowContext;
 use gpui::ClickEvent;
 use gpui::ClipboardItem;
 use gpui::Context;
+use gpui::DefiniteLength;
 use gpui::Div;
 use gpui::DragMoveEvent;
+use gpui::Element as _;
+use gpui::ElementId;
 use gpui::Entity;
 use gpui::EntityId;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::FocusOutEvent;
 use gpui::Focusable;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::KeyContext;
 use gpui::MouseButton;
 use gpui::NavigationDirection;
+use gpui::ParentElement as _;
 use gpui::Pixels;
 use gpui::Point;
 use gpui::PromptLevel;
 use gpui::Render;
+use gpui::RenderOnce as _;
 use gpui::ScrollHandle;
 use gpui::Stateful;
+use gpui::StatefulInteractiveElement as _;
 use gpui::StyleRefinement;
+use gpui::Styled;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::TaskExt as _;
@@ -51,66 +61,56 @@ use gpui::WeakEntity;
 use gpui::WeakFocusHandle;
 use gpui::Window;
 use gpui::actions;
-use gpui::prelude::Element as _;
-use gpui::prelude::FluentBuilder as _;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::IntoElement;
-use gpui::prelude::ParentElement as _;
-use gpui::prelude::RenderOnce as _;
-use gpui::prelude::StatefulInteractiveElement as _;
-use gpui::prelude::Styled;
+use gpui::div;
+use gpui::px;
+use gpui::relative;
+use gpui_util::ResultExt as _;
+use icons::IconName;
 use itertools::Itertools as _;
+use language::WorktreeId;
 use parking_lot::Mutex;
 use project::DirectoryLister;
 use project::Project;
-use project::ProjectEntryId;
 use project::ProjectPath;
-use project::WorktreeId;
 use project::git_store::GitStoreEvent;
 use project::git_store::RepositoryEvent;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use theme::ThemeColors;
+use ui::Button;
+use ui::ButtonCommon as _;
+use ui::ButtonSize;
+use ui::ButtonStyle;
+use ui::Clickable as _;
+use ui::Color;
 use ui::ContextMenu;
 use ui::ContextMenuEntry;
 use ui::ContextMenuItem;
+use ui::DynamicSpacing;
+use ui::FixedWidth as _;
+use ui::Icon;
+use ui::IconButton;
 use ui::IconButtonShape;
+use ui::IconSize;
 use ui::Indicator;
 use ui::KeyBinding;
+use ui::StyledExt as _;
 use ui::Tab;
 use ui::TabBar;
 use ui::TabPosition;
 use ui::TabStyle;
+use ui::Toggleable as _;
 use ui::Tooltip;
+use ui::VisibleOnHover as _;
 use ui::font;
-use ui::prelude::Button;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::ButtonSize;
-use ui::prelude::ButtonStyle;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::DefiniteLength;
-use ui::prelude::DynamicSpacing;
-use ui::prelude::ElementId;
-use ui::prelude::FixedWidth as _;
-use ui::prelude::Icon;
-use ui::prelude::IconButton;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::StyledExt as _;
-use ui::prelude::Toggleable as _;
-use ui::prelude::VisibleOnHover as _;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::px;
-use ui::prelude::relative;
-use ui::prelude::v_flex;
+use ui::h_flex;
 use ui::right_click_menu;
 use ui::utils;
-use util::ResultExt as _;
+use ui::v_flex;
 use util::disambiguate;
 use util::markdown::MarkdownInlineCode;
 use util::truncate_and_remove_front;
+use worktree::ProjectEntryId;
 
 use crate::CloseWindow;
 use crate::CopyPath;
@@ -2538,9 +2538,9 @@ impl Pane {
                         let worktree = project_path.as_ref().and_then(|project_path| {
                             pane.read(cx).project.upgrade()?.read(cx).worktree_for_id(project_path.worktree_id, cx)
                         });
-                        let has_relative_path = worktree
-                            .as_ref()
-                            .is_some_and(|worktree| worktree.read(cx).root_entry().is_some_and(project::Entry::is_dir));
+                        let has_relative_path = worktree.as_ref().is_some_and(|worktree| {
+                            worktree.read(cx).root_entry().is_some_and(worktree::Entry::is_dir)
+                        });
 
                         let entry_abs_path = pane.read(cx).entry_abs_path(entry, cx);
                         let reveal_path = entry_abs_path.clone();
@@ -3374,7 +3374,7 @@ impl Render for Pane {
             .action_table(&cx.entity(), &ACTIONS)
             // A top-row tab bar keeps the card gap from the window edge; the gap moves the window.
             .when(!pill_tabs && self.tab_bar_is_titlebar, |pane| {
-                pane.child(utils::window_drag_area(div().id("tab-bar-top-gap")).flex_none().w_full().h(crate::CARD_GAP))
+                pane.child(utils::window_drag_area(div().id("tab-bar-top-gap")).flex_none().w_full().h(utils::CARD_GAP))
             })
             .when(!pill_tabs, |pane| {
                 if self.active_item().is_some() {
@@ -3859,7 +3859,7 @@ fn tab_strip_height(tab_bar_displayed: bool, is_titlebar: bool, tab_bar_height: 
     match (tab_bar_displayed, is_titlebar) {
         (false, _) => px(0.),
         (true, false) => tab_bar_height,
-        (true, true) => tab_bar_height + crate::CARD_GAP,
+        (true, true) => tab_bar_height + utils::CARD_GAP,
     }
 }
 
@@ -3926,7 +3926,7 @@ mod tests {
     fn tab_strip_height_works() {
         assert_eq!(tab_strip_height(false, true, px(36.)), px(0.));
         assert_eq!(tab_strip_height(true, false, px(36.)), px(36.));
-        assert_eq!(tab_strip_height(true, true, px(36.)), px(36.) + crate::CARD_GAP);
+        assert_eq!(tab_strip_height(true, true, px(36.)), px(36.) + ui::utils::CARD_GAP);
     }
 
     #[test]

@@ -3,8 +3,7 @@ use std::ops::Range;
 use gpui::Hsla;
 use gpui::TextRun;
 use smallvec::SmallVec;
-
-use super::ensure_minimum_contrast;
+use theme::contrast::ensure_minimum_contrast;
 
 /// Merges overlapping highlight ranges by splitting at all range boundaries and blending
 /// colors over `base_background` where ranges overlap; later ranges are blended on top.

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::str;
 
 use gpui::App;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
 use util::paths::PathExt as _;
 
 use crate::icons::ICONS;

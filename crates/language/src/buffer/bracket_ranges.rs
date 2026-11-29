@@ -8,18 +8,18 @@
 use std::iter;
 use std::ops::Range;
 
+use language_core::BracketsConfig;
+use language_core::Grammar;
+use language_core::GrammarId;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use text::Bias;
+use sum_tree::Bias;
 use text::OffsetRangeExt as _;
 use text::ToOffset;
 use util::RangeExt as _;
 
-use crate::BracketsConfig;
 use crate::BufferRow;
 use crate::BufferSnapshot;
-use crate::Grammar;
-use crate::GrammarId;
 use crate::TreeSitterOptions;
 use crate::syntax_map::MAX_BYTES_TO_QUERY;
 use crate::syntax_map::SyntaxLayer;

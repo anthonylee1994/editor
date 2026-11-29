@@ -3,14 +3,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::App;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
 use lsp::LanguageServerName;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use task::SpawnInTerminal;
-
-use crate::TextBufferSnapshot;
+use text::BufferSnapshot as TextBufferSnapshot;
 
 /// Where a tree-sitter runnable is, for its language to build the tasks it offers.
 #[derive(Clone, Debug, Default)]

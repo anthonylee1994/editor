@@ -1,8 +1,9 @@
+use gpui_shared_string::SharedString;
+
 use crate::Action;
 // lint: expect(module_cycle)
 use crate::App;
 use crate::Platform;
-use crate::SharedString;
 
 /// A menu of the application, either a main menu or a submenu.
 pub struct Menu {

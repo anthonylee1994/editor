@@ -4,13 +4,13 @@ use git::RepoPath;
 use git::StageAll;
 use git::UnstageAll;
 use git::status::StageStatus;
+use gpui::App;
+use gpui::Context;
+use gpui::Window;
 use itertools::Itertools as _;
 use project::git_store::Repository;
 use project::git_store::RepositoryId;
-use ui::prelude::App;
-use ui::prelude::Context;
-use ui::prelude::ToggleState;
-use ui::prelude::Window;
+use ui::ToggleState;
 
 use super::GitHeaderEntry;
 use super::GitListEntry;

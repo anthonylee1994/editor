@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::vec;
 
+use ::path::rel_path::RelPath;
 use anyhow::Context as _;
 use anyhow::Result;
 use fs::Fs;
@@ -25,6 +26,8 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_util::ResultExt as _;
+use language::WorktreeId;
 use lsp::LSP_REQUEST_TIMEOUT;
 use lsp::LanguageServerId;
 use lsp_types::DidChangeWatchedFilesRegistrationOptions;
@@ -38,13 +41,10 @@ use lsp_types::notification::DidChangeWatchedFiles;
 use lsp_types::notification::DidRenameFiles;
 use lsp_types::request::WillRenameFiles;
 use rustc_hash::FxHashMap;
-use util::ResultExt as _;
 use util::paths::SanitizedPath;
-use util::rel_path::RelPath;
 use worktree::PathChange;
 use worktree::ProjectEntryId;
 use worktree::Worktree;
-use worktree::WorktreeId;
 
 use super::LanguageServerState;
 use super::LocalLspStore;
@@ -617,7 +617,7 @@ impl LspStore {
 
 #[cfg(test)]
 mod tests {
-    use util::rel_path::RelPath;
+    use path::rel_path::RelPath;
     use worktree::PathChange;
 
     use super::disk_change_needs_flycheck;

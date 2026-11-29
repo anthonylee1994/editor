@@ -1,8 +1,8 @@
 use gpui::AppContext as _;
 use gpui::AsyncWindowContext;
 use gpui::Context;
+use gpui::Window;
 use task::SpawnInTerminal;
-use ui::Window;
 
 use crate::Toast;
 use crate::Workspace;

@@ -1,6 +1,6 @@
 use gpui::Div;
+use gpui::Styled as _;
 use gpui::div;
-use gpui::prelude::Styled as _;
 
 /// Creates a horizontal group with tight, consistent spacing.
 ///

@@ -14,16 +14,16 @@ use gpui::AsyncApp;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
-use gpui::SharedString;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use language::Buffer;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use sum_tree::SumTree;
 use text::BufferId;
-use util::ResultExt as _;
 
 use crate::ConflictSet;
 use crate::git_store::GitStore;

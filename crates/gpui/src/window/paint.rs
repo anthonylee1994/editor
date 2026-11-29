@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use anyhow::Result;
+use gpui_shared_string::SharedString;
 use smallvec::SmallVec;
 
 use super::ContentMask;
@@ -35,7 +36,6 @@ use crate::SUBPIXEL_VARIANTS_X;
 use crate::SUBPIXEL_VARIANTS_Y;
 use crate::ScaledPixels;
 use crate::Shadow;
-use crate::SharedString;
 use crate::SpriteAnimation;
 use crate::StrikethroughStyle;
 use crate::TransformationMatrix;

@@ -1,32 +1,32 @@
 use gpui::AnyView;
+use gpui::App;
 use gpui::DefiniteLength;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
 use super::button_like::ButtonCommon;
 use super::button_like::ButtonLike;
 use super::button_like::ButtonSize;
 use super::button_like::ButtonStyle;
+use crate::Color;
 use crate::ElevationIndex;
 use crate::Icon;
-use crate::IconName;
 use crate::IconSize;
 use crate::IconWithIndicator;
 use crate::Indicator;
 use crate::SelectableButton;
-use crate::prelude::App;
-use crate::prelude::Clickable;
-use crate::prelude::Color;
-use crate::prelude::Disableable;
-use crate::prelude::ElementId;
-use crate::prelude::FixedWidth;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IntoElement;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Toggleable;
-use crate::prelude::VisibleOnHover;
-use crate::prelude::Window;
+use crate::traits::clickable::Clickable;
+use crate::traits::disableable::Disableable;
+use crate::traits::fixed::FixedWidth;
+use crate::traits::toggleable::Toggleable;
+use crate::traits::visible_on_hover::VisibleOnHover;
 
 /// The shape of an [`IconButton`].
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy)]

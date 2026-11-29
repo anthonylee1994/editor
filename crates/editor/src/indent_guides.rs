@@ -7,14 +7,14 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Task;
 use gpui::Window;
+use gpui_util::ResultExt as _;
 use language::language_settings::INDENT_GUIDES;
 use multi_buffer::IndentGuide;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::ToPoint as _;
+use rope::Point;
 use rustc_hash::FxHashSet;
 use text::LineIndent;
-use text::Point;
-use util::ResultExt as _;
 
 use crate::DisplaySnapshot;
 use crate::Editor;

@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+language_core.workspace = true
 language.workspace = true
 languages.workspace = true
 rustc-hash.workspace = true

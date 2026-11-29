@@ -10,16 +10,19 @@ use gpui::Context;
 use gpui::Entity;
 use gpui::EntityId;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::KeyContext;
 use gpui::MouseButton;
 use gpui::MouseDownEvent;
 use gpui::MouseUpEvent;
 use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Render;
-use gpui::SharedString;
+use gpui::StatefulInteractiveElement as _;
 use gpui::StyleRefinement;
 use gpui::Styled as _;
 use gpui::Subscription;
@@ -28,24 +31,21 @@ use gpui::Window;
 use gpui::deferred;
 use gpui::div;
 use gpui::px;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use serde::Deserialize;
 use serde::Serialize;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
 use ui::CountBadge;
 use ui::Divider;
 use ui::DividerColor;
 use ui::IconButton;
+use ui::IconSize;
+use ui::StyledExt as _;
+use ui::Toggleable as _;
 use ui::Tooltip;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::Clickable as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::IconSize;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::Pixels;
-use ui::prelude::StatefulInteractiveElement as _;
-use ui::prelude::StyledExt as _;
-use ui::prelude::Toggleable as _;
-use ui::prelude::h_flex;
-use util::ResultExt as _;
+use ui::h_flex;
 
 use crate::Event;
 use crate::ModalLayer;
@@ -87,7 +87,7 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
         PanelSizeState::default()
     }
     fn size_state_changed(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
-    fn icon(&self, window: &Window, cx: &App) -> Option<ui::IconName>;
+    fn icon(&self, window: &Window, cx: &App) -> Option<icons::IconName>;
     fn icon_tooltip(&self, window: &Window, cx: &App) -> Option<&'static str>;
     fn toggle_action(&self) -> Box<dyn Action>;
     fn icon_label(&self, _window: &Window, _: &App) -> Option<String> {
@@ -124,7 +124,7 @@ pub trait PanelHandle: Send + Sync {
     fn min_size(&self, window: &Window, cx: &App) -> Option<Pixels>;
     fn initial_size_state(&self, window: &Window, cx: &App) -> PanelSizeState;
     fn size_state_changed(&self, window: &mut Window, cx: &mut App);
-    fn icon(&self, window: &Window, cx: &App) -> Option<ui::IconName>;
+    fn icon(&self, window: &Window, cx: &App) -> Option<icons::IconName>;
     fn icon_tooltip(&self, window: &Window, cx: &App) -> Option<&'static str>;
     fn toggle_action(&self, window: &Window, cx: &App) -> Box<dyn Action>;
     fn icon_label(&self, window: &Window, cx: &App) -> Option<String>;
@@ -188,7 +188,7 @@ where
         self.update(cx, |this, cx| this.size_state_changed(window, cx));
     }
 
-    fn icon(&self, window: &Window, cx: &App) -> Option<ui::IconName> {
+    fn icon(&self, window: &Window, cx: &App) -> Option<icons::IconName> {
         self.read(cx).icon(window, cx)
     }
 

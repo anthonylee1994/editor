@@ -7,6 +7,7 @@ edition.workspace = true
 path = "src/gpui_macos.rs"
 
 [dependencies]
+gpui_shared_string.workspace = true
 anyhow.workspace = true
 async-task.workspace = true
 block2 = "0.6"

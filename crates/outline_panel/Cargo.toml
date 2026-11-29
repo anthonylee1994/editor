@@ -7,6 +7,13 @@ edition.workspace = true
 path = "src/outline_panel.rs"
 
 [dependencies]
+rope.workspace = true
+path.workspace = true
+icons.workspace = true
+text.workspace = true
+gpui_shared_string.workspace = true
+sum_tree.workspace = true
+multi_buffer.workspace = true
 actions.workspace = true
 anyhow.workspace = true
 async-channel.workspace = true

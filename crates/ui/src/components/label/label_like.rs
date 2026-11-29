@@ -1,24 +1,24 @@
+use gpui::AnyElement;
+use gpui::App;
+use gpui::Div;
+use gpui::FluentBuilder as _;
 use gpui::FontWeight;
+use gpui::IntoElement;
+use gpui::ParentElement;
 use gpui::Rems;
+use gpui::RenderOnce;
 use gpui::StyleRefinement;
+use gpui::Styled as _;
 use gpui::UnderlineStyle;
+use gpui::Window;
+use gpui::div;
+use gpui::px;
+use gpui::relative;
 use smallvec::SmallVec;
 
+use crate::Color;
 use crate::font;
-use crate::prelude::AnyElement;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::Div;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IntoElement;
-use crate::prelude::ParentElement;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled as _;
-use crate::prelude::StyledTypography as _;
-use crate::prelude::Window;
-use crate::prelude::div;
-use crate::prelude::px;
-use crate::prelude::relative;
+use crate::styles::StyledTypography as _;
 
 /// Sets the size of a label.
 #[derive(Debug, PartialEq, Clone, Copy, Default)]
@@ -143,7 +143,7 @@ impl LabelLike {
         self.base.style()
     }
 
-    gpui::margin_style_methods!({
+    gpui_macros::margin_style_methods!({
         visibility: pub
     });
 

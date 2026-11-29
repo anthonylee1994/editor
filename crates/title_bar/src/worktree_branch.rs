@@ -6,23 +6,23 @@ use gpui::AnyElement;
 use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement as _;
 use gpui::ParentElement as _;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use project::git_store::Repository;
+use ui::Button;
+use ui::ButtonCommon as _;
+use ui::ButtonSize;
+use ui::Color;
+use ui::Icon;
+use ui::IconSize;
+use ui::Label;
+use ui::LabelCommon as _;
 use ui::PopoverMenu;
 use ui::Tooltip;
-use ui::prelude::Button;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::ButtonSize;
-use ui::prelude::Color;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::SharedString;
-use ui::prelude::h_flex;
+use ui::h_flex;
 
 use crate::TitleBar;
 
@@ -160,9 +160,9 @@ impl TitleBar {
 mod tests {
     use git::status::GitSummary;
     use git::status::TrackedSummary;
-    use gpui::SharedString;
+    use gpui_shared_string::SharedString;
+    use icons::IconName;
     use ui::Color;
-    use ui::IconName;
 
     use super::branch_status_icon;
     use super::worktree_display_label;

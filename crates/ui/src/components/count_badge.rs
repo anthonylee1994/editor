@@ -1,16 +1,16 @@
+use gpui::App;
 use gpui::FontWeight;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
+use gpui::Styled as _;
+use gpui::Window;
 
-use crate::prelude::App;
-use crate::prelude::IntoElement;
-use crate::prelude::Label;
-use crate::prelude::LabelCommon as _;
-use crate::prelude::LabelSize;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
-use crate::prelude::h_flex;
-use crate::prelude::rems_from_px;
+use crate::Label;
+use crate::LabelCommon as _;
+use crate::LabelSize;
+use crate::h_flex;
+use crate::styles::rems_from_px;
 
 /// A small, pill-shaped badge that displays a numeric count.
 ///

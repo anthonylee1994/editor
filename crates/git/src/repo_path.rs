@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Result;
-use util::rel_path::RelPath;
+use path::rel_path::RelPath;
 
 #[derive(Clone, Ord, Hash, PartialOrd, Eq, PartialEq)]
 pub struct RepoPath(Arc<RelPath>);

@@ -1,5 +1,4 @@
-pub use gpui_macros::margin_style_methods;
-pub use gpui_macros::padding_style_methods;
+use gpui_shared_string::SharedString;
 
 use crate as gpui;
 use crate::AbsoluteLength;
@@ -23,7 +22,6 @@ use crate::GridTemplateMinSize;
 use crate::Hsla;
 use crate::JustifyContent;
 use crate::Length;
-use crate::SharedString;
 use crate::StrikethroughStyle;
 use crate::StyleRefinement;
 use crate::TextAlign;

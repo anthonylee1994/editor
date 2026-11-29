@@ -1,27 +1,27 @@
 use gpui::AnyView;
 use gpui::App;
 use gpui::AppContext as _;
+use gpui::Context;
 use gpui::DismissEvent;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Global;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::ManagedView;
 use gpui::MouseButton;
+use gpui::ParentElement as _;
+use gpui::Render;
+use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::WeakFocusHandle;
-use ui::prelude::Context;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::IntoElement;
-use ui::prelude::ParentElement as _;
-use ui::prelude::Render;
-use ui::prelude::Styled as _;
-use ui::prelude::Window;
-use ui::prelude::div;
-use ui::prelude::h_flex;
-use ui::prelude::px;
-use ui::prelude::v_flex;
+use gpui::Window;
+use gpui::div;
+use gpui::px;
+use ui::h_flex;
+use ui::v_flex;
 
 #[derive(Debug)]
 pub enum DismissDecision {

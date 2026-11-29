@@ -1,8 +1,10 @@
 use std::any::TypeId;
 
 use gpui::IntoElement as _;
+use multi_buffer::MultiBufferOffset;
+use multi_buffer::ToOffset;
+use ui::Toggleable as _;
 use ui::font;
-use ui::prelude::Toggleable as _;
 
 use super::AnyElement;
 use super::App;
@@ -28,7 +30,6 @@ use super::FoldSelectedRanges;
 use super::FxHashSet;
 use super::GutterDimensions;
 use super::ItemBufferKind;
-use super::MultiBufferOffset;
 use super::MultiBufferRow;
 use super::OffsetRangeExt as _;
 use super::ParentElement as _;
@@ -40,7 +41,6 @@ use super::SelectionExt as _;
 use super::Styled as _;
 use super::TextObject;
 use super::ToDisplayPoint as _;
-use super::ToOffset;
 use super::TreeSitterOptions;
 use super::UnfoldLines;
 use super::UnfoldRecursive;

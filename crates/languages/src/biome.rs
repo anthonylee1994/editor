@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use fs::Fs;
 use gpui::AsyncApp;
-use language::LanguageName;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
+use language_core::LanguageName;
 use lsp::LanguageServerBinary;
 use lsp::LanguageServerName;
-use project::Fs;
 use rustc_hash::FxHashMap;
 
 use crate::npx;

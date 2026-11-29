@@ -1,10 +1,13 @@
 use gpui::AbsoluteLength;
+use gpui::App;
 use gpui::BorderStyle;
 use gpui::DefiniteLength;
 use gpui::EdgesRefinement;
 use gpui::FontWeight;
 use gpui::Global;
 use gpui::Length;
+use gpui::Pixels;
+use gpui::Rems;
 use gpui::StyleRefinement;
 use gpui::TextStyleRefinement;
 use gpui::UnderlineStyle;
@@ -16,15 +19,12 @@ use gpui::rems;
 use markdown::BlockQuoteKindColors;
 use markdown::HeadingLevelStyles;
 use markdown::MarkdownStyle;
+use refineable::Refineable as _;
 use theme::SyntaxTheme;
 use theme::ThemeColors;
 use theme::built_in::BUFFER_LINE_HEIGHT;
-use ui::Rems;
 use ui::font;
 use ui::font::UI_FONT_SIZE;
-use ui::prelude::App;
-use ui::prelude::Pixels;
-use ui::prelude::Refineable as _;
 
 /// In-memory zoom of the preview font size, independent of UI and buffer zoom.
 struct MarkdownPreviewFontSize(Pixels);

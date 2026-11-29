@@ -1,15 +1,14 @@
+use gpui::App;
+use gpui::Div;
+use gpui::FluentBuilder as _;
 use gpui::Hsla;
 use gpui::IntoElement;
-use gpui::Refineable as _;
+use gpui::RenderOnce;
 use gpui::StyleRefinement;
-
-use crate::prelude::App;
-use crate::prelude::Div;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::Styled;
-use crate::prelude::Window;
-use crate::prelude::div;
+use gpui::Styled;
+use gpui::Window;
+use gpui::div;
+use refineable::Refineable as _;
 
 #[derive(Clone, Copy, PartialEq)]
 enum DividerDirection {

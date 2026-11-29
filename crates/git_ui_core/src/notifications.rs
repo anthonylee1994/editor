@@ -3,14 +3,14 @@ use gpui::App;
 use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
-use gpui::SharedString;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use language::Buffer;
 use notifications::status_toast::StatusToast;
-use ui::prelude::Color;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::IconSize;
-use ui::prelude::Window;
+use ui::Color;
+use ui::Icon;
+use ui::IconSize;
 use workspace::Workspace;
 
 pub fn open_output(

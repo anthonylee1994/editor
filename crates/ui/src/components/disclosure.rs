@@ -1,25 +1,25 @@
 use std::sync::Arc;
 
 use gpui::AnyView;
+use gpui::App;
 use gpui::ClickEvent;
-use gpui::SharedString;
+use gpui::ElementId;
+use gpui::FluentBuilder as _;
+use gpui::IntoElement;
+use gpui::RenderOnce;
+use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 
+use crate::ButtonCommon as _;
+use crate::Color;
+use crate::IconButton;
 use crate::IconButtonShape;
-use crate::prelude::App;
-use crate::prelude::ButtonCommon as _;
-use crate::prelude::Clickable as _;
-use crate::prelude::Color;
-use crate::prelude::Disableable as _;
-use crate::prelude::ElementId;
-use crate::prelude::FluentBuilder as _;
-use crate::prelude::IconButton;
-use crate::prelude::IconName;
-use crate::prelude::IconSize;
-use crate::prelude::IntoElement;
-use crate::prelude::RenderOnce;
-use crate::prelude::Toggleable;
-use crate::prelude::VisibleOnHover;
-use crate::prelude::Window;
+use crate::IconSize;
+use crate::traits::clickable::Clickable as _;
+use crate::traits::disableable::Disableable as _;
+use crate::traits::toggleable::Toggleable;
+use crate::traits::visible_on_hover::VisibleOnHover;
 
 #[derive(IntoElement)]
 pub struct Disclosure {

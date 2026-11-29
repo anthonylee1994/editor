@@ -1,7 +1,7 @@
 use git::repository::RebaseAction;
 use git::repository::Remote;
 use git::repository::RemoteCommandOutput;
-use ui::SharedString;
+use gpui_shared_string::SharedString;
 
 #[derive(Clone)]
 pub(crate) enum RemoteAction {

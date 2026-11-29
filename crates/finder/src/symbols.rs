@@ -1,7 +1,6 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
-use editor::Bias;
 use editor::Editor;
 use editor::SelectionEffects;
 use editor::scroll::Autoscroll;
@@ -14,7 +13,6 @@ use gpui::DismissEvent;
 use gpui::Entity;
 use gpui::HighlightStyle;
 use gpui::ParentElement as _;
-use gpui::SharedString;
 use gpui::Styled as _;
 use gpui::StyledText;
 use gpui::Task;
@@ -23,23 +21,25 @@ use gpui::TextStyle;
 use gpui::WeakEntity;
 use gpui::Window;
 use gpui::relative;
+use gpui_shared_string::SharedString;
+use gpui_util::ResultExt as _;
 use ordered_float::OrderedFloat;
 use picker::Picker;
 use picker::PickerDelegate;
 use project::Project;
 use project::Symbol;
 use project::lsp_store::SymbolLocation;
+use sum_tree::Bias;
+use ui::Color;
+use ui::Label;
+use ui::LabelCommon as _;
 use ui::LabelLike;
+use ui::LabelSize;
 use ui::ListItem;
 use ui::ListItemSpacing;
+use ui::Toggleable as _;
 use ui::font;
-use ui::prelude::Color;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::LabelSize;
-use ui::prelude::Toggleable as _;
-use ui::prelude::h_flex;
-use util::ResultExt as _;
+use ui::h_flex;
 use workspace::Workspace;
 
 /// Searches the project's symbols through the language servers.

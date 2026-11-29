@@ -2,12 +2,11 @@ use std::time::Duration;
 
 use gpui::AnimationElement;
 use gpui::AnimationExt as _;
+use gpui::Element;
+use gpui::ElementId;
 use gpui::Styled;
 use gpui::ease_out_quint;
-
-use crate::prelude::Element;
-use crate::prelude::ElementId;
-use crate::prelude::px;
+use gpui::px;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum AnimationDuration {

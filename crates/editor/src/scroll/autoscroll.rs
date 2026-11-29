@@ -4,9 +4,9 @@ use gpui::Bounds;
 use gpui::Context;
 use gpui::Pixels;
 use gpui::Window;
-use language::Point;
 use multi_buffer::Anchor;
-use text::Bias;
+use rope::Point;
+use sum_tree::Bias;
 
 use crate::DisplayPoint;
 use crate::DisplayRow;

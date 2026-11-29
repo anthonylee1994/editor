@@ -4,29 +4,29 @@ use std::time::Duration;
 
 use editor::Editor;
 use editor::EditorEvent;
-use editor::MBTextSummary;
-use editor::MultiBufferSnapshot;
 use editor::actions::ToggleGoToLine;
+use gpui::Context;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable as _;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::Render;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
-use text::Point;
+use gpui::Window;
+use gpui::div;
+use multi_buffer::MBTextSummary;
+use multi_buffer::MultiBufferSnapshot;
+use rope::Point;
 use text::Selection;
 use ui::Button;
 use ui::ButtonCommon as _;
 use ui::Clickable as _;
-use ui::Context;
-use ui::FluentBuilder as _;
-use ui::IntoElement;
 use ui::LabelSize;
-use ui::ParentElement as _;
-use ui::Render;
 use ui::Tooltip;
-use ui::Window;
-use ui::div;
 use util::paths::FILE_ROW_COLUMN_DELIMITER;
 use workspace::StatusItemView;
 use workspace::Workspace;
@@ -66,7 +66,7 @@ impl UserCaretPosition {
             let line_start = Point::new(point.row, 0);
 
             let chars_to_last_position =
-                buffer_snapshot.text_summary_for_range::<text::TextSummary, _>(line_start..point).chars as u32;
+                buffer_snapshot.text_summary_for_range::<rope::TextSummary, _>(line_start..point).chars as u32;
             (line_start.row, chars_to_last_position)
         } else {
             let line_start = Point::new(selection_end.row, 0);

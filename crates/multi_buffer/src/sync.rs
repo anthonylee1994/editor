@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use gpui::App;
-use language::OffsetRangeExt as _;
-use language::ToOffset as _;
+use rope::TextSummary;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use sum_tree::Bias;
@@ -12,7 +11,8 @@ use sum_tree::Dimensions;
 use sum_tree::SumTree;
 use text::BufferId;
 use text::Edit;
-use text::TextSummary;
+use text::OffsetRangeExt as _;
+use text::ToOffset as _;
 
 use super::BufferState;
 use super::BufferStateSnapshot;

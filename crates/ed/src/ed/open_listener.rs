@@ -13,7 +13,7 @@ use git_ui_core::file_diff_view::FileDiffView;
 use gpui::AsyncApp;
 use gpui::Global;
 use gpui::WindowHandle;
-use util::ResultExt as _;
+use gpui_util::ResultExt as _;
 use util::paths::PathWithPosition;
 use workspace::OpenResult;
 use workspace::Workspace;
@@ -121,9 +121,9 @@ pub(crate) async fn open_paths_with_positions(
                     continue;
                 }
             };
-            let target_position = new_parsed.row.map(|row| {
-                language::Point::new(row.saturating_sub(1), new_parsed.column.unwrap_or(0).saturating_sub(1))
-            });
+            let target_position = new_parsed
+                .row
+                .map(|row| rope::Point::new(row.saturating_sub(1), new_parsed.column.unwrap_or(0).saturating_sub(1)));
             if let Ok(diff_view) = window.update(cx, |_, window, cx| {
                 FileDiffView::open(old_path, new_path, target_position, workspace_weak.clone(), window, cx)
             }) && let Some(diff_view) = diff_view.await.log_err()

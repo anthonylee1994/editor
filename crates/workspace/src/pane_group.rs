@@ -8,24 +8,24 @@ use std::sync::Arc;
 use anyhow::Result;
 use gpui::AnyView;
 use gpui::AnyWeakView;
+use gpui::App;
 use gpui::Axis;
 use gpui::Bounds;
+use gpui::Element as _;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::IntoElement;
+use gpui::ParentElement as _;
 use gpui::Pixels;
 use gpui::Point;
 use gpui::StyleRefinement;
+use gpui::Styled as _;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui::div;
 use gpui::px;
 use parking_lot::Mutex;
-use ui::prelude::App;
-use ui::prelude::Element as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::ParentElement as _;
-use ui::prelude::Styled as _;
-use ui::prelude::StyledExt as _;
-use ui::prelude::div;
+use ui::StyledExt as _;
 
 use crate::Pane;
 use crate::Workspace;
@@ -279,7 +279,7 @@ impl PaneGroup {
 /// A point just inside the pane next to `bounds` in `direction`, level with
 /// `center`. Split panes are cards `CARD_GAP` apart, so the probe crosses the gap.
 fn neighbor_probe(bounds: Bounds<Pixels>, center: Point<Pixels>, direction: SplitDirection) -> Point<Pixels> {
-    let distance_to_next = crate::CARD_GAP + px(HANDLE_HITBOX_SIZE);
+    let distance_to_next = ui::utils::CARD_GAP + px(HANDLE_HITBOX_SIZE);
     match direction {
         SplitDirection::Left => Point::new(bounds.left() - distance_to_next, center.y),
         SplitDirection::Right => Point::new(bounds.right() + distance_to_next, center.y),
@@ -738,6 +738,7 @@ mod element {
     use gpui::Bounds;
     use gpui::CursorStyle;
     use gpui::Element;
+    use gpui::ElementId;
     use gpui::Entity;
     use gpui::GlobalElementId;
     use gpui::Hitbox;
@@ -756,10 +757,9 @@ mod element {
     use gpui::px;
     use gpui::relative;
     use gpui::size;
+    use gpui_util::ResultExt as _;
     use parking_lot::Mutex;
     use smallvec::SmallVec;
-    use ui::prelude::ElementId;
-    use util::ResultExt as _;
 
     use super::HANDLE_HITBOX_SIZE;
     use super::HORIZONTAL_MIN_SIZE;
@@ -771,7 +771,7 @@ mod element {
     const INACTIVE_PANE_OPACITY: f32 = 0.7;
 
     /// Split panes are separate cards, with the chrome showing through the gap between them.
-    const GAP: Pixels = crate::CARD_GAP;
+    const GAP: Pixels = ui::utils::CARD_GAP;
 
     /// The space shared out between the children, excluding the gaps between them.
     fn children_size(bounds_size: Size<Pixels>, axis: Axis, len: usize) -> Size<Pixels> {
@@ -1153,10 +1153,10 @@ mod neighbor_probe_tests {
     use gpui::point;
     use gpui::px;
     use gpui::size;
+    use ui::utils::CARD_GAP;
 
     use super::SplitDirection;
     use super::neighbor_probe;
-    use crate::CARD_GAP;
 
     #[test]
     fn neighbor_probe_lands_in_adjacent_card() {

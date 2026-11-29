@@ -8,9 +8,9 @@ use std::fmt::Formatter;
 use std::ops::Range;
 
 use parking_lot::Mutex;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use text::Anchor;
-use text::Point;
 use util::RangeExt as _;
 
 use crate::BufferRow;

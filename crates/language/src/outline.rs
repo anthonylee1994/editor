@@ -8,13 +8,13 @@ use fuzzy::StringMatch;
 use fuzzy::StringMatchCandidate;
 use gpui::BackgroundExecutor;
 use gpui::HighlightStyle;
-use gpui::SharedString;
+use gpui_shared_string::SharedString;
+use rope::Point;
+use text::BufferSnapshot as TextBufferSnapshot;
+use text::ToPoint;
 use theme::SyntaxTheme;
 
 use crate::Language;
-use crate::Point;
-use crate::TextBufferSnapshot;
-use crate::ToPoint;
 
 /// An outline of all the symbols contained in a buffer.
 #[derive(Debug)]
@@ -209,10 +209,11 @@ fn expand_tree(depth_at: impl Fn(usize) -> usize, matches: Vec<StringMatch>) -> 
 
 #[cfg(test)]
 mod tests {
+    use rope::Point;
+    use text::Buffer as TextBuffer;
+    use text::BufferId;
+
     use super::OutlineItem;
-    use crate::BufferId;
-    use crate::Point;
-    use crate::TextBuffer;
 
     #[test]
     fn to_point_converts_every_range() {

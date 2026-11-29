@@ -9,30 +9,30 @@ use anyhow::Result;
 use async_trait::async_trait;
 use gpui::App;
 use gpui::AsyncApp;
-use gpui::SharedString;
 use gpui::Task;
+use gpui_shared_string::SharedString;
 use language::ContextProvider;
 use language::LspAdapter;
 use language::LspAdapterDelegate;
-use language::ManifestName;
 use language::ManifestProvider;
 use language::ManifestQuery;
 use language::RunContext;
-use language::Symbol;
 use language::language_settings::Formatter;
 use language::language_settings::LanguageServerFormatterSpecifier;
 use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::SemanticTokenRules;
 use language::language_settings::WordsCompletionMode;
+use language_core::ManifestName;
+use language_core::Symbol;
 use lsp::LanguageServerBinary;
 use lsp::LanguageServerName;
 use lsp_types::CompletionItemKind;
 use lsp_types::Uri;
+use path::rel_path::RelPath;
 use serde_json::Value;
 use serde_json::json;
 use task::SpawnInTerminal;
-use util::rel_path::RelPath;
 
 use crate::LanguageDef;
 
@@ -104,22 +104,22 @@ impl ManifestProvider for PyprojectTomlManifestProvider {
     }
 }
 
-fn label_for_python_symbol(symbol: &Symbol, language: &Arc<language::Language>) -> Option<language::CodeLabel> {
+fn label_for_python_symbol(symbol: &Symbol, language: &Arc<language::Language>) -> Option<language_core::CodeLabel> {
     let name = &symbol.name;
     let (text, filter_range, display_range) = match symbol.kind {
-        language::SymbolKind::Method | language::SymbolKind::Function => {
+        language_core::SymbolKind::Method | language_core::SymbolKind::Function => {
             let text = format!("def {name}():\n");
             let filter_range = 4..4 + name.len();
             let display_range = 0..filter_range.end;
             (text, filter_range, display_range)
         }
-        language::SymbolKind::Class => {
+        language_core::SymbolKind::Class => {
             let text = format!("class {name}:");
             let filter_range = 6..6 + name.len();
             let display_range = 0..filter_range.end;
             (text, filter_range, display_range)
         }
-        language::SymbolKind::Constant => {
+        language_core::SymbolKind::Constant => {
             let text = format!("{name} = 0");
             let filter_range = 0..name.len();
             let display_range = 0..filter_range.end;
@@ -128,7 +128,7 @@ fn label_for_python_symbol(symbol: &Symbol, language: &Arc<language::Language>) 
         // lint: expect(wildcard_match) only some variants matter here
         _ => return None,
     };
-    Some(language::CodeLabel::new(
+    Some(language_core::CodeLabel::new(
         text[display_range.clone()].to_string(),
         filter_range,
         language.highlight_text(text.as_str(), display_range).collect(),
@@ -163,7 +163,7 @@ impl LspAdapter for TyLspAdapter {
         &self,
         item: &lsp_types::CompletionItem,
         language: &Arc<language::Language>,
-    ) -> Option<language::CodeLabel> {
+    ) -> Option<language_core::CodeLabel> {
         let label = &item.label;
         let label_len = label.len();
         let grammar = language.grammar()?;
@@ -174,7 +174,7 @@ impl LspAdapter for TyLspAdapter {
             write!(&mut text, " {completion_details}").ok();
         }
 
-        Some(language::CodeLabel::filtered(
+        Some(language_core::CodeLabel::filtered(
             text,
             label_len,
             item.filter_text.as_deref(),
@@ -186,7 +186,7 @@ impl LspAdapter for TyLspAdapter {
         &self,
         symbol: &Symbol,
         language: &Arc<language::Language>,
-    ) -> Option<language::CodeLabel> {
+    ) -> Option<language_core::CodeLabel> {
         label_for_python_symbol(symbol, language)
     }
 
@@ -310,7 +310,7 @@ mod tests {
     use language::RunContext;
 
     use super::pytest_target;
-    use super::python_tasks;
+    use crate::python::python_tasks;
 
     #[test]
     fn pytest_target_joins_file_class_and_method() {

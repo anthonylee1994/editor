@@ -18,19 +18,19 @@ use gpui::AsyncApp;
 use gpui::Entity;
 use gpui::Global;
 use gpui::Task;
+use gpui_util::ResultExt as _;
 use parking_lot::Mutex;
+use path::rel_path::RelPath;
 use project::Project;
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
 use serde::Serialize;
 use time::OffsetDateTime;
-use util::ResultExt as _;
-use util::rel_path::RelPath;
+use util::path_list::PathList;
 
 use self::model::SerializedWorkspace;
 use self::model::SessionWorkspace;
 use crate::Workspace;
-use crate::path_list::PathList;
 
 /// Name of the global file, under the data dir, that lists recent projects,
 /// marking the ones open when ed last quit.
@@ -416,9 +416,9 @@ fn dedupe_recent_workspaces(workspaces: impl IntoIterator<Item = RecentWorkspace
 mod tests {
     use std::path::PathBuf;
 
+    use path::rel_path::RelPath;
     use time::OffsetDateTime;
     use util::path_list::PathList;
-    use util::rel_path::RelPath;
 
     use super::ProjectLocation;
     use super::ProjectsFile;

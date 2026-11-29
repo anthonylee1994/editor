@@ -1,22 +1,22 @@
 use std::ops::Range;
 
+use gpui::App;
 use gpui::FontWeight;
 use gpui::HighlightStyle;
+use gpui::IntoElement;
+use gpui::ParentElement as _;
+use gpui::RenderOnce;
 use gpui::StyleRefinement;
+use gpui::Styled as _;
 use gpui::StyledText;
+use gpui::Window;
+use gpui_shared_string::SharedString;
 
+use crate::Color;
 use crate::LabelCommon;
 use crate::LabelLike;
 use crate::LabelSize;
 use crate::LineHeightStyle;
-use crate::prelude::App;
-use crate::prelude::Color;
-use crate::prelude::IntoElement;
-use crate::prelude::ParentElement as _;
-use crate::prelude::RenderOnce;
-use crate::prelude::SharedString;
-use crate::prelude::Styled as _;
-use crate::prelude::Window;
 use crate::utils::replace_control_characters_remapping_offsets;
 
 #[derive(IntoElement)]

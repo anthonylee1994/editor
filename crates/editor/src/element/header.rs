@@ -9,14 +9,16 @@ use gpui::AvailableSpace;
 use gpui::ClickEvent;
 use gpui::ClipboardItem;
 use gpui::Entity;
+use gpui::FluentBuilder as _;
 use gpui::Focusable as _;
 use gpui::Hitbox;
+use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::Modifiers;
 use gpui::MouseButton;
 use gpui::ParentElement as _;
 use gpui::Pixels;
-use gpui::SharedString;
+use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
 use gpui::Window;
 use gpui::WindowBackgroundAppearance;
@@ -24,42 +26,40 @@ use gpui::div;
 use gpui::linear_color_stop;
 use gpui::linear_gradient;
 use gpui::size;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use multi_buffer::Anchor;
 use multi_buffer::ExcerptBoundaryInfo;
 use multi_buffer::MultiBuffer;
-use project::Entry;
 use rustc_hash::FxHashMap;
 use text::BufferId;
+use ui::Button;
+use ui::ButtonCommon as _;
 use ui::ButtonLike;
+use ui::ButtonStyle;
+use ui::Clickable as _;
+use ui::Color;
 use ui::ContextMenu;
 use ui::DiffStat;
+use ui::FixedWidth as _;
+use ui::Icon;
 use ui::Indicator;
+use ui::Label;
+use ui::LabelCommon as _;
 use ui::Tooltip;
 use ui::font;
-use ui::prelude::Button;
-use ui::prelude::ButtonCommon as _;
-use ui::prelude::ButtonStyle;
-use ui::prelude::Clickable as _;
-use ui::prelude::Color;
-use ui::prelude::FixedWidth as _;
-use ui::prelude::FluentBuilder as _;
-use ui::prelude::Icon;
-use ui::prelude::IconName;
-use ui::prelude::InteractiveElement as _;
-use ui::prelude::Label;
-use ui::prelude::LabelCommon as _;
-use ui::prelude::StatefulInteractiveElement as _;
-use ui::prelude::h_flex;
-use ui::prelude::rems_from_px;
-use ui::prelude::v_flex;
+use ui::h_flex;
+use ui::rems_from_px;
 use ui::right_click_menu;
 use ui::text_for_keystroke;
 use ui::utils::WithRemSize;
+use ui::v_flex;
 use workspace::CopyPath;
 use workspace::CopyRelativePath;
 use workspace::OpenInTerminal;
 use workspace::OpenTerminal;
 use workspace::RevealInProjectPanel;
+use worktree::Entry;
 
 use super::BlockLayout;
 use super::EditorElement;
@@ -187,11 +187,11 @@ pub(crate) fn header_jump_data(
     } else {
         (first_excerpt.range.primary.start, buffer, first_excerpt.range.context.start)
     };
-    let jump_position = language::ToPoint::to_point(&jump_anchor, jump_buffer);
+    let jump_position = text::ToPoint::to_point(&jump_anchor, jump_buffer);
     let rows_from_excerpt_start = if jump_anchor == excerpt_start {
         0
     } else {
-        let excerpt_start_point = language::ToPoint::to_point(&excerpt_start, jump_buffer);
+        let excerpt_start_point = text::ToPoint::to_point(&excerpt_start, jump_buffer);
         jump_position.row.saturating_sub(excerpt_start_point.row)
     };
 

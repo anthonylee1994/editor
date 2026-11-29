@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use anyhow::Context as _;
 use async_lock::RwLock;
+use fs::Fs;
 use futures::future::join_all;
 use gpui::App;
 use gpui::AppContext as _;
@@ -19,13 +20,12 @@ use language::language_settings::LanguageSettings;
 use language::language_settings::RewrapBehavior;
 use language::language_settings::SemanticTokenRules;
 use language::language_settings::WordsCompletionMode;
-use project::Fs;
 use rustc_hash::FxHashMap;
 use task::SpawnInTerminal;
 
 use crate::LanguageDef;
 use crate::PackageJson;
-use crate::PackageJsonData;
+use crate::package_json::PackageJsonData;
 use crate::tsgo::TsgoLspAdapter;
 
 struct TypeScriptContextProvider {
@@ -256,9 +256,9 @@ mod tests {
 
     use language::RunContext;
 
-    use super::js_test_tasks;
     use super::replace_test_name_parameters;
-    use crate::PackageJsonData;
+    use crate::package_json::PackageJsonData;
+    use crate::typescript::js_test_tasks;
 
     #[test]
     fn replace_test_name_parameters_turns_placeholders_into_wildcards() {

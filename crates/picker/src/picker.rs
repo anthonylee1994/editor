@@ -22,16 +22,24 @@ use gpui::Bounds;
 use gpui::ClickEvent;
 use gpui::Context;
 use gpui::DismissEvent;
+use gpui::Div;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::InteractiveElement as _;
+use gpui::IntoElement;
 use gpui::ListSizingBehavior;
 use gpui::ListState;
 use gpui::MouseButton;
 use gpui::MouseUpEvent;
+use gpui::ParentElement as _;
 use gpui::Pixels;
+use gpui::Rems;
 use gpui::ScrollStrategy;
+use gpui::StatefulInteractiveElement as _;
+use gpui::Styled as _;
 use gpui::Task;
 use gpui::UniformListScrollHandle;
 use gpui::Window;
@@ -39,26 +47,18 @@ use gpui::actions;
 use gpui::canvas;
 use gpui::div;
 use gpui::list;
-use gpui::prelude::FluentBuilder as _;
-use gpui::prelude::InteractiveElement as _;
-use gpui::prelude::IntoElement;
-use gpui::prelude::ParentElement as _;
-use gpui::prelude::StatefulInteractiveElement as _;
-use gpui::prelude::Styled as _;
+use gpui::px;
 use gpui::uniform_list;
+use gpui_shared_string::SharedString;
 use head::Head;
 use ui::Checkbox;
 use ui::Divider;
 use ui::DocumentationAside;
+use ui::DynamicSpacing;
 use ui::KeyBinding;
+use ui::Label;
 use ui::Tooltip;
-use ui::prelude::Div;
-use ui::prelude::DynamicSpacing;
-use ui::prelude::Label;
-use ui::prelude::Rems;
-use ui::prelude::SharedString;
-use ui::prelude::h_flex;
-use ui::prelude::px;
+use ui::h_flex;
 use workspace::ModalView;
 
 mod head;
@@ -1089,4 +1089,4 @@ impl<D: PickerDelegate> Picker<D> {
 impl<D: PickerDelegate> EventEmitter<DismissEvent> for Picker<D> {}
 impl<D: PickerDelegate> ModalView for Picker<D> {}
 
-impl<D: PickerDelegate> ui::FluentBuilder for Picker<D> {}
+impl<D: PickerDelegate> gpui::FluentBuilder for Picker<D> {}

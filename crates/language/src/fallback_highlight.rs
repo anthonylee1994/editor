@@ -13,6 +13,7 @@ use clock::Global;
 use language_core::HighlightId;
 use language_core::HighlightMap;
 use parking_lot::Mutex;
+use rope::Point;
 use smallvec::SmallVec;
 use syntect::parsing::ParseState;
 use syntect::parsing::Scope;
@@ -22,7 +23,6 @@ use syntect::parsing::SyntaxReference;
 use syntect::parsing::SyntaxSet;
 use syntect::parsing::SyntaxSetBuilder;
 use text::BufferSnapshot as TextBufferSnapshot;
-use text::Point;
 use text::ToPoint as _;
 use two_face::syntax;
 
@@ -546,8 +546,10 @@ mod tests {
 
     use std::time::Instant;
 
+    use rope::Point;
     use text::Buffer as TextBuffer;
     use text::BufferId;
+    use text::BufferSnapshot as TextBufferSnapshot;
     use theme::SyntaxTheme;
 
     use super::FallbackHighlighter;
@@ -555,12 +557,10 @@ mod tests {
     use super::LazyLock;
     use super::LineRun;
     use super::PATCHED_SYNTAX_SET;
-    use super::Point;
     use super::Range;
     use super::SCOPE_CLASSES;
     use super::SYNTAX_SET;
     use super::SmallVec;
-    use super::TextBufferSnapshot;
     use super::highlight_injection;
     use super::split_comment_keywords;
 
@@ -694,7 +694,10 @@ mod tests {
         let syntax = |file_name: Option<&str>, language: Option<&str>, first_line: &str| {
             let language = language.map(|name| {
                 Language::new(
-                    crate::LanguageConfig { name: crate::LanguageName::new(name), ..Default::default() },
+                    language_core::LanguageConfig {
+                        name: language_core::LanguageName::new(name),
+                        ..Default::default()
+                    },
                     None,
                 )
             });
@@ -727,9 +730,9 @@ mod tests {
         for _ in 0..200 {
             let len = buffer.len();
             let start = next(len + 1);
-            let start = buffer.clip_offset(start, text::Bias::Left);
+            let start = buffer.clip_offset(start, sum_tree::Bias::Left);
             if next(3) == 0 {
-                let end = buffer.clip_offset((start + next(40)).min(len), text::Bias::Right);
+                let end = buffer.clip_offset((start + next(40)).min(len), sum_tree::Bias::Right);
                 buffer.edit([(start..end, "")]);
             } else {
                 buffer.edit([(start..start, inserts[next(inserts.len())])]);

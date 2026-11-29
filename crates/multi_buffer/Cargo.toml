@@ -7,6 +7,8 @@ edition.workspace = true
 path = "src/multi_buffer.rs"
 
 [dependencies]
+path.workspace = true
+language_core.workspace = true
 async_macos.workspace = true
 anyhow.workspace = true
 buffer_diff.workspace = true

@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use super::colors::is_css_color;
-use super::types::MenuValue;
 use super::types::MessageText;
 use super::types::NoteActor;
 use super::types::SeqActor;
@@ -23,6 +22,7 @@ use crate::text::label::trim_start;
 use crate::util::chars::is_space;
 use crate::util::chars::is_word;
 use crate::yaml;
+use crate::yaml::Value as MenuValue;
 use crate::yaml::Value;
 
 /// A semantic error of a sequence diagram.

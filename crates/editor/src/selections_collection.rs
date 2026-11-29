@@ -12,21 +12,21 @@ use std::sync::Arc;
 
 use gpui::Pixels;
 use itertools::Either;
-use language::Bias;
-use language::Point;
-use language::Selection;
-use language::SelectionGoal;
+use multi_buffer::Anchor;
 use multi_buffer::MultiBufferDimension;
 use multi_buffer::MultiBufferOffset;
+use multi_buffer::MultiBufferSnapshot;
+use multi_buffer::ToOffset;
 use multi_buffer::ToPoint as _;
+use rope::Point;
 use smallvec::SmallVec;
+use sum_tree::Bias;
+use text::Selection;
+use text::SelectionGoal;
 
-use crate::Anchor;
 use crate::DisplayPoint;
 use crate::DisplayRow;
-use crate::MultiBufferSnapshot;
 use crate::SelectMode;
-use crate::ToOffset;
 use crate::columnar_selection::ColumnarSelectionRows;
 use crate::display_map::DisplaySnapshot;
 use crate::display_map::ToDisplayPoint as _;
@@ -586,7 +586,7 @@ impl MutableSelectionsCollection<'_, '_> {
         self.selections_changed |= changed;
     }
 
-    pub(crate) fn remove_selections_from_buffer(&mut self, buffer_id: language::BufferId) {
+    pub(crate) fn remove_selections_from_buffer(&mut self, buffer_id: text::BufferId) {
         let mut changed = false;
 
         let filtered_selections: Arc<[Selection<Anchor>]> = {

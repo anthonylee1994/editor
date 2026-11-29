@@ -4,11 +4,11 @@ use git::RepoPath;
 use git::RestoreFile;
 use git::RestoreTrackedFiles;
 use git_ui_core::notifications::show_error_toast;
+use gpui::Context;
 use gpui::PromptLevel;
 use gpui::TaskExt as _;
+use gpui::Window;
 use itertools::Itertools as _;
-use ui::prelude::Context;
-use ui::prelude::Window;
 use util::markdown::MarkdownInlineCode;
 use workspace::notifications::DetachAndPromptErr as _;
 

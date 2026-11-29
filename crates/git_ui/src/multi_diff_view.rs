@@ -8,11 +8,9 @@ use std::sync::Arc;
 use anyhow::Result;
 use buffer_diff::BufferDiff;
 use editor::DiffViewStyle;
-use editor::EXCERPT_CONTEXT_LINES;
 use editor::Editor;
 use editor::EditorEvent;
 use editor::HiddenUnstagedDiffHunkRenderer;
-use editor::MultiBuffer;
 use editor::SplittableEditor;
 use git_ui_core::file_diff_view::build_buffer_diff;
 use gpui::App;
@@ -25,20 +23,22 @@ use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::IntoElement;
 use gpui::Render;
-use gpui::SharedString;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::Window;
+use gpui_shared_string::SharedString;
+use icons::IconName;
 use language::Buffer;
 use language::Capability;
-use language::OffsetRangeExt as _;
+use multi_buffer::EXCERPT_CONTEXT_LINES;
+use multi_buffer::MultiBuffer;
 use multi_buffer::PathKey;
+use path::rel_path::RelPath;
 use project::Project;
 use project::ProjectPath;
+use text::OffsetRangeExt as _;
 use ui::Color;
 use ui::Icon;
-use ui::IconName;
-use util::rel_path::RelPath;
 use workspace::Item;
 use workspace::ItemHandle as _;
 use workspace::ItemNavHistory;
@@ -96,7 +96,7 @@ fn register_entry(
     let snapshot = entry.new_buffer.read(cx).snapshot();
     let diff_snapshot = entry.diff.read(cx).snapshot(cx);
 
-    let ranges: Vec<Range<language::Point>> =
+    let ranges: Vec<Range<rope::Point>> =
         diff_snapshot.hunks(&snapshot).map(|hunk| hunk.buffer_range.to_point(&snapshot)).collect();
 
     let display_rel = common_root.and_then(|root| entry.new_path.strip_prefix(root).ok()).map_or_else(

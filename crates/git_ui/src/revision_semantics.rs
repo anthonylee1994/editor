@@ -21,21 +21,15 @@ use gpui::AsyncApp;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
-use language::Anchor;
-use language::Bias;
+use gpui_util::ResultExt as _;
 use language::Buffer;
-use language::BufferId;
 use language::BufferRow;
 use language::BufferSnapshot;
 use language::CharKind;
-use language::OffsetRangeExt as _;
-use language::Point;
-use language::ToOffset as _;
-use language::ToPoint as _;
+use language::Location;
 use lsp::LanguageServerId;
 use project::DocumentHighlight;
 use project::InvalidationStrategy;
-use project::Location;
 use project::LocationLink;
 use project::Project;
 use project::ProjectPath;
@@ -46,9 +40,15 @@ use project::lsp_store::BufferSemanticTokens;
 use project::lsp_store::CacheInlayHints;
 use project::lsp_store::OpenLspBufferHandle;
 use project::lsp_store::SymbolLocation;
+use rope::Point;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use util::ResultExt as _;
+use sum_tree::Bias;
+use text::Anchor;
+use text::BufferId;
+use text::OffsetRangeExt as _;
+use text::ToOffset as _;
+use text::ToPoint as _;
 
 // lint: expect(module_cycle)
 use crate::commit_view::project_file_path;
@@ -432,18 +432,18 @@ impl SemanticsProvider for RevisionSemanticsProvider {
 
 #[cfg(test)]
 mod tests {
-    use language::CodeLabel;
-    use language::Point;
-    use language::PointUtf16;
-    use language::SymbolKind;
-    use language::Unclipped;
+    use language::WorktreeId;
+    use language_core::CodeLabel;
+    use language_core::SymbolKind;
     use lsp::LanguageServerId;
     use lsp::LanguageServerName;
+    use path::rel_path::RelPath;
     use project::ProjectPath;
     use project::Symbol;
-    use project::WorktreeId;
     use project::lsp_store::SymbolLocation;
-    use util::rel_path::RelPath;
+    use rope::Point;
+    use rope::PointUtf16;
+    use rope::Unclipped;
 
     use super::exact_symbol_matches;
     use super::map_origin_to_revision;

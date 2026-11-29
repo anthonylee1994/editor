@@ -4,14 +4,14 @@ use std::fmt::Debug;
 use std::fmt::Formatter;
 use std::ops::Range;
 
+use rope::Point;
+use rope::PointUtf16;
+use rope::TextDimension;
 use sum_tree::Bias;
 use sum_tree::Dimensions;
 
 use crate::BufferId;
 use crate::BufferSnapshot;
-use crate::Point;
-use crate::PointUtf16;
-use crate::TextDimension;
 use crate::ToOffset;
 use crate::ToPoint as _;
 use crate::ToPointUtf16 as _;
