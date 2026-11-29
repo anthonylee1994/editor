@@ -73,16 +73,21 @@
   - LSP: diagnostics down to hints; inline code actions; document colors as
     inlays only; document links on.
   - Rename edits the name in place: a single-line editor replaces the name
-    as the placeholder of a fold over it, drawn as a box that grows with the
-    text (width assumes a monospace font). Enter confirms, escape or moving
-    the cursor cancels.
-  - A code action's snippet edit puts the cursor on its tabstop and is one
-    undo step with the action's other edits. Rename then starts there when
+    as the placeholder of a fold over it. It is outlined exactly like the
+    current snippet tabstop (same colour, radius, no fill) and hugs the text
+    as it grows (width assumes a monospace font, one cell per character).
+    Enter confirms, escape or moving the cursor cancels. It stays a child
+    editor rather than editing the buffer like a snippet: the server renames
+    the old name, so the buffer must keep it until the rename is applied.
+    A split diff takes no folds, so rename does not start there.
+  - A code action's snippet edit is applied by the project as plain text, in
+    one transaction with the action's other edits and anchored to the same
+    document version, so it lands whatever has focus. The focused
+    single-buffer editor then puts the cursor on its tabstop; undo returns to
+    the selection from before that. Rename then starts there when
     the server asks for it (`rust-analyzer.rename`) or the action is a
     `refactor.extract` kind, so extract variable/function ends in renaming
     the made-up name. A failed prepare-rename in this flow is only logged.
-    Only the focused single-buffer editor does this; elsewhere the snippet is
-    applied as plain text.
   - rust-analyzer's "Remove all unused imports" always covers the whole
     file: confirming it asks again with the full buffer range, since the
     assist only cleans the range it was requested for.
@@ -98,9 +103,10 @@
   - Completions: kind letter always shown, details left-aligned, no scrollbar.
   - Snippets: a snippet stays active while the cursor is inside its inserted
     text or on one of its tabstops, so the cursor can move and completions can
-    be used freely between tabstops. Tab continues from the tabstop under the
-    cursor, else from the last one visited. It ends at its final tabstop, when
-    the cursor leaves, or on Escape; Escape with a completion menu open only
+    be used freely between tabstops. The current tabstop follows the cursor
+    (click or move onto another and it becomes current); Tab continues from
+    it. It ends when the cursor reaches its final tabstop, however it got
+    there, when the cursor leaves, or on Escape; Escape with a completion menu open only
     closes the menu. Its tabstops are outlined (the current one stronger), an
     empty one as a sliver a third of a cell wide; the final tabstop has none.
   - Multibuffers: 8 lines of excerpt context (`EXCERPT_CONTEXT_LINES`); expand

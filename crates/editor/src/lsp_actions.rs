@@ -49,6 +49,8 @@ use super::RenameState;
 use super::RenameTarget;
 use super::SelectionEffects;
 use super::make_inlay_hints_style;
+use crate::ACTIVE_TABSTOP_OPACITY;
+use crate::TABSTOP_CORNER_RADIUS;
 use crate::actions;
 use crate::actions::ConfirmRename;
 use crate::actions::Format;
@@ -67,10 +69,10 @@ use crate::element::EditorElement;
 use crate::movement;
 use crate::scroll::Autoscroll;
 
-/// Width of the inline rename box: the name, one column for the cursor so the
-/// single-line editor never scrolls, and the border. Assumes a monospace buffer font.
-fn rename_box_width(columns: u32, em_advance: Pixels) -> Pixels {
-    em_advance * (columns + 1) as f32 + px(2.)
+/// Width of the inline rename box: it hugs the name like a snippet tabstop, plus the
+/// border and room for the bar cursor at the end. Assumes a monospace buffer font.
+fn rename_box_width(chars: usize, em_advance: Pixels) -> Pixels {
+    em_advance * chars as f32 + px(4.)
 }
 
 impl Editor {
@@ -100,7 +102,8 @@ impl Editor {
     pub(crate) fn rename(&self, _: &Rename, window: &Window, cx: &mut Context<Self>) -> Option<Task<Result<()>>> {
         use text::ToOffset as _;
 
-        if self.read_only(cx) {
+        // The inline box is a fold, and a split diff's display map takes none.
+        if self.read_only(cx) || self.display_map.read(cx).companion().is_some() {
             return None;
         }
         let provider = self.semantics_provider.clone()?;
@@ -229,27 +232,29 @@ impl Editor {
                         ..EditorStyle::default()
                     };
                     let em_advance = this.character_dimensions(window, cx).em_advance;
-                    // The rename editor replaces the name in place, as the placeholder of a fold over it.
+                    let corner_radius =
+                        TABSTOP_CORNER_RADIUS * this.style(cx).text.line_height_in_pixels(window.rem_size());
+                    // The rename editor replaces the name in place, as the placeholder of a fold over it,
+                    // outlined like the current snippet tabstop.
                     let placeholder = FoldPlaceholder {
                         render: Arc::new({
                             let rename_editor = rename_editor.clone();
                             move |_, _, cx: &mut App| {
-                                let columns = rename_editor.read(cx).buffer.read(cx).snapshot(cx).max_point().column;
+                                let chars = rename_editor.read(cx).text(cx).chars().count();
                                 div()
                                     .block_mouse_except_scroll()
-                                    .w(rename_box_width(columns, em_advance))
+                                    .w(rename_box_width(chars, em_advance))
                                     .h_full()
-                                    .rounded_xs()
+                                    .rounded(corner_radius)
                                     .border_1()
-                                    .border_color(theme::theme().colors().border_focused)
-                                    .bg(theme::theme().colors().editor_document_highlight_write_background)
+                                    .border_color(theme::theme().cursor_colors().cursor.opacity(ACTIVE_TABSTOP_OPACITY))
                                     .overflow_hidden()
                                     // A single-line editor keeps two columns free on its right and
                                     // scrolls to hold them; lay it out wider than the box instead.
                                     .child(
                                         div()
                                             .flex_none()
-                                            .w(rename_box_width(columns + 2, em_advance))
+                                            .w(rename_box_width(chars + 3, em_advance))
                                             // lint: expect(module_cycle)
                                             .child(EditorElement::new(&rename_editor, style.clone())),
                                     )
@@ -612,7 +617,7 @@ mod tests {
 
     #[test]
     fn rename_box_fits_name_and_cursor() {
-        assert_eq!(rename_box_width(0, px(8.)), px(10.));
-        assert_eq!(rename_box_width(4, px(8.)), px(42.));
+        assert_eq!(rename_box_width(0, px(8.)), px(4.));
+        assert_eq!(rename_box_width(4, px(8.)), px(36.));
     }
 }

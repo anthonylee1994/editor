@@ -268,7 +268,7 @@ pub enum Event {
         server_id: Option<LanguageServerId>,
     },
     RevealInProjectPanel(ProjectEntryId),
-    SnippetEdit(BufferId, Vec<(lsp_types::Range, Snippet)>),
+    SnippetEdit(BufferId, Vec<(Anchor, Snippet)>),
     TriggerRename(BufferId),
     ExpandedAllForEntry(WorktreeId, ProjectEntryId),
     EntryRenamed {

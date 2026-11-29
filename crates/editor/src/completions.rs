@@ -70,7 +70,6 @@ use super::ShowWordCompletions;
 use super::StringMatch;
 use super::StringMatchCandidate;
 use super::Task;
-use super::TextLayoutDetails;
 use super::Window;
 use super::WordsCompletionMode;
 use super::WordsQuery;
@@ -79,15 +78,6 @@ use super::post_inc;
 use crate::hover_popover;
 
 impl Editor {
-    pub(crate) fn text_layout_details(&self, window: &Window, cx: &App) -> TextLayoutDetails {
-        TextLayoutDetails {
-            text_system: Rc::clone(window.text_system()),
-            editor_style: self.style.clone().unwrap_or_else(|| self.create_style(cx)),
-            rem_size: window.rem_size(),
-            scroll_anchor: self.scroll_manager.shared_scroll_anchor(cx),
-        }
-    }
-
     pub(crate) fn show_word_completions(
         &mut self,
         _: &ShowWordCompletions,

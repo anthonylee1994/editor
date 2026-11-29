@@ -1311,7 +1311,7 @@ impl Editor {
         self.select_syntax_node_history.try_clear();
         // lint: expect(module_cycle)
         self.invalidate_autoclose_regions(&selection_anchors, buffer);
-        self.snippet_stack.invalidate(&selection_anchors, buffer);
+        self.snippet_stack.invalidate(&selection_anchors, &self.selections.newest_anchor().head(), buffer);
         // lint: expect(module_cycle)
         self.take_rename(false, window, cx);
 

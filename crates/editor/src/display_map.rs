@@ -574,7 +574,7 @@ impl DisplayMap {
         self.companion = Some((companion_display_map.downgrade(), companion));
     }
 
-    fn companion(&self) -> Option<&Entity<Companion>> {
+    pub(crate) fn companion(&self) -> Option<&Entity<Companion>> {
         self.companion.as_ref().map(|(_, c)| c)
     }
 

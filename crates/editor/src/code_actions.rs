@@ -38,7 +38,6 @@ use super::Project;
 use super::ProjectTransaction;
 use super::Range;
 use super::Rc;
-use super::RefCell;
 use super::ResolvedTasks;
 use super::Result;
 use super::ResultExt as _;
@@ -51,7 +50,18 @@ use super::future;
 use crate::actions::CodeActionSource;
 use crate::actions::ToggleCodeActions;
 use crate::hover_popover;
-use crate::rust_analyzer_ext;
+
+/// rust-analyzer's "Remove all unused imports" assist, recognised by the assist id in its resolve data.
+fn is_remove_unused_imports(action: &CodeAction) -> bool {
+    let project::LspAction::Action(action) = &action.lsp_action else {
+        return false;
+    };
+    action
+        .data
+        .as_ref()
+        .and_then(|data| data.get("id")?.as_str())
+        .is_some_and(|id| id.starts_with("remove_unused_imports:"))
+}
 
 impl Editor {
     /// Toggles an action selection menu for the latest selection.
@@ -231,7 +241,7 @@ impl Editor {
             }
             CodeActionsItem::CodeAction { action, provider } => {
                 // rust-analyzer only cleans the imports inside the requested range, so ask again for the whole file.
-                let whole_file = rust_analyzer_ext::is_remove_unused_imports(&action).then(|| {
+                let whole_file = is_remove_unused_imports(&action).then(|| {
                     let range = text::Anchor::min_max_range_for_buffer(buffer.read(cx).buffer_id());
                     provider.code_actions(&buffer, range, window, cx)
                 });
@@ -241,7 +251,7 @@ impl Editor {
                         Some(actions) => actions
                             .await
                             .log_err()
-                            .and_then(|actions| actions.into_iter().find(rust_analyzer_ext::is_remove_unused_imports))
+                            .and_then(|actions| actions.into_iter().find(is_remove_unused_imports))
                             .unwrap_or(action),
                         None => action,
                     };
@@ -279,10 +289,6 @@ impl Editor {
         } else {
             false
         }
-    }
-
-    pub(crate) const fn context_menu(&self) -> &RefCell<Option<CodeContextMenu>> {
-        &self.context_menu
     }
 
     pub(super) fn render_inline_code_actions(
@@ -442,5 +448,42 @@ impl CodeActionProvider for Entity<Project> {
         cx: &mut App,
     ) -> Task<Result<ProjectTransaction>> {
         self.update(cx, |project, cx| project.apply_code_action(buffer_handle, action, push_to_history, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lsp::LanguageServerId;
+    use project::CodeAction;
+    use project::LspAction;
+
+    use super::is_remove_unused_imports;
+
+    #[test]
+    fn remove_unused_imports_is_matched_by_assist_id() {
+        let action = |lsp_action| CodeAction {
+            server_id: LanguageServerId(0),
+            range: text::Anchor::min_min_range_for_buffer(text::BufferId::new(1).unwrap()),
+            lsp_action,
+            resolved: false,
+        };
+        let assist = |data| {
+            action(LspAction::Action(Box::new(lsp_types::CodeAction {
+                title: "Remove all unused imports".to_owned(),
+                data,
+                ..lsp_types::CodeAction::default()
+            })))
+        };
+
+        assert!(is_remove_unused_imports(&assist(Some(
+            serde_json::json!({ "id": "remove_unused_imports:QuickFix:3:" })
+        ))));
+        assert!(!is_remove_unused_imports(&assist(Some(
+            serde_json::json!({ "id": "merge_imports:RefactorRewrite:4:" })
+        ))));
+        assert!(!is_remove_unused_imports(&assist(Some(serde_json::json!({ "id": 1 })))));
+        // The rustc quick fix has the same title but no assist id.
+        assert!(!is_remove_unused_imports(&assist(None)));
+        assert!(!is_remove_unused_imports(&action(LspAction::Command(lsp_types::Command::default()))));
     }
 }

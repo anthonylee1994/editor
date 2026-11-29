@@ -6,9 +6,7 @@ use gpui::Window;
 use gpui_util::post_inc;
 use language::AutoindentMode;
 use multi_buffer::Anchor;
-use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::MultiBufferOffset;
-use multi_buffer::ToOffset as _;
 use rope::Point;
 use snippet::Snippet;
 use sum_tree::Bias;
@@ -74,27 +72,45 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.buffer.update(cx, |buffer, cx| {
+            let snippet_text: Arc<str> = snippet.text.clone().into();
+            let edits = insertion_ranges.iter().cloned().map(|range| (range, Arc::clone(&snippet_text)));
+            buffer.edit(edits, autoindent_mode, cx);
+        });
+        let mut delta = 0_isize;
+        let starts = insertion_ranges
+            .iter()
+            .map(|insertion_range| {
+                let start = insertion_range.start + delta;
+                delta += snippet.text.len().cast_signed() - (insertion_range.end - insertion_range.start).cast_signed();
+                start
+            })
+            .collect::<Vec<_>>();
+        self.activate_snippet(&starts, snippet, window, cx);
+    }
+
+    /// Selects the first tabstop of `snippet`, whose text is already in the buffer at each of `starts`.
+    pub(crate) fn activate_snippet(
+        &mut self,
+        starts: &[MultiBufferOffset],
+        snippet: Snippet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         struct Tabstop<T> {
             is_end_tabstop: bool,
             ranges: Vec<Range<T>>,
             choices: Option<Vec<String>>,
         }
 
-        let (spans, tabstops) = self.buffer.update(cx, |buffer, cx| {
-            let snippet_text: Arc<str> = snippet.text.clone().into();
-            let edits = insertion_ranges.iter().cloned().map(|range| (range, Arc::clone(&snippet_text)));
-            buffer.edit(edits, autoindent_mode, cx);
-
-            let snapshot = &*buffer.read(cx);
+        let (spans, tabstops) = {
+            let snapshot = &self.buffer.read(cx).snapshot(cx);
             let snippet = &snippet;
-            let mut delta = 0_isize;
-            let spans = insertion_ranges
+            let spans = starts
                 .iter()
-                .map(|insertion_range| {
-                    let start = (insertion_range.start + delta).min(snapshot.len());
+                .map(|start| {
+                    let start = (*start).min(snapshot.len());
                     let end = (start + snippet.text.len()).min(snapshot.len());
-                    delta +=
-                        snippet.text.len().cast_signed() - (insertion_range.end - insertion_range.start).cast_signed();
                     // Biased inwards, so text typed next to the snippet is outside it.
                     snapshot.anchor_after(start)..snapshot.anchor_before(end)
                 })
@@ -111,14 +127,9 @@ impl Editor {
                         .ranges
                         .iter()
                         .flat_map(|tabstop_range| {
-                            let mut delta = 0_isize;
-                            insertion_ranges.iter().map(move |insertion_range| {
-                                let insertion_start = insertion_range.start + delta;
-                                delta += snippet.text.len().cast_signed()
-                                    - (insertion_range.end - insertion_range.start).cast_signed();
-
-                                let start = (insertion_start + tabstop_range.start).min(snapshot.len());
-                                let end = (insertion_start + tabstop_range.end).min(snapshot.len());
+                            starts.iter().map(move |insertion_start| {
+                                let start = (*insertion_start + tabstop_range.start).min(snapshot.len());
+                                let end = (*insertion_start + tabstop_range.end).min(snapshot.len());
                                 snapshot.anchor_before(start)..snapshot.anchor_after(end)
                             })
                         })
@@ -129,7 +140,7 @@ impl Editor {
                 })
                 .collect::<Vec<_>>();
             (spans, tabstops)
-        });
+        };
         if let Some(tabstop) = tabstops.first() {
             self.change_selections(SelectionEffects::default(), window, cx, |s| {
                 // Reverse order so that the first range is the newest created selection.
@@ -209,14 +220,6 @@ impl Editor {
 
     fn move_to_snippet_tabstop(&mut self, bias: Bias, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(mut snippet) = self.snippet_stack.pop() {
-            let snapshot = self.buffer.read(cx).snapshot(cx);
-            let head = self.selections.newest_anchor().head().to_offset(&snapshot);
-            let tabstops = snippet
-                .ranges
-                .iter()
-                .map(|ranges| ranges.iter().map(|range| range.to_offset(&snapshot)).collect())
-                .collect::<Vec<Vec<_>>>();
-            snippet.active_index = tabstop_at(&tabstops, snippet.active_index, head);
             match bias {
                 Bias::Left => {
                     if snippet.active_index > 0 {
@@ -310,6 +313,17 @@ impl Editor {
     }
 }
 
+/// The active tabstop once the cursor is at `head`, or `None` when it moved onto the final one,
+/// which ends the snippet.
+pub(crate) fn tabstop_after_move<T: Ord + Copy>(
+    tabstops: &[Vec<Range<T>>],
+    active_index: usize,
+    head: T,
+) -> Option<usize> {
+    let index = tabstop_at(tabstops, active_index, head);
+    (index == active_index || index + 1 < tabstops.len()).then_some(index)
+}
+
 /// The tabstop Tab continues from: the active one, unless the cursor was moved onto another.
 fn tabstop_at<T: Ord + Copy>(tabstops: &[Vec<Range<T>>], active_index: usize, head: T) -> usize {
     let contains = |ranges: &Vec<Range<T>>| ranges.iter().any(|range| range.start <= head && head <= range.end);
@@ -321,7 +335,19 @@ fn tabstop_at<T: Ord + Copy>(tabstops: &[Vec<Range<T>>], active_index: usize, he
 
 #[cfg(test)]
 mod tests {
+    use super::tabstop_after_move;
     use super::tabstop_at;
+
+    #[test]
+    #[expect(clippy::single_range_in_vec_init, reason = "one range per insertion is the common case")]
+    fn tabstop_after_move_ends_on_the_final_tabstop() {
+        let tabstops = [vec![4..5], vec![9..9], vec![16..16]];
+        assert_eq!(tabstop_after_move(&tabstops, 0, 9), Some(1));
+        assert_eq!(tabstop_after_move(&tabstops, 1, 7), Some(1));
+        assert_eq!(tabstop_after_move(&tabstops, 0, 16), None);
+        // A lone tabstop is final from the start; staying on it keeps the snippet.
+        assert_eq!(tabstop_after_move(&[vec![4..8]], 0, 6), Some(0));
+    }
 
     #[test]
     #[expect(clippy::single_range_in_vec_init, reason = "one range per insertion is the common case")]

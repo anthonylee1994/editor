@@ -96,6 +96,7 @@ use ui::utils::merge_highlight_backgrounds;
 use workspace::item::Item as _;
 use workspace::item::ItemBufferKind;
 
+use crate::ACTIVE_TABSTOP_OPACITY;
 use crate::BlockId;
 use crate::CodeActionSource;
 use crate::ConflictsOurs;
@@ -120,6 +121,7 @@ use crate::RowRangeExt as _;
 use crate::Selection;
 use crate::SizingBehavior;
 use crate::SoftWrap;
+use crate::TABSTOP_CORNER_RADIUS;
 use crate::code_context_menus::CodeActionsMenu;
 use crate::column_pixels;
 use crate::display_map::Block;
@@ -1023,7 +1025,7 @@ impl EditorElement {
                     range.clone(),
                     false,
                     *color,
-                    0.15 * line_height,
+                    TABSTOP_CORNER_RADIUS * line_height,
                     Pixels::ZERO,
                     layout,
                     window,
@@ -1717,7 +1719,9 @@ impl Element for EditorElement {
                         let boxes = self.editor.read(cx).snippet_tabstop_boxes(&snapshot.display_snapshot);
                         boxes
                             .into_iter()
-                            .map(|(range, active)| (range, color.opacity(if active { 0.8 } else { 0.4 })))
+                            .map(|(range, active)| {
+                                (range, color.opacity(if active { ACTIVE_TABSTOP_OPACITY } else { 0.4 }))
+                            })
                             .collect()
                     };
 

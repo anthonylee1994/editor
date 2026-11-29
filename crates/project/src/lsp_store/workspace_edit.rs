@@ -27,16 +27,24 @@ use text::Anchor;
 use text::LineEnding;
 use text::ToOffset as _;
 use text::Transaction;
-use text::TransactionId;
 
 use super::LocalLspStore;
 use super::LspStore;
 use super::LspStoreEvent;
-use crate::ProjectItem as _;
 use crate::ProjectTransaction;
 
-fn undo_top(buffer: &Buffer) -> Option<TransactionId> {
-    buffer.peek_undo_stack().map(text::HistoryEntry::transaction_id)
+/// Where each replacement's new text starts once all are applied. `edits` are sorted, disjoint
+/// ranges with the length of their new text.
+fn starts_after_edits(edits: impl IntoIterator<Item = (Range<usize>, usize)>) -> Vec<usize> {
+    let mut delta = 0_isize;
+    edits
+        .into_iter()
+        .map(|(range, new_len)| {
+            let start = range.start.cast_signed() + delta;
+            delta += new_len.cast_signed() - (range.end - range.start).cast_signed();
+            start.cast_unsigned()
+        })
+        .collect()
 }
 
 impl LocalLspStore {
@@ -285,17 +293,7 @@ impl LocalLspStore {
                         })
                         .await?;
 
-                    let (edits, undo_top_before_snippets) = this.update(cx, |this, cx| {
-                        let path = buffer_to_edit.read(cx).project_path(cx);
-                        let active_entry = this.active_entry;
-                        let is_active_entry = path.is_some_and(|project_path| {
-                            this.worktree_store
-                                .read(cx)
-                                .entry_for_path(&project_path, cx)
-                                .is_some_and(|entry| Some(entry.id) == active_entry)
-                        });
-                        let local = &mut this.local;
-
+                    let (edits, snippet_edits) = this.update(cx, |this, cx| {
                         let (mut edits, mut snippet_edits) = (vec![], vec![]);
                         for edit in op.edits {
                             match edit {
@@ -310,67 +308,87 @@ impl LocalLspStore {
                                     }
                                 }
                                 Edit::Snippet(edit) => {
-                                    let Ok(snippet) = Snippet::parse(&edit.snippet.value) else {
-                                        continue;
-                                    };
-
-                                    if is_active_entry {
+                                    if let Ok(snippet) = Snippet::parse(&edit.snippet.value) {
                                         snippet_edits.push((edit.range, snippet));
-                                    } else {
-                                        // Since this buffer is not focused, apply a normal edit.
-                                        let new_edit = TextEdit { range: edit.range, new_text: snippet.text };
-                                        if !edits.contains(&new_edit) {
-                                            edits.push(new_edit);
-                                        }
                                     }
                                 }
                             }
                         }
-                        // The focused editor inserts the snippets when the event is delivered,
-                        // before the plain edits below; remember the undo stack top to find
-                        // that transaction afterwards.
-                        let undo_top_before_snippets = (!snippet_edits.is_empty()).then(|| {
-                            let buffer = buffer_to_edit.read(cx);
-                            let buffer_id = buffer.buffer_id();
-                            let undo_top = undo_top(buffer);
-                            cx.emit(LspStoreEvent::SnippetEdit { buffer_id, edits: snippet_edits });
-                            undo_top
-                        });
-
-                        let edits = local.edits_from_lsp(
-                            &buffer_to_edit,
-                            edits,
-                            language_server.server_id(),
-                            op.text_document.version,
-                            cx,
-                        );
-                        (edits, undo_top_before_snippets)
+                        let server_id = language_server.server_id();
+                        let version = op.text_document.version;
+                        // Anchored against the same document version as the plain edits.
+                        let snippet_edits = if snippet_edits.is_empty() {
+                            Ok(Vec::new())
+                        } else {
+                            this.local.buffer_snapshot_for_lsp_version(&buffer_to_edit, server_id, version, cx).map(
+                                |snapshot| {
+                                    snippet_edits
+                                        .into_iter()
+                                        .map(|(range, snippet)| {
+                                            let range = range_from_lsp(range);
+                                            let start = snapshot.clip_point_utf16(range.start, Bias::Left);
+                                            let end = snapshot.clip_point_utf16(range.end, Bias::Left);
+                                            let start_anchor = snapshot.anchor_after(start);
+                                            let end_anchor =
+                                                if start == end { start_anchor } else { snapshot.anchor_before(end) };
+                                            (start_anchor..end_anchor, snippet)
+                                        })
+                                        .collect::<Vec<_>>()
+                                },
+                            )
+                        };
+                        let edits = this.local.edits_from_lsp(&buffer_to_edit, edits, server_id, version, cx);
+                        (edits, snippet_edits)
                     });
+                    let snippet_edits = snippet_edits?;
                     let edits = edits.await?;
 
-                    let transaction = buffer_to_edit.update(cx, |buffer, cx| {
-                        let snippet_transaction = undo_top_before_snippets
-                            .and_then(|before| undo_top(buffer).filter(|top| Some(*top) != before))
-                            .filter(|_| push_to_history);
+                    let (transaction, snippets) = buffer_to_edit.update(cx, |buffer, cx| {
                         buffer.finalize_last_transaction();
                         buffer.start_transaction();
+                        // Snippets go in as plain text, in one undo step with the other edits;
+                        // the focused editor then takes their tabstops.
+                        let snapshot = buffer.text_snapshot();
+                        let mut snippet_edits = snippet_edits
+                            .into_iter()
+                            .map(|(range, snippet)| {
+                                (range.start.to_offset(&snapshot)..range.end.to_offset(&snapshot), snippet)
+                            })
+                            .collect::<Vec<_>>();
+                        snippet_edits.sort_by_key(|(range, _)| range.start);
+                        if !snippet_edits.is_empty() {
+                            buffer.edit(
+                                snippet_edits.iter().map(|(range, snippet)| (range.clone(), snippet.text.as_str())),
+                                None,
+                                cx,
+                            );
+                        }
+                        let starts = starts_after_edits(
+                            snippet_edits.iter().map(|(range, snippet)| (range.clone(), snippet.text.len())),
+                        );
+                        let snippets = snippet_edits
+                            .into_iter()
+                            .zip(starts)
+                            .map(|((_, snippet), start)| (buffer.anchor_after(start), snippet))
+                            .collect::<Vec<_>>();
                         for (range, text) in edits {
                             buffer.edit([(range, text)], None, cx);
                         }
 
-                        let mut transaction_id = buffer.end_transaction(cx)?;
-                        // One undo step for the whole edit.
-                        if let Some(snippet_transaction) = snippet_transaction {
-                            buffer.merge_transactions(transaction_id, snippet_transaction);
-                            transaction_id = snippet_transaction;
-                        }
-                        if push_to_history {
-                            buffer.finalize_last_transaction();
-                            buffer.get_transaction(transaction_id).cloned()
-                        } else {
-                            buffer.forget_transaction(transaction_id)
-                        }
+                        let transaction = buffer.end_transaction(cx).and_then(|transaction_id| {
+                            if push_to_history {
+                                buffer.finalize_last_transaction();
+                                buffer.get_transaction(transaction_id).cloned()
+                            } else {
+                                buffer.forget_transaction(transaction_id)
+                            }
+                        });
+                        (transaction, snippets)
                     });
+                    if !snippets.is_empty() {
+                        let buffer_id = buffer_to_edit.read_with(cx, |buffer, _| buffer.buffer_id());
+                        this.update(cx, |_, cx| cx.emit(LspStoreEvent::SnippetEdit { buffer_id, edits: snippets }));
+                    }
                     if let Some(transaction) = transaction {
                         project_transaction.0.insert(buffer_to_edit, transaction);
                     }
@@ -403,5 +421,17 @@ impl LocalLspStore {
             }
         });
         Ok(lsp_types::ApplyWorkspaceEditResponse { applied: true, failed_change: None, failure_reason: None })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::starts_after_edits;
+
+    #[test]
+    fn starts_after_edits_shifts_by_earlier_edits() {
+        // An insertion, a shrinking replacement and a growing one.
+        assert_eq!(starts_after_edits([(2..2, 5), (10..14, 1), (20..21, 3)]), [2, 15, 22]);
+        assert_eq!(starts_after_edits([]), Vec::<usize>::new());
     }
 }

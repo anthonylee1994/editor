@@ -20,8 +20,6 @@ use lsp::LanguageServerId;
 use lsp::LanguageServerName;
 use lsp_types::request::Request;
 use multi_buffer::MultiBuffer;
-use project::CodeAction;
-use project::LspAction;
 use project::Project;
 use project::lsp_store::lsp_ext_command;
 use project::lsp_store::lsp_ext_command::ExpandMacro;
@@ -46,18 +44,6 @@ use crate::hover_links::HoverLink;
 
 pub(crate) fn is_rust_language(language: &Language) -> bool {
     language.name() == "Rust"
-}
-
-/// rust-analyzer's "Remove all unused imports" assist, recognised by the assist id in its resolve data.
-pub(crate) fn is_remove_unused_imports(action: &CodeAction) -> bool {
-    let LspAction::Action(action) = &action.lsp_action else {
-        return false;
-    };
-    action
-        .data
-        .as_ref()
-        .and_then(|data| data.get("id")?.as_str())
-        .is_some_and(|id| id.starts_with("remove_unused_imports:"))
 }
 
 fn find_specific_language_server_in_selection<F>(
@@ -456,34 +442,6 @@ mod tests {
     fn rust_language_is_matched_by_name() {
         assert!(is_rust_language(&language("Rust")));
         assert!(!is_rust_language(&language("Markdown")));
-    }
-
-    #[test]
-    fn remove_unused_imports_is_matched_by_assist_id() {
-        let action = |lsp_action| CodeAction {
-            server_id: LanguageServerId(0),
-            range: text::Anchor::min_min_range_for_buffer(text::BufferId::new(1).unwrap()),
-            lsp_action,
-            resolved: false,
-        };
-        let assist = |data| {
-            action(LspAction::Action(Box::new(lsp_types::CodeAction {
-                title: "Remove all unused imports".to_owned(),
-                data,
-                ..lsp_types::CodeAction::default()
-            })))
-        };
-
-        assert!(is_remove_unused_imports(&assist(Some(
-            serde_json::json!({ "id": "remove_unused_imports:QuickFix:3:" })
-        ))));
-        assert!(!is_remove_unused_imports(&assist(Some(
-            serde_json::json!({ "id": "merge_imports:RefactorRewrite:4:" })
-        ))));
-        assert!(!is_remove_unused_imports(&assist(Some(serde_json::json!({ "id": 1 })))));
-        // The rustc quick fix has the same title but no assist id.
-        assert!(!is_remove_unused_imports(&assist(None)));
-        assert!(!is_remove_unused_imports(&action(LspAction::Command(lsp_types::Command::default()))));
     }
 
     fn node(name: &str, typename: &str, size: u64, offset: u64, children: Option<(i64, u64)>) -> MemoryLayoutNode {

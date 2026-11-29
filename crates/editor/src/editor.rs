@@ -1523,6 +1523,11 @@ struct AutocloseRegion {
     pair: BracketPair,
 }
 
+/// Outline of the current tabstop, shared with the inline rename box.
+pub(crate) const ACTIVE_TABSTOP_OPACITY: f32 = 0.8;
+/// Corner radius of a tabstop outline, as a fraction of the line height.
+pub(crate) const TABSTOP_CORNER_RADIUS: f32 = 0.15;
+
 #[derive(Debug)]
 struct SnippetState {
     /// The inserted text, one range per insertion.
@@ -1623,6 +1628,19 @@ pub struct RewrapOptions {
 }
 
 impl Editor {
+    pub(crate) const fn context_menu(&self) -> &RefCell<Option<CodeContextMenu>> {
+        &self.context_menu
+    }
+
+    pub(crate) fn text_layout_details(&self, window: &Window, cx: &App) -> TextLayoutDetails {
+        TextLayoutDetails {
+            text_system: Rc::clone(window.text_system()),
+            editor_style: self.style.clone().unwrap_or_else(|| self.create_style(cx)),
+            rem_size: window.rem_size(),
+            scroll_anchor: self.scroll_manager.shared_scroll_anchor(cx),
+        }
+    }
+
     pub fn single_line(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let buffer = cx.new(|cx| Buffer::local("", cx));
         let buffer = cx.new(|cx| MultiBuffer::singleton(buffer, cx));
@@ -1791,20 +1809,28 @@ impl Editor {
                     editor.refresh_document_highlights(cx);
                 }
                 project::Event::SnippetEdit(id, snippet_edits) => {
-                    // todo(lw): Non singletons
-                    if let Some(buffer) = editor.buffer.read(cx).as_singleton() {
+                    // The text is already in the buffer; only the focused single-buffer editor
+                    // takes the tabstops.
+                    if let Some(buffer) = editor.buffer.read(cx).as_singleton()
+                        && buffer.read(cx).buffer_id() == *id
+                        && editor.focus_handle(cx).is_focused(window)
+                    {
                         let snapshot = buffer.read(cx).snapshot();
-                        let focus_handle = editor.focus_handle(cx);
-                        if snapshot.buffer_id() == *id && focus_handle.is_focused(window) {
-                            for (range, snippet) in snippet_edits {
-                                let buffer_range = language::range_from_lsp(*range).to_offset(&snapshot);
-                                editor.insert_snippet(
-                                    &[MultiBufferOffset(buffer_range.start)..MultiBufferOffset(buffer_range.end)],
-                                    snippet.clone(),
-                                    window,
-                                    cx,
-                                );
-                            }
+                        // Undo returns to the selection from before the tabstop took it.
+                        if let Some(transaction_id) = editor.buffer.read(cx).last_transaction_id(cx) {
+                            editor.selection_history.insert_missing_transaction(
+                                transaction_id,
+                                editor.selections.disjoint_anchors_arc(),
+                                editor.add_selections_state.clone(),
+                            );
+                        }
+                        for (start, snippet) in snippet_edits {
+                            editor.activate_snippet(
+                                &[MultiBufferOffset(text::ToOffset::to_offset(start, &snapshot))],
+                                snippet.clone(),
+                                window,
+                                cx,
+                            );
                         }
                     }
                 }
@@ -3548,18 +3574,27 @@ fn any_range_touches<T: Ord>(ranges: impl IntoIterator<Item = Range<T>>, head: &
 }
 
 impl InvalidationStack<SnippetState> {
-    /// Drops snippets until every cursor is inside the top one's text or on one of its tabstops.
-    fn invalidate<S>(&mut self, selections: &[Selection<S>], buffer: &MultiBufferSnapshot)
+    /// Drops snippets until every cursor is inside the top one's text or on one of its tabstops,
+    /// and makes the tabstop under `newest_head` its active one.
+    fn invalidate<S>(&mut self, selections: &[Selection<S>], newest_head: &Anchor, buffer: &MultiBufferSnapshot)
     where
         S: Clone + ToOffset,
     {
-        while let Some(snippet) = self.last() {
-            let ranges = snippet.spans.iter().chain(snippet.ranges.iter().flatten());
-            let ranges = ranges.map(|range| range.to_offset(buffer)).collect::<Vec<_>>();
+        let newest_head = newest_head.to_offset(buffer);
+        while let Some(snippet) = self.last_mut() {
+            let tabstops = snippet
+                .ranges
+                .iter()
+                .map(|ranges| ranges.iter().map(|range| range.to_offset(buffer)).collect())
+                .collect::<Vec<Vec<_>>>();
+            let ranges = snippet.spans.iter().map(|range| range.to_offset(buffer));
+            let ranges = ranges.chain(tabstops.iter().flatten().cloned()).collect::<Vec<_>>();
             if selections
                 .iter()
                 .all(|selection| any_range_touches(ranges.iter().cloned(), &selection.head().to_offset(buffer)))
+                && let Some(active_index) = snippets::tabstop_after_move(&tabstops, snippet.active_index, newest_head)
             {
+                snippet.active_index = active_index;
                 break;
             }
             self.pop();

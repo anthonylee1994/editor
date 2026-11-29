@@ -983,7 +983,7 @@ pub enum LspStoreEvent {
     },
     SnippetEdit {
         buffer_id: BufferId,
-        edits: Vec<(lsp_types::Range, Snippet)>,
+        edits: Vec<(Anchor, Snippet)>,
     },
     /// A code action asked to rename the symbol under the cursor once its edit is applied.
     TriggerRename {
