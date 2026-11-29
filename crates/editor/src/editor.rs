@@ -1143,7 +1143,7 @@ pub struct Editor {
     use_auto_surround: bool,
     use_selection_highlight: bool,
     auto_replace_emoji_shortcode: bool,
-    jsx_tag_auto_close_enabled_in_any_buffer: bool,
+    jsx_tag_auto_close_enabled_buffers: FxHashSet<BufferId>,
     show_git_blame_gutter: bool,
     serialize_buffer: bool,
     blame: Option<Entity<GitBlame>>,
@@ -2036,7 +2036,7 @@ impl Editor {
             use_auto_surround: true,
             use_selection_highlight: true,
             auto_replace_emoji_shortcode: false,
-            jsx_tag_auto_close_enabled_in_any_buffer: false,
+            jsx_tag_auto_close_enabled_buffers: FxHashSet::default(),
 
             hover_state: HoverState::default(),
             pending_mouse_down: None,

@@ -61,6 +61,7 @@ impl Editor {
                 cx.emit(SearchEvent::MatchesInvalidated);
             }
             multi_buffer::Event::BufferRangesUpdated { buffer, ranges, path_key } => {
+                jsx_tag_auto_close::refresh_enabled_for_buffer(self, buffer, cx);
                 if let Some(hovered_link_state) = self.hovered_link_state.as_mut() {
                     hovered_link_state.symbol_range = None;
                 }
@@ -93,6 +94,7 @@ impl Editor {
                 }
                 self.refresh_inlay_hints(InlayHintRefreshReason::BuffersRemoved(removed_buffer_ids.clone()), cx);
                 for buffer_id in removed_buffer_ids {
+                    self.jsx_tag_auto_close_enabled_buffers.remove(buffer_id);
                     self.registered_buffers.remove(buffer_id);
                     self.clear_runnables(Some(*buffer_id));
                     self.semantic_token_state.invalidate_buffer(*buffer_id);
@@ -109,7 +111,6 @@ impl Editor {
                 });
                 self.inlay_hint_visibility_changed(cx);
 
-                jsx_tag_auto_close::refresh_enabled_in_any_buffer(self, multibuffer, cx);
                 cx.emit(EditorEvent::BuffersRemoved { removed_buffer_ids: removed_buffer_ids.clone() });
             }
             multi_buffer::Event::BuffersEdited { buffer_ids } => {
@@ -121,7 +122,9 @@ impl Editor {
                 self.refresh_runnables(Some(*buffer_id), window, cx);
                 self.refresh_selected_text_highlights(&self.display_snapshot(cx), true, window, cx);
                 self.refresh_spell_check(cx);
-                jsx_tag_auto_close::refresh_enabled_in_any_buffer(self, multibuffer, cx);
+                if let Some(buffer) = multibuffer.read(cx).buffer(*buffer_id) {
+                    jsx_tag_auto_close::refresh_enabled_for_buffer(self, &buffer, cx);
+                }
 
                 cx.emit(EditorEvent::Reparsed(*buffer_id));
             }
@@ -144,7 +147,9 @@ impl Editor {
                     self.refresh_inlay_hints(InlayHintRefreshReason::ServerRemoved, cx);
                     self.refresh_document_highlights(cx);
                 }
-                jsx_tag_auto_close::refresh_enabled_in_any_buffer(self, multibuffer, cx);
+                if let Some(buffer) = multibuffer.read(cx).buffer(*buffer_id) {
+                    jsx_tag_auto_close::refresh_enabled_for_buffer(self, &buffer, cx);
+                }
                 self.refresh_spell_check(cx);
                 cx.emit(EditorEvent::Reparsed(*buffer_id));
                 cx.emit(EditorEvent::LanguageChanged);

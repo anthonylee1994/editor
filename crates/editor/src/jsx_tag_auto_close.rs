@@ -286,25 +286,19 @@ pub(crate) fn refresh_enabled_in_any_buffer(
     multi_buffer: &Entity<MultiBuffer>,
     cx: &Context<Editor>,
 ) {
-    editor.jsx_tag_auto_close_enabled_in_any_buffer = {
-        let multi_buffer = multi_buffer.read(cx);
-        let mut found_enabled = false;
-        multi_buffer.for_each_buffer(&mut |buffer| {
-            if found_enabled {
-                return;
-            }
+    editor.jsx_tag_auto_close_enabled_buffers.clear();
+    multi_buffer.read(cx).for_each_buffer(&mut |buffer| refresh_enabled_for_buffer(editor, buffer, cx));
+}
 
-            let buffer = buffer.read(cx);
-            let snapshot = buffer.snapshot();
-            for language in snapshot.syntax_layers_languages() {
-                if language.config().jsx_tag_auto_close.is_some() {
-                    found_enabled = true;
-                }
-            }
-        });
-
-        found_enabled
-    };
+pub(crate) fn refresh_enabled_for_buffer(editor: &mut Editor, buffer: &Entity<language::Buffer>, cx: &Context<Editor>) {
+    let buffer = buffer.read(cx);
+    let enabled =
+        buffer.snapshot().syntax_layers_languages().any(|language| language.config().jsx_tag_auto_close.is_some());
+    if enabled {
+        editor.jsx_tag_auto_close_enabled_buffers.insert(buffer.buffer_id());
+    } else {
+        editor.jsx_tag_auto_close_enabled_buffers.remove(&buffer.buffer_id());
+    }
 }
 
 pub(crate) type InitialBufferVersionsMap = FxHashMap<text::BufferId, clock::Global>;
@@ -317,7 +311,7 @@ pub(crate) fn construct_initial_buffer_versions_map<D: ToOffset + Copy, _S: Into
 ) -> InitialBufferVersionsMap {
     let mut initial_buffer_versions = InitialBufferVersionsMap::default();
 
-    if !editor.jsx_tag_auto_close_enabled_in_any_buffer || edits.is_empty() {
+    if editor.jsx_tag_auto_close_enabled_buffers.is_empty() || edits.is_empty() {
         return initial_buffer_versions;
     }
 
@@ -343,7 +337,7 @@ pub(crate) fn handle_from(
     window: &Window,
     cx: &Context<Editor>,
 ) {
-    if !editor.jsx_tag_auto_close_enabled_in_any_buffer {
+    if editor.jsx_tag_auto_close_enabled_buffers.is_empty() || initial_buffer_versions.is_empty() {
         return;
     }
 
