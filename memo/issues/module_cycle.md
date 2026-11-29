@@ -1,7 +1,7 @@
 # Module cycles
 
 `cargo lint` rule `module_cycle`: sibling modules must not use each other in a circle. The sets below still do; each
-was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 841 lines in total. To work on
+was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 728 lines in total. To work on
 one, remove its markers and run `cargo lint`, which then prints the shortest circle.
 
 Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `Workspace`), or core
@@ -10,14 +10,20 @@ fixing a set means removing those uses, not necessarily all of the set's uses.
 
 ## `editor`
 
-50 modules, 59 uses marked on 191 lines.
+34 modules in two sets, 37 uses marked on 78 lines.
 
-Modules: `actions`, `clipboard`, `code_actions`, `code_context_menus`, `code_lens`, `columnar_selection`, `completions`, `config`, `diagnostics`, `display_map`, `document_colors`, `document_links`, `document_symbols`, `element`, `events`, `fold`, `folding_ranges`, `git`, `highlight_matching_bracket`, `highlights`, `hover_links`, `hover_popover`, `indent_guides`, `inlays`, `input`, `items`, `jsx_tag_auto_close`, `line_edits`, `linked_editing_ranges`, `lsp_actions`, `lsp_data`, `markdown_actions`, `mouse_context_menu`, `movement`, `navigation`, `references`, `rewrap`, `runnables`, `rust_analyzer_ext`, `scroll`, `selection`, `selections_collection`, `semantic_tokens`, `snapshot`, `snippets`, `spell_check`, `split`, `split_editor_view`, `text_transform`, `workspace_actions`.
+Modules: `clipboard`, `code_actions`, `code_context_menus`, `code_lens`, `completions`, `config`, `diagnostics`, `element`, `events`, `fold`, `git`, `hover_links`, `hover_popover`, `indent_guides`, `inlays`, `input`, `items`, `jsx_tag_auto_close`, `line_edits`, `linked_editing_ranges`, `lsp_actions`, `markdown_actions`, `mouse_context_menu`, `navigation`, `runnables`, `rust_analyzer_ext`, `scroll`, `selection`, `snapshot`, `snippets`, `text_transform`, `workspace_actions`; and separately `split`, `split_editor_view`.
+
+`display_map` uses no sibling, and `actions`, `movement`, `selections_collection`, `highlights`, `lsp_data` and
+`semantics_provider` sit below the set: data types and provider traits they share live there or in `editor.rs`, not in
+the feature that first needed them. What is left is `Editor` methods in one feature file calling those in another
+(`change_selections`, `take_rename`, navigation), and the view naming its element (`EditorElement`, `SplitEditorView`).
+Cutting those needs the shared entry points in `editor.rs` or events in place of the direct calls.
 
 | From | To | Lines | Items |
 | --- | --- | --- | --- |
-| `code_context_menus` | `code_actions` | 4 | `CodeActionProvider`, `confirm_code_action` |
-| `code_context_menus` | `completions` | 20 | `CompletionProvider`, `with_completions_menu_matching_id`, `confirm_completion`, `split_words`, `resolve_completions` |
+| `code_context_menus` | `code_actions` | 1 | `confirm_code_action` |
+| `code_context_menus` | `completions` | 5 | `split_words`, `with_completions_menu_matching_id`, `confirm_completion` |
 | `code_lens` | `navigation` | 2 | `navigation_entry`, `navigate_to_hover_links` |
 | `code_lens` | `selection` | 1 | `change_selections` |
 | `completions` | `input` | 1 | `invalidate_autoclose_regions` |
@@ -26,53 +32,31 @@ Modules: `actions`, `clipboard`, `code_actions`, `code_context_menus`, `code_len
 | `config` | `element` | 2 | `MinimapRowCache` |
 | `diagnostics` | `fold` | 1 | `unfold_ranges` |
 | `diagnostics` | `selection` | 1 | `change_selections` |
-| `display_map` | `element` | 1 | `EditorElement`, `render_spacer_block` |
-| `display_map` | `hover_links` | 6 | `InlayHighlight`, `inlay`, `range` |
-| `display_map` | `inlays` | 42 | `position`, `Inlay`, `text`, `id`, `InlayContent`, `content` and 1 more |
-| `display_map` | `movement` | 4 | `TextLayoutDetails`, `text_system`, `editor_style`, `rem_size`, `scroll_anchor` |
-| `display_map` | `split` | 7 | `patches_for_lhs_range`, `patches_for_rhs_range` |
 | `events` | `element` | 2 | `EditorElement`, `mouse_moved` |
-| `events` | `indent_guides` | 1 | `dirty` |
 | `fold` | `indent_guides` | 1 | `dirty` |
 | `fold` | `items` | 2 | `folds`, `update_restoration_data` |
 | `fold` | `selection` | 1 | `invalidate_add_selection_goals_after_change` |
-| `hover_links` | `element` | 8 | `as_valid`, `PointForPosition`, `next_valid` |
 | `hover_links` | `inlays` | 2 | `highlight_inlays`, `update_inlay_link_and_hover_points` |
 | `hover_links` | `navigation` | 5 | `navigation_entry`, `navigate_to_hover_links`, `semantics_position`, `go_to_singleton_buffer_point_silently`, `go_to_declaration_or_references` |
-| `hover_links` | `selection` | 3 | `select`, `has_pending_selection` |
+| `hover_links` | `selection` | 3 | `has_pending_selection`, `select` |
 | `hover_popover` | `selection` | 1 | `change_selections` |
-| `inlays` | `completions` | 2 | `is_lsp_relevant`, `visible_buffer_ranges` |
 | `inlays` | `selection` | 1 | `has_pending_nonempty_selection` |
 | `input` | `clipboard` | 1 | `cut_common` |
-| `input` | `element` | 4 | `snapshot`, `text_hitbox`, `previous_valid`, `point_for_position` |
-| `input` | `line_edits` | 3 | `backspace`, `delete` |
-| `input` | `navigation` | 3 | `select_to_end_of_line`, `select_to_beginning_of_line` |
+| `input` | `element` | 4 | `snapshot`, `text_hitbox`, `point_for_position` |
+| `input` | `line_edits` | 3 | `delete`, `backspace` |
 | `linked_editing_ranges` | `input` | 1 | `linked_editing_ranges_for` |
 | `lsp_actions` | `element` | 2 | `EditorElement`, `new` |
-| `lsp_data` | `completions` | 5 | `visible_buffers`, `is_lsp_relevant` |
-| `lsp_data` | `diagnostics` | 2 | `remove_invalid_inline_diagnostics`, `pull_diagnostics` |
-| `lsp_data` | `document_colors` | 2 | `remove_invalid_document_colors`, `refresh_document_colors` |
-| `lsp_data` | `document_links` | 1 | `refresh_document_links` |
-| `lsp_data` | `document_symbols` | 1 | `refresh_document_symbols` |
-| `lsp_data` | `folding_ranges` | 1 | `refresh_folding_ranges` |
-| `lsp_data` | `inlays` | 2 | `InlayHintRefreshReason`, `NewLinesShown`, `refresh_inlay_hints` |
-| `lsp_data` | `runnables` | 1 | `refresh_runnables` |
-| `lsp_data` | `semantic_tokens` | 1 | `refresh_semantic_tokens` |
-| `lsp_data` | `spell_check` | 1 | `refresh_spell_check` |
-| `movement` | `scroll` | 2 | `SharedScrollAnchor` |
 | `runnables` | `code_actions` | 1 | `toggle_code_actions` |
-| `runnables` | `completions` | 2 | `is_lsp_relevant`, `visible_buffers` |
-| `runnables` | `fold` | 1 | `is_buffer_folded` |
-| `scroll` | `element` | 7 | `x_for_index`, `em_advance`, `LineWithInvisibles` |
+| `scroll` | `element` | 7 | `em_advance`, `LineWithInvisibles`, `x_for_index` |
 | `scroll` | `lsp_actions` | 2 | `take_rename` |
 | `scroll` | `selection` | 1 | `change_selections` |
 | `selection` | `input` | 1 | `invalidate_autoclose_regions` |
 | `selection` | `items` | 2 | `selections`, `update_restoration_data` |
 | `selection` | `lsp_actions` | 1 | `take_rename` |
 | `selection` | `navigation` | 1 | `push_to_nav_history` |
-| `snapshot` | `git` | 6 | `BlameRenderer`, `max_author_length`, `render_git_blame_gutter`, `blame_entry_non_text_width`, `GlobalBlameRenderer`, `0` |
+| `snapshot` | `git` | 6 | `render_git_blame_gutter`, `BlameRenderer`, `GlobalBlameRenderer`, `0`, `max_author_length` |
 | `snapshot` | `scroll` | 4 | `ScrollOffset`, `scroll_position`, `shared_scroll_anchor` |
-| `split` | `split_editor_view` | 5 | `new`, `SplitEditorState`, `SplitEditorView` |
+| `split` | `split_editor_view` | 5 | `SplitEditorView`, `new`, `SplitEditorState` |
 | `workspace_actions` | `navigation` | 1 | `open_locations_in_multibuffer` |
 | `workspace_actions` | `selection` | 1 | `change_selections` |
 

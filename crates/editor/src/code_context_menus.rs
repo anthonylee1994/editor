@@ -78,11 +78,9 @@ use ui::Tooltip;
 use ui::h_flex;
 use ui::rems_from_px;
 
-// lint: expect(module_cycle)
 use crate::CodeActionProvider;
 use crate::CodeActionSource;
 use crate::CompletionId;
-// lint: expect(module_cycle)
 use crate::CompletionProvider;
 use crate::DisplayRow;
 use crate::Editor;
@@ -142,7 +140,6 @@ pub(crate) enum CodeContextMenu {
 }
 
 impl CodeContextMenu {
-    // lint: expect(module_cycle)
     pub(crate) fn select_first(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) -> bool {
         if self.visible() {
             match self {
@@ -155,7 +152,6 @@ impl CodeContextMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn select_prev(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) -> bool {
         if self.visible() {
             match self {
@@ -168,7 +164,6 @@ impl CodeContextMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn select_next(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) -> bool {
         if self.visible() {
             match self {
@@ -181,7 +176,6 @@ impl CodeContextMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn select_last(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) -> bool {
         if self.visible() {
             match self {
@@ -472,7 +466,6 @@ impl CompletionsMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     fn select_first(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         let entries = self.entries.borrow();
         if entries.is_empty() {
@@ -486,7 +479,6 @@ impl CompletionsMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     fn select_last(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         let entries = self.entries.borrow();
         if entries.is_empty() {
@@ -500,13 +492,11 @@ impl CompletionsMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     fn select_prev(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         let index = if self.scroll_handle.y_flipped() { self.next_match_index() } else { self.prev_match_index() };
         self.update_selection_index(index, provider, cx);
     }
 
-    // lint: expect(module_cycle)
     fn select_next(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         let index = if self.scroll_handle.y_flipped() { self.prev_match_index() } else { self.next_match_index() };
         self.update_selection_index(index, provider, cx);
@@ -515,7 +505,6 @@ impl CompletionsMenu {
     fn update_selection_index(
         &mut self,
         match_index: usize,
-        // lint: expect(module_cycle)
         provider: Option<&dyn CompletionProvider>,
         cx: &mut Context<Editor>,
     ) {
@@ -585,7 +574,6 @@ impl CompletionsMenu {
         }
     }
 
-    // lint: expect(module_cycle)
     fn handle_selection_changed(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         self.scroll_handle.scroll_to_item(self.selected_item, ScrollStrategy::Nearest);
         self.resolve_visible_completions(provider, cx);
@@ -593,7 +581,6 @@ impl CompletionsMenu {
         cx.notify();
     }
 
-    // lint: expect(module_cycle)
     fn resolve_visible_completions(&mut self, provider: Option<&dyn CompletionProvider>, cx: &mut Context<Editor>) {
         if !self.resolve_completions {
             return;
@@ -661,7 +648,6 @@ impl CompletionsMenu {
         }
 
         let resolve_task =
-            // lint: expect(module_cycle)
             provider.resolve_completions(self.buffer.clone(), candidate_ids, Rc::clone(&self.completions), cx);
 
         let completion_id = self.id;
@@ -1132,7 +1118,6 @@ impl CompletionsMenu {
         query: Arc<str>,
         query_end: text::Anchor,
         buffer: &Entity<Buffer>,
-        // lint: expect(module_cycle)
         provider: Option<Rc<dyn CompletionProvider>>,
         window: &Window,
         cx: &Context<Editor>,
@@ -1268,7 +1253,6 @@ impl CompletionsMenu {
     pub(crate) fn set_filter_results(
         &mut self,
         match_results: CompletionMatchResults,
-        // lint: expect(module_cycle)
         provider: Option<Rc<dyn CompletionProvider>>,
         cx: &mut Context<Editor>,
     ) {
@@ -1575,7 +1559,6 @@ fn exact_case_match_count(query: &str, string_match: &StringMatch) -> usize {
 #[derive(Clone)]
 pub(crate) struct AvailableCodeAction {
     pub(crate) action: CodeAction,
-    // lint: expect(module_cycle)
     pub(crate) provider: Rc<dyn CodeActionProvider>,
 }
 
@@ -1638,7 +1621,6 @@ impl CodeActionContents {
 #[derive(Clone)]
 pub(crate) enum CodeActionsItem {
     Task(SpawnInTerminal),
-    // lint: expect(module_cycle)
     CodeAction { action: CodeAction, provider: Rc<dyn CodeActionProvider> },
 }
 

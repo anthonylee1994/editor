@@ -52,7 +52,7 @@ use crate::EditorSnapshot;
 use crate::debounce_value;
 use crate::display_map::DisplayMap;
 use crate::display_map::DisplaySnapshot;
-use crate::hover_links::InlayHighlight;
+use crate::display_map::InlayHighlight;
 use crate::hover_links::TriggerPoint;
 use crate::hover_links::show_link_definition;
 use crate::hover_popover;
@@ -583,9 +583,7 @@ impl Editor {
             }),
         };
 
-        // lint: expect(module_cycle)
         let mut visible_excerpts = self.visible_buffer_ranges(cx);
-        // lint: expect(module_cycle)
         visible_excerpts.retain(|(snapshot, _, _)| self.is_lsp_relevant(snapshot.file(), cx));
 
         let mut invalidate_hints_for_buffers = FxHashSet::default();

@@ -275,7 +275,6 @@ use aho_corasick::BuildError;
 use anyhow::Result;
 use anyhow::bail;
 use blink_manager::BlinkManager;
-pub(crate) use code_actions::CodeActionProvider;
 use code_context_menus::AvailableCodeAction;
 use code_context_menus::CodeActionContents;
 use code_context_menus::CodeActionsItem;
@@ -283,7 +282,6 @@ use code_context_menus::CodeActionsMenu;
 use code_context_menus::CodeContextMenu;
 use code_context_menus::CompletionsMenu;
 use code_context_menus::ContextMenuOrigin;
-pub(crate) use completions::CompletionProvider;
 pub(crate) use completions::split_words;
 use cursor_motion::CursorMotionStates;
 use diagnostics::ActiveDiagnostic;
@@ -307,6 +305,7 @@ pub(crate) use display_map::FoldPlaceholder;
 pub use display_map::HighlightKey;
 use display_map::HighlightStyles;
 pub use display_map::NavigationOverlayKey;
+pub(crate) use display_map::PointForPosition;
 use display_map::RenderBlock;
 pub use display_map::SemanticTokenHighlight;
 use display_map::StickyHeaderExcerpt;
@@ -320,7 +319,6 @@ pub use element::HighlightedRangeLine;
 use element::LineWithInvisibles;
 use element::MinimapInputs;
 use element::MinimapRowCache;
-pub(crate) use element::PointForPosition;
 use element::PositionMap;
 pub use element::install_actions;
 use futures::FutureExt;
@@ -389,6 +387,7 @@ use gpui::UniformListScrollHandle;
 use gpui::WeakEntity;
 use gpui::WeakFocusHandle;
 use gpui::Window;
+use gpui::WindowTextSystem;
 use gpui::div;
 use gpui::point;
 use gpui::px;
@@ -454,7 +453,6 @@ use lsp_types::CompletionTriggerKind;
 use lsp_types::InsertTextFormat;
 use lsp_types::InsertTextMode;
 use mouse_context_menu::MouseContextMenu;
-use movement::TextLayoutDetails;
 use multi_buffer::Anchor;
 use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::BufferOffset;
@@ -500,6 +498,8 @@ use scroll::ScrollManager;
 use scroll::SharedScrollAnchor;
 use selections_collection::MutableSelectionsCollection;
 use selections_collection::SelectionsCollection;
+pub(crate) use semantics_provider::CodeActionProvider;
+pub(crate) use semantics_provider::CompletionProvider;
 pub use semantics_provider::SemanticsProvider;
 use serde::Deserialize;
 use serde::Serialize;
@@ -1292,6 +1292,15 @@ impl GutterDimensions {
     fn full_width(&self) -> Pixels {
         self.margin + self.width
     }
+}
+
+/// TextLayoutDetails encompasses everything we need to move vertically
+/// taking into account variable width characters.
+pub(crate) struct TextLayoutDetails {
+    pub(crate) text_system: Rc<WindowTextSystem>,
+    pub(crate) editor_style: EditorStyle,
+    pub(crate) rem_size: Pixels,
+    pub(crate) scroll_anchor: SharedScrollAnchor,
 }
 
 struct CharacterDimensions {
@@ -2618,6 +2627,65 @@ impl Editor {
 
     pub const fn has_mouse_context_menu(&self) -> bool {
         self.mouse_context_menu.is_some()
+    }
+
+    fn update_lsp_data(&mut self, for_buffer: Option<BufferId>, window: &Window, cx: &mut Context<'_, Self>) {
+        if !self.lsp_data_enabled() {
+            return;
+        }
+
+        if let Some(buffer_id) = for_buffer {
+            self.pull_diagnostics(buffer_id, window, cx);
+        }
+        self.refresh_semantic_tokens(for_buffer, false, cx);
+        self.refresh_document_colors(for_buffer, window, cx);
+        self.refresh_document_links(for_buffer, cx);
+        self.refresh_folding_ranges(for_buffer, window, cx);
+        self.refresh_document_symbols(for_buffer, cx);
+    }
+
+    /// Drops LSP data and pending requests that no longer match the multibuffer's excerpts:
+    /// all of it for `buffers_removed`, otherwise only what fell outside the remaining excerpts.
+    fn remove_invalid_lsp_data(&mut self, buffer_ids: &[BufferId], buffers_removed: bool, cx: &mut Context<Self>) {
+        let snapshot = self.buffer.read(cx).snapshot(cx);
+        for buffer_id in buffer_ids {
+            if snapshot.buffer_for_id(*buffer_id).is_none() {
+                self.lsp_data_tasks.remove(buffer_id);
+                self.offscreen_lsp_data_tasks.retain(|_, (task_buffer_id, _)| task_buffer_id != buffer_id);
+                self.refresh_document_symbols_tasks.remove(buffer_id);
+            }
+        }
+        self.remove_invalid_inline_diagnostics(buffer_ids, buffers_removed, &snapshot, cx);
+        self.remove_invalid_document_colors(buffer_ids, buffers_removed, &snapshot, cx);
+    }
+
+    fn update_data_on_scroll(&mut self, debounce: bool, window: &Window, cx: &mut Context<'_, Self>) {
+        if debounce {
+            self.post_scroll_update = cx.spawn_in(window, async move |editor, cx| {
+                cx.background_executor().timer(Duration::from_millis(50)).await;
+                editor
+                    .update_in(cx, |editor, window, cx| {
+                        editor.do_update_data_on_scroll(window, cx);
+                    })
+                    .ok();
+            });
+        } else {
+            self.post_scroll_update = Task::ready(());
+            self.do_update_data_on_scroll(window, cx);
+        }
+    }
+
+    fn do_update_data_on_scroll(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.register_visible_buffers(cx);
+        self.refresh_spell_check(cx);
+        self.refresh_inlay_hints(InlayHintRefreshReason::NewLinesShown, cx);
+
+        if !self.buffer().read(cx).is_singleton() || self.needs_initial_data_update {
+            self.needs_initial_data_update = false;
+            self.update_lsp_data(None, window, cx);
+        }
+        // Syntax runnables are only known around the viewport.
+        self.refresh_runnables(None, window, cx);
     }
 
     fn multi_buffer_visible_range(&self, display_snapshot: &DisplaySnapshot, cx: &App) -> Range<Point> {

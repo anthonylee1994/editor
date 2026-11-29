@@ -128,6 +128,7 @@ use crate::display_map::Block;
 use crate::display_map::BlockStyle;
 use crate::display_map::DisplaySnapshot;
 use crate::display_map::EditorMargins;
+use crate::display_map::PointForPosition;
 use crate::display_map::ToDisplayPoint as _;
 use crate::scroll::ScrollOffset;
 use crate::scroll::ScrollPixelOffset;
@@ -2553,21 +2554,6 @@ pub(crate) struct PositionMap {
     gutter_hitbox: Hitbox,
     display_hunks: Vec<(DisplayDiffHunk, Option<Hitbox>)>,
     diff_hunk_control_bounds: Vec<(DisplayRow, Bounds<Pixels>)>,
-}
-
-#[derive(Debug, Copy, Clone)]
-pub(crate) struct PointForPosition {
-    pub(crate) previous_valid: DisplayPoint,
-    pub(crate) next_valid: DisplayPoint,
-    nearest_valid: DisplayPoint,
-    pub(crate) exact_unclipped: DisplayPoint,
-}
-
-impl PointForPosition {
-    pub(crate) fn as_valid(&self) -> Option<DisplayPoint> {
-        (self.previous_valid == self.exact_unclipped && self.next_valid == self.exact_unclipped)
-            .then_some(self.previous_valid)
-    }
 }
 
 impl PositionMap {

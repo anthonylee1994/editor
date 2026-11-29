@@ -23,7 +23,7 @@ use crate::Editor;
 use crate::InlaySplice;
 use crate::LSP_REQUEST_DEBOUNCE_TIMEOUT;
 use crate::LspDataKind;
-use crate::inlays::Inlay;
+use crate::display_map::Inlay;
 
 #[derive(Debug)]
 pub(super) struct LspColorData {

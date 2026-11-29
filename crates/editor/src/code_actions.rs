@@ -47,6 +47,7 @@ use super::Tooltip;
 use super::UniformListScrollHandle;
 use super::Window;
 use super::future;
+use crate::CodeActionProvider;
 use crate::actions::CodeActionSource;
 use crate::actions::ToggleCodeActions;
 use crate::hover_popover;
@@ -401,25 +402,6 @@ impl Editor {
             .shared(),
         );
     }
-}
-
-pub(crate) trait CodeActionProvider {
-    fn code_actions(
-        &self,
-        buffer: &Entity<Buffer>,
-        range: Range<text::Anchor>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<Vec<CodeAction>>>;
-
-    fn apply_code_action(
-        &self,
-        buffer_handle: Entity<Buffer>,
-        action: CodeAction,
-        push_to_history: bool,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<ProjectTransaction>>;
 }
 
 impl CodeActionProvider for Entity<Project> {

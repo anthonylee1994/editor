@@ -1,10 +1,6 @@
 //! Movement module contains helper functions for calculating intended position
 //! in editor given a given motion (e.g. it handles converting a "move left" command into coordinates in editor). It is exposed mostly for use by vim crate.
 
-use std::rc::Rc;
-
-use gpui::Pixels;
-use gpui::WindowTextSystem;
 use language::CharClassifier;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::MultiBufferSnapshot;
@@ -20,9 +16,7 @@ use super::DisplaySnapshot;
 use super::SelectionGoal;
 use super::ToDisplayPoint as _;
 use crate::DisplayRow;
-use crate::EditorStyle;
-// lint: expect(module_cycle)
-use crate::scroll::SharedScrollAnchor;
+use crate::TextLayoutDetails;
 
 /// Defines search strategy for items in `movement` module.
 /// `FindRange::SingeLine` only looks for a match on a single line at a time, whereas
@@ -31,16 +25,6 @@ use crate::scroll::SharedScrollAnchor;
 enum FindRange {
     SingleLine,
     MultiLine,
-}
-
-/// TextLayoutDetails encompasses everything we need to move vertically
-/// taking into account variable width characters.
-pub(crate) struct TextLayoutDetails {
-    pub(crate) text_system: Rc<WindowTextSystem>,
-    pub(crate) editor_style: EditorStyle,
-    pub(crate) rem_size: Pixels,
-    // lint: expect(module_cycle)
-    pub(crate) scroll_anchor: SharedScrollAnchor,
 }
 
 /// Returns a column to the left of the current point, wrapping

@@ -27,10 +27,10 @@ use text::SelectionGoal;
 use crate::DisplayPoint;
 use crate::DisplayRow;
 use crate::SelectMode;
+use crate::TextLayoutDetails;
 use crate::columnar_selection::ColumnarSelectionRows;
 use crate::display_map::DisplaySnapshot;
 use crate::display_map::ToDisplayPoint as _;
-use crate::movement::TextLayoutDetails;
 
 #[derive(Debug, Clone)]
 struct PendingSelection {

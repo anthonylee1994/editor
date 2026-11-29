@@ -362,10 +362,8 @@ impl Editor {
             return FxHashMap::default();
         }
         let buffers = if visible_only {
-            // lint: expect(module_cycle)
             self.visible_buffers(cx)
                 .into_iter()
-                // lint: expect(module_cycle)
                 .filter(|buffer| self.is_lsp_relevant(buffer.read(cx).file(), cx))
                 .collect()
         } else {
@@ -484,7 +482,6 @@ impl Editor {
                     .buffer_snapshot()
                     .buffer_line_for_row(multibuffer_row)
                     .map(|(buffer_snapshot, _)| buffer_snapshot.buffer_id())
-                    // lint: expect(module_cycle)
                     .is_some_and(|buffer_id| self.is_buffer_folded(buffer_id, cx));
                 if buffer_folded {
                     return None;

@@ -1,56 +1,30 @@
-use std::time::Duration;
+use std::ops::Range;
+use std::sync::Arc;
 
 use futures::FutureExt as _;
 use futures::future::Shared;
+use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
-use gpui::Window;
 use itertools::Itertools as _;
 use language::Buffer;
+use language::BufferSnapshot;
+use multi_buffer::BufferOffset;
+use multi_buffer::ExcerptRange;
 use text::BufferId;
 
 use super::Editor;
 use super::LspDataKind;
-// lint: expect(module_cycle)
-use crate::inlays::inlay_hints::InlayHintRefreshReason;
 
 impl Editor {
     pub(crate) const fn lsp_data_enabled(&self) -> bool {
         self.enable_lsp_data && self.mode().is_full()
     }
 
-    pub(super) fn update_lsp_data(
-        &mut self,
-        for_buffer: Option<BufferId>,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if !self.lsp_data_enabled() {
-            return;
-        }
-
-        if let Some(buffer_id) = for_buffer {
-            // lint: expect(module_cycle)
-            self.pull_diagnostics(buffer_id, window, cx);
-        }
-        // lint: expect(module_cycle)
-        self.refresh_semantic_tokens(for_buffer, false, cx);
-        // lint: expect(module_cycle)
-        self.refresh_document_colors(for_buffer, window, cx);
-        // lint: expect(module_cycle)
-        self.refresh_document_links(for_buffer, cx);
-        // lint: expect(module_cycle)
-        self.refresh_folding_ranges(for_buffer, window, cx);
-        // lint: expect(module_cycle)
-        self.refresh_document_symbols(for_buffer, cx);
-    }
-
     pub(super) fn lsp_data_buffers(&self, for_buffer: Option<BufferId>, cx: &mut Context<Self>) -> Vec<Entity<Buffer>> {
-        // lint: expect(module_cycle)
         self.visible_buffers(cx)
             .into_iter()
-            // lint: expect(module_cycle)
             .filter(|buffer| self.is_lsp_relevant(buffer.read(cx).file(), cx))
             .chain(for_buffer.and_then(|buffer_id| self.buffer.read(cx).buffer(buffer_id)))
             .filter(|buffer| {
@@ -64,7 +38,6 @@ impl Editor {
 
     fn is_buffer_visible(&self, buffer_id: BufferId, cx: &mut Context<Self>) -> bool {
         self.buffer.read(cx).is_singleton()
-            // lint: expect(module_cycle)
             || self.visible_buffers(cx).iter().any(|buffer| buffer.read(cx).buffer_id() == buffer_id)
     }
 
@@ -116,37 +89,13 @@ impl Editor {
         self.offscreen_lsp_data_tasks.remove(&kind);
     }
 
-    /// Drops LSP data and pending requests that no longer match the multibuffer's excerpts:
-    /// all of it for `buffers_removed`, otherwise only what fell outside the remaining excerpts.
-    pub(super) fn remove_invalid_lsp_data(
-        &mut self,
-        buffer_ids: &[BufferId],
-        buffers_removed: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let snapshot = self.buffer.read(cx).snapshot(cx);
-        for buffer_id in buffer_ids {
-            if snapshot.buffer_for_id(*buffer_id).is_none() {
-                self.lsp_data_tasks.remove(buffer_id);
-                self.offscreen_lsp_data_tasks.retain(|_, (task_buffer_id, _)| task_buffer_id != buffer_id);
-                self.refresh_document_symbols_tasks.remove(buffer_id);
-            }
-        }
-        // lint: expect(module_cycle)
-        self.remove_invalid_inline_diagnostics(buffer_ids, buffers_removed, &snapshot, cx);
-        // lint: expect(module_cycle)
-        self.remove_invalid_document_colors(buffer_ids, buffers_removed, &snapshot, cx);
-    }
-
     pub(super) fn register_visible_buffers(&mut self, cx: &mut Context<Self>) {
         if !self.lsp_data_enabled() {
             return;
         }
         let visible_buffers: Vec<_> = self
-            // lint: expect(module_cycle)
             .visible_buffers(cx)
             .into_iter()
-            // lint: expect(module_cycle)
             .filter(|buffer| self.is_lsp_relevant(buffer.read(cx).file(), cx))
             .collect();
         for visible_buffer in visible_buffers {
@@ -181,35 +130,53 @@ impl Editor {
         self.enable_runnables = false;
     }
 
-    pub(super) fn update_data_on_scroll(&mut self, debounce: bool, window: &Window, cx: &mut Context<'_, Self>) {
-        if debounce {
-            self.post_scroll_update = cx.spawn_in(window, async move |editor, cx| {
-                cx.background_executor().timer(Duration::from_millis(50)).await;
-                editor
-                    .update_in(cx, |editor, window, cx| {
-                        editor.do_update_data_on_scroll(window, cx);
-                    })
-                    .ok();
-            });
-        } else {
-            self.post_scroll_update = Task::ready(());
-            self.do_update_data_on_scroll(window, cx);
-        }
+    pub(super) fn is_lsp_relevant(&self, file: Option<&Arc<dyn language::File>>, cx: &App) -> bool {
+        let Some(project) = self.project() else {
+            return false;
+        };
+        let Some(buffer_file) = worktree::File::from_dyn(file) else {
+            return false;
+        };
+        let Some(entry_id) = buffer_file.project_entry_id() else {
+            return false;
+        };
+        let project = project.read(cx);
+        let Some(buffer_worktree) = project.worktree_for_id(buffer_file.worktree_id(cx), cx) else {
+            return false;
+        };
+        let Some(worktree_entry) = buffer_worktree.read(cx).entry_for_id(entry_id) else {
+            return false;
+        };
+        !worktree_entry.is_ignored
     }
 
-    fn do_update_data_on_scroll(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        self.register_visible_buffers(cx);
-        // lint: expect(module_cycle)
-        self.refresh_spell_check(cx);
-        // lint: expect(module_cycle)
-        self.refresh_inlay_hints(InlayHintRefreshReason::NewLinesShown, cx);
+    pub(super) fn visible_buffers(&self, cx: &mut Context<Editor>) -> Vec<Entity<Buffer>> {
+        let display_snapshot = self.display_snapshot(cx);
+        let visible_range = self.multi_buffer_visible_range(&display_snapshot, cx);
+        let multi_buffer = self.buffer().read(cx);
+        display_snapshot
+            .buffer_snapshot()
+            .range_to_buffer_ranges(visible_range)
+            .into_iter()
+            .filter(|(_, excerpt_visible_range, _)| !excerpt_visible_range.is_empty())
+            .filter_map(|(buffer_snapshot, _, _)| multi_buffer.buffer(buffer_snapshot.buffer_id()))
+            .collect()
+    }
 
-        if !self.buffer().read(cx).is_singleton() || self.needs_initial_data_update {
-            self.needs_initial_data_update = false;
-            self.update_lsp_data(None, window, cx);
-        }
-        // Syntax runnables are only known around the viewport.
-        // lint: expect(module_cycle)
-        self.refresh_runnables(None, window, cx);
+    pub(super) fn visible_buffer_ranges(
+        &self,
+        cx: &mut Context<Editor>,
+    ) -> Vec<(BufferSnapshot, Range<BufferOffset>, ExcerptRange<text::Anchor>)> {
+        let display_snapshot = self.display_snapshot(cx);
+        let visible_range = self.multi_buffer_visible_range(&display_snapshot, cx);
+        display_snapshot
+            .buffer_snapshot()
+            .range_to_buffer_ranges(visible_range)
+            .into_iter()
+            .filter(|(_, excerpt_visible_range, _)| !excerpt_visible_range.is_empty())
+            .map(|(buffer_snapshot, buffer_offset_range, excerpt_range)| {
+                (buffer_snapshot.clone(), buffer_offset_range, excerpt_range)
+            })
+            .collect()
     }
 }

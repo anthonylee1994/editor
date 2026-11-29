@@ -81,13 +81,13 @@ use crate::EditorSnapshot;
 use crate::GlobalDiagnosticRenderer;
 use crate::HighlightKey;
 use crate::Hover;
+use crate::TextLayoutDetails;
 use crate::code_lens::HoverCodeLens;
+use crate::display_map::InlayHighlight;
 use crate::display_map::ToDisplayPoint as _;
 use crate::display_map::is_invisible;
-use crate::hover_links::InlayHighlight;
 use crate::hover_links::RangeInEditor;
 use crate::movement;
-use crate::movement::TextLayoutDetails;
 
 const MAX_HOVER_BYTES: usize = 100_000;
 const HOVER_POPOVER_DELAY: Duration = Duration::from_millis(300);

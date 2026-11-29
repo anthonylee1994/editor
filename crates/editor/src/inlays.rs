@@ -15,20 +15,14 @@
 /// Logic, related to managing LSP inlay hint inlays.
 pub(crate) mod inlay_hints;
 
-use std::sync::OnceLock;
-
 use gpui::Context;
 use gpui::HighlightStyle;
-use gpui::Hsla;
-use gpui::Rgba;
-use multi_buffer::Anchor;
-use project::InlayHint;
 use project::InlayId;
-use rope::Rope;
 
 use crate::Editor;
 use crate::HighlightKey;
-use crate::hover_links::InlayHighlight;
+use crate::display_map::Inlay;
+use crate::display_map::InlayHighlight;
 
 /// A splice to send into the `inlay_map` for updating the visible inlays on the screen.
 /// "Visible" inlays may not be displayed in the buffer right away, but those are ready to be displayed on further buffer scroll, pane item activations, etc. right away without additional LSP queries or settings changes.
@@ -43,47 +37,6 @@ pub(crate) struct InlaySplice {
 impl InlaySplice {
     pub(crate) const fn is_empty(&self) -> bool {
         self.to_remove.is_empty() && self.to_insert.is_empty()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct Inlay {
-    pub(crate) id: InlayId,
-    // TODO this could be an ExcerptAnchor
-    pub(crate) position: Anchor,
-    pub(crate) content: InlayContent,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) enum InlayContent {
-    Text(Rope),
-    Color(Hsla),
-}
-
-impl Inlay {
-    fn hint(id: InlayId, position: Anchor, hint: &InlayHint) -> Self {
-        let mut text = hint.text();
-        let needs_right_padding = hint.padding_right && !text.ends_with(" ");
-        let needs_left_padding = hint.padding_left && !text.starts_with(" ");
-        if needs_right_padding {
-            text.push(" ");
-        }
-        if needs_left_padding {
-            text.push_front(" ");
-        }
-        Self { id, position, content: InlayContent::Text(text) }
-    }
-
-    pub(crate) fn color(id: usize, position: Anchor, color: Rgba) -> Self {
-        Self { id: InlayId::Color(id), position, content: InlayContent::Color(color.into()) }
-    }
-
-    pub(crate) fn text(&self) -> &Rope {
-        static COLOR_TEXT: OnceLock<Rope> = OnceLock::new();
-        match &self.content {
-            InlayContent::Text(text) => text,
-            InlayContent::Color(_) => COLOR_TEXT.get_or_init(|| Rope::from("◼")),
-        }
     }
 }
 

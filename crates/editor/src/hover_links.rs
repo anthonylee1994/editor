@@ -19,7 +19,6 @@ use linkify::LinkFinder;
 use linkify::LinkKind;
 use lsp::LanguageServerId;
 use multi_buffer::Anchor;
-use project::InlayId;
 use project::LocationLink;
 use project::Project;
 use project::ProjectPath;
@@ -38,9 +37,9 @@ use crate::EditorSnapshot;
 use crate::GotoDefinitionKind;
 use crate::HighlightKey;
 use crate::Navigated;
-// lint: expect(module_cycle)
 use crate::PointForPosition;
 use crate::SelectPhase;
+use crate::display_map::InlayHighlight;
 
 #[derive(Debug)]
 pub(crate) struct HoveredLinkState {
@@ -122,13 +121,6 @@ fn document_link_target_to_hover_link(target: &str, server_id: LanguageServerId)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct InlayHighlight {
-    pub(crate) inlay: InlayId,
-    pub(crate) inlay_position: Anchor,
-    pub(crate) range: Range<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TriggerPoint {
     Text(Anchor),
     InlayHint(InlayHighlight, lsp_types::Location, LanguageServerId),
@@ -160,7 +152,6 @@ pub(crate) fn exclude_link_to_position(
 impl Editor {
     pub(crate) fn update_hovered_link(
         &mut self,
-        // lint: expect(module_cycle)
         point_for_position: PointForPosition,
         hint_glyph: Option<DisplayPoint>,
         mouse_position: Option<gpui::Point<Pixels>>,
@@ -181,7 +172,6 @@ impl Editor {
             return;
         }
 
-        // lint: expect(module_cycle)
         match point_for_position.as_valid() {
             Some(point) if hint_glyph.is_none() => {
                 let trigger_point = TriggerPoint::Text(
@@ -212,7 +202,6 @@ impl Editor {
 
     pub(crate) fn handle_click_hovered_link(
         &mut self,
-        // lint: expect(module_cycle)
         point: PointForPosition,
         modifiers: Modifiers,
         window: &mut Window,
@@ -221,7 +210,6 @@ impl Editor {
         let kind = if modifiers.shift { GotoDefinitionKind::Type } else { GotoDefinitionKind::Symbol };
         let split = modifiers.alt;
         let snapshot = self.snapshot(window, cx);
-        // lint: expect(module_cycle)
         let position = snapshot.buffer_snapshot().anchor_before(point.next_valid.to_point(&snapshot.display_snapshot));
         // lint: expect(module_cycle)
         let origin = self.navigation_entry(position, cx);
@@ -239,7 +227,6 @@ impl Editor {
                     || (self.lsp_data_enabled() && matches!(link, HoverLink::LspLocation(..)))
             });
         }
-        // lint: expect(module_cycle)
         if refresh && point.as_valid().is_some() {
             // lint: expect(module_cycle)
             self.select(SelectPhase::Begin { position: point.next_valid, add: false, click_count: 1 }, window, cx);
@@ -266,7 +253,6 @@ impl Editor {
             },
             HoverLink::Url(..) | HoverLink::LspLocation(..) => true,
         });
-        // lint: expect(module_cycle)
         let definitions = (refresh && self.lsp_data_enabled() && point.as_valid().is_some())
             .then(|| self.semantics_provider.as_ref()?.definitions(&buffer, anchor, kind, cx))
             .flatten();

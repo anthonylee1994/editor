@@ -1,18 +1,26 @@
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 use std::result;
 use std::sync::Arc;
 
 use anyhow::Result;
 use futures::future::Shared;
 use gpui::App;
+use gpui::Context;
 use gpui::Entity;
 use gpui::Task;
 use gpui::WeakEntity;
+use gpui::Window;
 use language::Buffer;
 use language::BufferRow;
 use language::CharKind;
 use language::Location;
 use lsp::LanguageServerId;
+use lsp_types::CompletionContext;
+use project::CodeAction;
+use project::Completion;
+use project::CompletionResponse;
 use project::DocumentHighlight;
 use project::InvalidationStrategy;
 use project::LocationLink;
@@ -25,6 +33,7 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use text::BufferId;
 
+use super::Editor;
 use super::GotoDefinitionKind;
 use super::RenameTarget;
 
@@ -266,4 +275,69 @@ impl SemanticsProvider for WeakEntity<Project> {
         })
         .ok()
     }
+}
+
+pub(crate) trait CompletionProvider {
+    fn completions(
+        &self,
+        buffer: &Entity<Buffer>,
+        buffer_position: text::Anchor,
+        trigger: CompletionContext,
+        window: &mut Window,
+        cx: &mut Context<Editor>,
+    ) -> Task<Result<Vec<CompletionResponse>>>;
+
+    fn resolve_completions(
+        &self,
+        _buffer: Entity<Buffer>,
+        _completion_indices: Vec<usize>,
+        _completions: Rc<RefCell<Box<[Completion]>>>,
+        _cx: &mut Context<Editor>,
+    ) -> Task<Result<bool>> {
+        Task::ready(Ok(false))
+    }
+
+    fn apply_additional_edits_for_completion(
+        &self,
+        _buffer: Entity<Buffer>,
+        _completions: Rc<RefCell<Box<[Completion]>>>,
+        _completion_index: usize,
+        _push_to_history: bool,
+        _all_commit_ranges: Vec<Range<text::Anchor>>,
+        _cx: &mut Context<Editor>,
+    ) -> Task<Result<Option<text::Transaction>>> {
+        Task::ready(Ok(None))
+    }
+
+    fn is_completion_trigger(
+        &self,
+        buffer: &Entity<Buffer>,
+        position: text::Anchor,
+        text: &str,
+        trigger_in_words: bool,
+        cx: &mut Context<Editor>,
+    ) -> bool;
+
+    fn show_snippets(&self) -> bool {
+        false
+    }
+}
+
+pub(crate) trait CodeActionProvider {
+    fn code_actions(
+        &self,
+        buffer: &Entity<Buffer>,
+        range: Range<text::Anchor>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<Vec<CodeAction>>>;
+
+    fn apply_code_action(
+        &self,
+        buffer_handle: Entity<Buffer>,
+        action: CodeAction,
+        push_to_history: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<ProjectTransaction>>;
 }

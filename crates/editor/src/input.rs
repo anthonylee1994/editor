@@ -936,7 +936,6 @@ impl Editor {
                 });
             });
 
-            // lint: expect(module_cycle)
             this.select_to_beginning_of_line(
                 &SelectToBeginningOfLine { stop_at_soft_wraps: false, stop_at_indent: action.stop_at_indent },
                 window,
@@ -958,7 +957,6 @@ impl Editor {
                 });
             });
 
-            // lint: expect(module_cycle)
             this.select_to_end_of_line(&SelectToEndOfLine { stop_at_soft_wraps: false }, window, cx);
             // lint: expect(module_cycle)
             this.delete(&Delete, window, cx);
@@ -976,7 +974,6 @@ impl Editor {
                 });
             });
 
-            // lint: expect(module_cycle)
             this.select_to_end_of_line(&SelectToEndOfLine { stop_at_soft_wraps: false }, window, cx);
             if !action.stop_at_newlines {
                 this.change_selections(SelectionEffects::default(), window, cx, |s| {

@@ -69,12 +69,11 @@
 use std::fmt;
 use std::fmt::Formatter;
 
-// lint: expect(module_cycle)
-use crate::split;
 #[macro_use]
 mod dimensions;
 
 mod block_map;
+mod companion;
 mod crease_map;
 mod custom_highlights;
 mod fold_map;
@@ -118,6 +117,7 @@ pub use block_map::CustomBlockId;
 pub use block_map::EditorMargins;
 pub use block_map::RenderBlock;
 pub(crate) use block_map::StickyHeaderExcerpt;
+pub(crate) use block_map::render_spacer_block;
 pub(crate) use crease_map::Crease;
 pub(crate) use crease_map::CreaseId;
 pub(crate) use crease_map::CreaseMap;
@@ -144,6 +144,7 @@ use gpui::px;
 use gpui_shared_string::SharedString;
 use indexmap::IndexSet;
 use inlay_map::BufferOffsetToInlayPointCursor;
+pub(crate) use inlay_map::Inlay;
 pub(crate) use inlay_map::InlayOffset;
 pub(crate) use inlay_map::InlayPoint;
 use inlay_map::InlaySnapshot;
@@ -193,15 +194,10 @@ pub use wrap_map::WrapSnapshot;
 
 use crate::EditorStyle;
 use crate::RowExt as _;
+use crate::TextLayoutDetails;
 pub(crate) use crate::display_map::fold_map::FoldMap;
 pub(crate) use crate::display_map::inlay_map::InlayMap;
 pub(crate) use crate::display_map::tab_map::TabMap;
-// lint: expect(module_cycle)
-use crate::hover_links::InlayHighlight;
-// lint: expect(module_cycle)
-use crate::inlays::Inlay;
-// lint: expect(module_cycle)
-use crate::movement::TextLayoutDetails;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NavigationOverlayKey(TypeId);
@@ -245,7 +241,6 @@ pub trait ToDisplayPoint {
 
 type TextHighlights = Arc<FxHashMap<HighlightKey, Arc<(HighlightStyle, Vec<Range<Anchor>>)>>>;
 type SemanticTokensHighlights = Arc<FxHashMap<BufferId, (Arc<[SemanticTokenHighlight]>, Arc<HighlightStyleInterner>)>>;
-// lint: expect(module_cycle)
 type InlayHighlights = TreeMap<HighlightKey, TreeMap<InlayId, (HighlightStyle, InlayHighlight)>>;
 
 /// Whether two text highlight sets paint the same, comparing each key's
@@ -258,12 +253,35 @@ fn same_text_highlights(a: &TextHighlights, b: &TextHighlights) -> bool {
             }))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InlayHighlight {
+    pub(crate) inlay: InlayId,
+    pub(crate) inlay_position: Anchor,
+    pub(crate) range: Range<usize>,
+}
+
+/// The display points around a pixel position: equal when the position is on text.
+#[derive(Debug, Copy, Clone)]
+pub(crate) struct PointForPosition {
+    pub(crate) previous_valid: DisplayPoint,
+    pub(crate) next_valid: DisplayPoint,
+    pub(crate) nearest_valid: DisplayPoint,
+    pub(crate) exact_unclipped: DisplayPoint,
+}
+
+impl PointForPosition {
+    pub(crate) fn as_valid(&self) -> Option<DisplayPoint> {
+        (self.previous_valid == self.exact_unclipped && self.next_valid == self.exact_unclipped)
+            .then_some(self.previous_valid)
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct CompanionExcerptPatch {
-    pub(crate) patch: Patch<MultiBufferPoint>,
-    pub(crate) edited_range: Range<MultiBufferPoint>,
-    pub(crate) source_excerpt_range: Range<MultiBufferPoint>,
-    pub(crate) target_excerpt_range: Range<MultiBufferPoint>,
+    patch: Patch<MultiBufferPoint>,
+    edited_range: Range<MultiBufferPoint>,
+    source_excerpt_range: Range<MultiBufferPoint>,
+    target_excerpt_range: Range<MultiBufferPoint>,
 }
 
 /// Decides how text in a [`MultiBuffer`] should be displayed in a buffer, handling inlay hints,
@@ -338,11 +356,9 @@ impl Companion {
         bounds: Range<MultiBufferPoint>,
     ) -> Vec<CompanionExcerptPatch> {
         if self.is_rhs(display_map_id) {
-            // lint: expect(module_cycle)
-            split::patches_for_rhs_range(companion_snapshot, our_snapshot, bounds)
+            companion::patches_for_rhs_range(companion_snapshot, our_snapshot, bounds)
         } else {
-            // lint: expect(module_cycle)
-            split::patches_for_lhs_range(companion_snapshot, our_snapshot, bounds)
+            companion::patches_for_lhs_range(companion_snapshot, our_snapshot, bounds)
         }
     }
 
@@ -354,11 +370,9 @@ impl Companion {
         point: MultiBufferPoint,
     ) -> Range<MultiBufferPoint> {
         let patches = if self.is_rhs(display_map_id) {
-            // lint: expect(module_cycle)
-            split::patches_for_lhs_range(our_snapshot, companion_snapshot, point..point)
+            companion::patches_for_lhs_range(our_snapshot, companion_snapshot, point..point)
         } else {
-            // lint: expect(module_cycle)
-            split::patches_for_rhs_range(our_snapshot, companion_snapshot, point..point)
+            companion::patches_for_rhs_range(our_snapshot, companion_snapshot, point..point)
         };
 
         let Some(excerpt) = patches.into_iter().next() else {
@@ -375,11 +389,9 @@ impl Companion {
         point: MultiBufferPoint,
     ) -> Range<MultiBufferPoint> {
         let patches = if self.is_rhs(display_map_id) {
-            // lint: expect(module_cycle)
-            split::patches_for_rhs_range(companion_snapshot, our_snapshot, point..point)
+            companion::patches_for_rhs_range(companion_snapshot, our_snapshot, point..point)
         } else {
-            // lint: expect(module_cycle)
-            split::patches_for_lhs_range(companion_snapshot, our_snapshot, point..point)
+            companion::patches_for_lhs_range(companion_snapshot, our_snapshot, point..point)
         };
 
         let Some(excerpt) = patches.into_iter().next() else {
@@ -985,18 +997,15 @@ impl DisplayMap {
     pub(crate) fn highlight_inlays(
         &mut self,
         key: HighlightKey,
-        // lint: expect(module_cycle)
         highlights: Vec<InlayHighlight>,
         style: HighlightStyle,
     ) {
         for highlight in highlights {
             let update = self
                 .inlay_highlights
-                // lint: expect(module_cycle)
                 .update(&key, |highlights| highlights.insert(highlight.inlay, (style, highlight.clone())));
             if update.is_none() {
                 self.inlay_highlights
-                    // lint: expect(module_cycle)
                     .insert(key, TreeMap::from_ordered_entries([(highlight.inlay, (style, highlight))]));
             }
         }
@@ -1075,12 +1084,10 @@ impl DisplayMap {
         widths_changed
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn current_inlays(&self) -> slice::Iter<'_, Inlay> {
         self.inlay_map.current_inlays()
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn splice_inlays(&mut self, to_remove: &[InlayId], to_insert: Vec<Inlay>, cx: &mut Context<Self>) {
         if to_remove.is_empty() && to_insert.is_empty() {
             return;
@@ -1323,7 +1330,6 @@ impl DisplaySnapshot {
         self.companion_display_snapshot.as_deref()
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn inlay_hint_at(&self, point: DisplayPoint) -> Option<(&Inlay, usize)> {
         if point.row() > self.max_point().row()
             || self.is_block_line(point.row())
@@ -1741,7 +1747,6 @@ impl DisplaySnapshot {
     pub(crate) fn layout_row(
         &self,
         display_row: DisplayRow,
-        // lint: expect(module_cycle)
         TextLayoutDetails { text_system, editor_style, rem_size, scroll_anchor: _ }: &TextLayoutDetails,
     ) -> Arc<LineLayout> {
         let mut runs = Vec::new();
@@ -1781,14 +1786,12 @@ impl DisplaySnapshot {
     pub(crate) fn x_for_display_point(
         &self,
         display_point: DisplayPoint,
-        // lint: expect(module_cycle)
         text_layout_details: &TextLayoutDetails,
     ) -> Pixels {
         let line = self.layout_row(display_point.row(), text_layout_details);
         line.x_for_index(display_point.column() as usize)
     }
 
-    // lint: expect(module_cycle)
     pub(crate) fn display_column_for_x(&self, display_row: DisplayRow, x: Pixels, details: &TextLayoutDetails) -> u32 {
         let layout_line = self.layout_row(display_row, details);
         layout_line.closest_index_for_x(x) as u32

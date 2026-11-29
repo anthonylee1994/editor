@@ -6,8 +6,6 @@ use language::language_settings::COMPLETIONS;
 use lsp_types::CompletionContext;
 use multi_buffer::Anchor;
 use multi_buffer::AnchorRangeExt as _;
-use multi_buffer::BufferOffset;
-use multi_buffer::ExcerptRange;
 use multi_buffer::MultiBufferOffset;
 use multi_buffer::MultiBufferSnapshot;
 use multi_buffer::ToOffset;
@@ -20,7 +18,6 @@ use super::AppContext as _;
 use super::Arc;
 use super::BTreeMap;
 use super::Buffer;
-use super::BufferSnapshot;
 use super::CharClassifier;
 use super::CharKind;
 use super::CharScopeContext;
@@ -75,6 +72,7 @@ use super::WordsCompletionMode;
 use super::WordsQuery;
 use super::point_to_lsp;
 use super::post_inc;
+use crate::CompletionProvider;
 use crate::hover_popover;
 
 impl Editor {
@@ -172,56 +170,6 @@ impl Editor {
                 cx,
             ),
         }
-    }
-
-    pub(super) fn is_lsp_relevant(&self, file: Option<&Arc<dyn language::File>>, cx: &App) -> bool {
-        let Some(project) = self.project() else {
-            return false;
-        };
-        let Some(buffer_file) = worktree::File::from_dyn(file) else {
-            return false;
-        };
-        let Some(entry_id) = buffer_file.project_entry_id() else {
-            return false;
-        };
-        let project = project.read(cx);
-        let Some(buffer_worktree) = project.worktree_for_id(buffer_file.worktree_id(cx), cx) else {
-            return false;
-        };
-        let Some(worktree_entry) = buffer_worktree.read(cx).entry_for_id(entry_id) else {
-            return false;
-        };
-        !worktree_entry.is_ignored
-    }
-
-    pub(super) fn visible_buffers(&self, cx: &mut Context<Editor>) -> Vec<Entity<Buffer>> {
-        let display_snapshot = self.display_snapshot(cx);
-        let visible_range = self.multi_buffer_visible_range(&display_snapshot, cx);
-        let multi_buffer = self.buffer().read(cx);
-        display_snapshot
-            .buffer_snapshot()
-            .range_to_buffer_ranges(visible_range)
-            .into_iter()
-            .filter(|(_, excerpt_visible_range, _)| !excerpt_visible_range.is_empty())
-            .filter_map(|(buffer_snapshot, _, _)| multi_buffer.buffer(buffer_snapshot.buffer_id()))
-            .collect()
-    }
-
-    pub(super) fn visible_buffer_ranges(
-        &self,
-        cx: &mut Context<Editor>,
-    ) -> Vec<(BufferSnapshot, Range<BufferOffset>, ExcerptRange<text::Anchor>)> {
-        let display_snapshot = self.display_snapshot(cx);
-        let visible_range = self.multi_buffer_visible_range(&display_snapshot, cx);
-        display_snapshot
-            .buffer_snapshot()
-            .range_to_buffer_ranges(visible_range)
-            .into_iter()
-            .filter(|(_, excerpt_visible_range, _)| !excerpt_visible_range.is_empty())
-            .map(|(buffer_snapshot, buffer_offset_range, excerpt_range)| {
-                (buffer_snapshot.clone(), buffer_offset_range, excerpt_range)
-            })
-            .collect()
     }
 
     pub(super) fn trigger_on_type_formatting(
@@ -924,52 +872,6 @@ impl Editor {
 
             Ok(())
         }))
-    }
-}
-
-pub(crate) trait CompletionProvider {
-    fn completions(
-        &self,
-        buffer: &Entity<Buffer>,
-        buffer_position: text::Anchor,
-        trigger: CompletionContext,
-        window: &mut Window,
-        cx: &mut Context<Editor>,
-    ) -> Task<Result<Vec<CompletionResponse>>>;
-
-    fn resolve_completions(
-        &self,
-        _buffer: Entity<Buffer>,
-        _completion_indices: Vec<usize>,
-        _completions: Rc<RefCell<Box<[Completion]>>>,
-        _cx: &mut Context<Editor>,
-    ) -> Task<Result<bool>> {
-        Task::ready(Ok(false))
-    }
-
-    fn apply_additional_edits_for_completion(
-        &self,
-        _buffer: Entity<Buffer>,
-        _completions: Rc<RefCell<Box<[Completion]>>>,
-        _completion_index: usize,
-        _push_to_history: bool,
-        _all_commit_ranges: Vec<Range<text::Anchor>>,
-        _cx: &mut Context<Editor>,
-    ) -> Task<Result<Option<text::Transaction>>> {
-        Task::ready(Ok(None))
-    }
-
-    fn is_completion_trigger(
-        &self,
-        buffer: &Entity<Buffer>,
-        position: text::Anchor,
-        text: &str,
-        trigger_in_words: bool,
-        cx: &mut Context<Editor>,
-    ) -> bool;
-
-    fn show_snippets(&self) -> bool {
-        false
     }
 }
 
