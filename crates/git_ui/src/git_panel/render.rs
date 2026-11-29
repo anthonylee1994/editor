@@ -53,7 +53,6 @@ use gpui::Rems;
 use gpui::Render;
 use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
-use gpui::Subscription;
 use gpui::Window;
 use gpui::anchored;
 use gpui::deferred;
@@ -112,12 +111,10 @@ use workspace::dock::Panel as _;
 use super::GitHeaderEntry;
 use super::GitListEntry;
 use super::GitPanel;
+use super::GitPanelContextMenu;
 use super::GitPanelViewMode;
-use super::GitStatusEntry;
 use super::GitTreeDirEntry;
 use super::GitTreeStatusEntry;
-use super::INDENT_GUIDE_LEFT_OFFSET;
-use super::LIST_ITEM_HEIGHT;
 use super::MAX_PANEL_EDITOR_LINES;
 use super::Section;
 use super::SelectionTargetKind;
@@ -126,7 +123,6 @@ use super::SetGroupByStaging;
 use super::SetGroupByStatus;
 use super::SetSortByName;
 use super::SetSortByPath;
-use super::TREE_INDENT;
 use super::ToggleTreeView;
 use super::ViewStagedChanges;
 use super::ViewUnstagedChanges;
@@ -136,8 +132,11 @@ use super::panel_editor_container;
 use super::staging::StageIntent;
 use crate::commit_tooltip;
 use crate::commit_tooltip::CommitTooltip;
-// lint: expect(module_cycle)
 use crate::commit_view::CommitView;
+use crate::file_list::GitStatusEntry;
+use crate::file_list::INDENT_GUIDE_LEFT_OFFSET;
+use crate::file_list::LIST_ITEM_HEIGHT;
+use crate::file_list::TREE_INDENT;
 use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
@@ -318,13 +317,6 @@ fn git_panel_view_options_menu(focus_handle: FocusHandle, window: &mut Window, c
                     })
             })
     })
-}
-
-pub(super) struct GitPanelContextMenu {
-    menu: Entity<ContextMenu>,
-    position: Point<Pixels>,
-    pub(super) target_entry_index: Option<usize>,
-    _subscription: Subscription,
 }
 
 /// Around the commit editor: vertical movement stops there instead of reaching the panel.
@@ -1002,7 +994,6 @@ impl GitPanel {
                             let commit = commit.clone();
                             let repo = active_repository.downgrade();
                             move |_, window, cx| {
-                                // lint: expect(module_cycle)
                                 CommitView::open(
                                     commit.sha.to_string(),
                                     repo.clone(),

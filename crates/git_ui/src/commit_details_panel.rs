@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::mem;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,6 +45,7 @@ use gpui::Task;
 use gpui::UniformListScrollHandle;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui::actions;
 use gpui::anchored;
 use gpui::deferred;
 use gpui::div;
@@ -63,6 +65,9 @@ use project::git_store::CommitFile;
 use project::git_store::Repository;
 use project::git_store::RepositoryId;
 use rustc_hash::FxHashMap;
+use time::OffsetDateTime;
+use time::UtcOffset;
+use time::macros::format_description;
 use ui::Button;
 use ui::ButtonCommon as _;
 use ui::Chip;
@@ -85,17 +90,9 @@ use ui::WithScrollbar as _;
 use ui::h_flex;
 use ui::v_flex;
 
-// lint: expect(module_cycle)
-use crate::git_graph;
-// lint: expect(module_cycle)
-use crate::git_graph::GitGraph;
-// lint: expect(module_cycle)
-use crate::git_graph::ToggleChangedFilesView;
-// lint: expect(module_cycle)
-use crate::git_graph::format_timestamp;
-use crate::git_panel::INDENT_GUIDE_LEFT_OFFSET;
-use crate::git_panel::LIST_ITEM_HEIGHT;
-use crate::git_panel::TREE_INDENT;
+use crate::file_list::INDENT_GUIDE_LEFT_OFFSET;
+use crate::file_list::LIST_ITEM_HEIGHT;
+use crate::file_list::TREE_INDENT;
 use crate::git_status_icon;
 
 const COPIED_STATE_DURATION: Duration = Duration::from_secs(2);
@@ -323,8 +320,7 @@ impl CommitDetailsPanel {
         let highlight = self.search_highlight.clone();
         message.update(cx, |message, cx| {
             let ranges = highlight.map_or_default(|(query, case_sensitive)| {
-                // lint: expect(module_cycle)
-                git_graph::search_match_ranges(message.source(), &query, case_sensitive)
+                search_match_ranges(message.source(), &query, case_sensitive)
             });
             if ranges.is_empty() {
                 message.clear_search_highlights(cx);
@@ -344,7 +340,6 @@ impl CommitDetailsPanel {
             }
             _ => ("Loading…".into(), "".into(), None),
         };
-        // lint: expect(module_cycle)
         let date_string = commit_timestamp.map_or_default(format_timestamp);
         let full_sha: SharedString = sha.to_string().into();
         let short_sha: SharedString = full_sha.chars().take(7).collect::<String>().into();
@@ -395,8 +390,7 @@ impl CommitDetailsPanel {
                 )
                 .children((!self.ref_names.is_empty()).then(|| {
                     h_flex().gap_1().flex_wrap().justify_center().children(self.ref_names.iter().map(|name| {
-                        // lint: expect(module_cycle)
-                        let is_head = GitGraph::is_head_ref(name, head_branch_name.as_ref());
+                        let is_head = is_head_ref(name, head_branch_name.as_ref());
                         let name_for_menu = name.clone();
                         let this = cx.weak_entity();
                         render_ref_chip(
@@ -532,7 +526,6 @@ impl CommitDetailsPanel {
             .toggle_state(is_tree_view)
             .tooltip({
                 let tooltip = if is_tree_view { "Show Flat View" } else { "Show Tree View" };
-                // lint: expect(module_cycle)
                 move |_, cx| Tooltip::for_action(tooltip, &ToggleChangedFilesView, cx)
             })
             .on_click(cx.listener(|this, _, _window, cx| this.toggle_view_mode(cx)));
@@ -704,6 +697,69 @@ fn render_copy_button(
             })
             .detach();
         })
+}
+
+actions!(
+    git_graph,
+    [
+        /// Toggles the selected commit's changed files between flat and tree views.
+        pub(crate) ToggleChangedFilesView,
+    ]
+);
+
+pub(crate) fn format_timestamp(timestamp: i64) -> String {
+    let Ok(datetime) = OffsetDateTime::from_unix_timestamp(timestamp) else {
+        return "Unknown".to_owned();
+    };
+
+    let local_offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
+    let local_datetime = datetime.to_offset(local_offset);
+
+    local_datetime
+        .format(&format_description!(version = 3, "[day] [month repr:short] [year] [hour]:[minute]"))
+        .unwrap_or_default()
+}
+
+/// Byte ranges of non-overlapping `query` occurrences in `text`, matching what
+/// `git log --grep --fixed-strings` searched for.
+pub(crate) fn search_match_ranges(text: &str, query: &str, case_sensitive: bool) -> Vec<Range<usize>> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    if case_sensitive {
+        return text.match_indices(query).map(|(start, matched)| start..start + matched.len()).collect();
+    }
+
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    while let Some(rest) = text.get(start..).filter(|rest| !rest.is_empty()) {
+        if let Some(len) = case_insensitive_prefix_len(rest, query) {
+            ranges.push(start..start + len);
+            start += len;
+        } else {
+            start += rest.chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    ranges
+}
+
+/// Byte length of the prefix of `haystack` that equals `needle` ignoring case.
+fn case_insensitive_prefix_len(haystack: &str, needle: &str) -> Option<usize> {
+    let mut haystack_chars = haystack.char_indices();
+    for needle_char in needle.chars() {
+        let (_, haystack_char) = haystack_chars.next()?;
+        if !haystack_char.to_lowercase().eq(needle_char.to_lowercase()) {
+            return None;
+        }
+    }
+    Some(haystack_chars.next().map_or(haystack.len(), |(index, _)| index))
+}
+
+/// Checks whether a ref name from git's `%D` decoration
+///  format refers to the currently checked-out branch.
+pub(crate) fn is_head_ref(ref_name: &str, head_branch_name: Option<&SharedString>) -> bool {
+    head_branch_name
+        .is_some_and(|head| ref_name == head.as_ref() || ref_name.strip_prefix("HEAD -> ") == Some(head.as_ref()))
 }
 
 pub(crate) fn render_ref_chip(
@@ -1058,17 +1114,23 @@ mod tests {
     use super::FileStatus;
     use super::FxHashMap;
     use super::MarkdownStyle;
+    use super::Range;
     use super::RepoPath;
+    use super::SharedString;
     use super::StatusCode;
     use super::TREE_INDENT;
     use super::TrackedStatus;
     use super::ancestor_dirs;
     use super::build_changed_file_tree_entries;
+    use super::case_insensitive_prefix_len;
     use super::changed_file_row_indent;
     use super::commit_message_style;
     use super::compute_diff_stats;
+    use super::format_timestamp;
+    use super::is_head_ref;
     use super::px;
     use super::revealed_entry_index;
+    use super::search_match_ranges;
 
     fn commit_file(path: &str, old_text: Option<&str>, new_text: Option<&str>) -> CommitFile {
         CommitFile {
@@ -1185,5 +1247,48 @@ mod tests {
     #[test]
     fn commit_message_style_keeps_line_breaks() {
         assert!(commit_message_style(MarkdownStyle::default()).soft_break_as_hard_break);
+    }
+
+    #[test]
+    fn format_timestamp_works() {
+        // Local offset varies, so check the shape: "DD Mon YYYY HH:MM".
+        let formatted = format_timestamp(1_700_000_000);
+        let parts: Vec<&str> = formatted.split(' ').collect();
+        assert_eq!(parts.len(), 4, "{formatted}");
+        assert_eq!(parts[0].len(), 2);
+        assert_eq!(parts[1].len(), 3);
+        assert!(parts[2] == "2023", "{formatted}");
+        assert_eq!(parts[3].len(), 5);
+        assert_eq!(format_timestamp(i64::MAX), "Unknown");
+    }
+
+    #[test]
+    fn search_match_ranges_works() {
+        assert_eq!(search_match_ranges("Fix fix FIX", "fix", true), vec![4..7]);
+        assert_eq!(search_match_ranges("Fix fix FIX", "fix", false), vec![0..3, 4..7, 8..11]);
+        assert_eq!(search_match_ranges("aaaa", "aa", false), vec![0..2, 2..4]);
+        assert_eq!(search_match_ranges("anything", "", false), Vec::<Range<usize>>::new());
+        assert_eq!(search_match_ranges("no match", "xyz", false), Vec::<Range<usize>>::new());
+        // Lowercasing `İ` changes its byte length; ranges must stay in original offsets.
+        assert_eq!(search_match_ranges("İx fix", "fix", false), vec![4..7]);
+        assert_eq!(search_match_ranges("Ünïcode ÜNÏ", "ünï", false), vec![0..5, 10..15]);
+    }
+
+    #[test]
+    fn case_insensitive_prefix_len_works() {
+        assert_eq!(case_insensitive_prefix_len("FooBar", "foo"), Some(3));
+        assert_eq!(case_insensitive_prefix_len("Foo", "foo"), Some(3));
+        assert_eq!(case_insensitive_prefix_len("Fo", "foo"), None);
+        assert_eq!(case_insensitive_prefix_len("Bar", "foo"), None);
+        assert_eq!(case_insensitive_prefix_len("ÄBC", "äb"), Some(3));
+    }
+
+    #[test]
+    fn is_head_ref_works() {
+        let head = Some(SharedString::from("main"));
+        assert!(is_head_ref("main", head.as_ref()));
+        assert!(is_head_ref("HEAD -> main", head.as_ref()));
+        assert!(!is_head_ref("origin/main", head.as_ref()));
+        assert!(!is_head_ref("main", None));
     }
 }

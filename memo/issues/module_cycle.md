@@ -1,7 +1,7 @@
 # Module cycles
 
 `cargo lint` rule `module_cycle`: sibling modules must not use each other in a circle. The sets below still do; each
-was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 926 lines in total. To work on
+was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 904 lines in total. To work on
 one, remove its markers and run `cargo lint`, which then prints the shortest circle.
 
 Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `LspStore`,
@@ -79,32 +79,18 @@ Modules: `actions`, `clipboard`, `code_actions`, `code_context_menus`, `code_len
 
 ## `git_ui`
 
-12 modules, 10 uses marked on 45 lines.
+5 modules, 3 uses marked on 24 lines.
 
-Modules: `commit_context_menu`, `commit_details_panel`, `commit_tooltip`, `commit_view`, `diff_multibuffer`, `git_graph`, `git_panel`, `project_diff`, `revision_semantics`, `solo_diff_view`, `staged_diff`, `unstaged_diff`.
+Modules: `diff_multibuffer`, `git_panel`, `project_diff`, `staged_diff`, `unstaged_diff`.
+
+The panel opens and drives the three diff views, and they ask the panel for its selection, staging state, remote
+button and buffer header controls. Cutting either direction needs actions or events in place of the direct calls.
 
 | From | To | Lines | Items |
 | --- | --- | --- | --- |
-| `commit_details_panel` | `git_graph` | 8 | `GitGraph`, `is_head_ref`, `search_match_ranges`, `ToggleChangedFilesView`, `format_timestamp` |
-| `commit_tooltip` | `commit_view` | 2 | `CommitView`, `open_revealing` |
-| `commit_view` | `git_graph` | 2 | `OpenAtCommit`, `sha`, `repo_id` |
-| `git_panel` | `commit_view` | 2 | `CommitView`, `open` |
-| `git_panel` | `git_graph` | 3 | `open_or_reuse_graph` |
 | `git_panel` | `project_diff` | 12 | `ProjectDiff`, `Diff`, `DeployBranchDiff`, `deploy_at`, `autoscroll`, `move_to_entry` |
-| `git_panel` | `solo_diff_view` | 2 | `open_or_focus`, `SoloDiffView` |
 | `git_panel` | `staged_diff` | 6 | `StagedDiff`, `deploy_at`, `move_to_entry` |
 | `git_panel` | `unstaged_diff` | 6 | `UnstagedDiff`, `deploy_at`, `move_to_entry` |
-| `revision_semantics` | `commit_view` | 2 | `project_file_path` |
-
-## `git_ui::git_panel`
-
-5 modules, 1 use marked on 1 line.
-
-Modules: `commit`, `discard`, `render`, `selection`, `staging`.
-
-| From | To | Lines | Items |
-| --- | --- | --- | --- |
-| `selection` | `render` | 1 | `target_entry_index` |
 
 ## `gpui`
 

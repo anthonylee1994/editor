@@ -84,7 +84,7 @@ use workspace::notifications::NotifyTaskExt as _;
 use workspace::searchable::Direction;
 use workspace::searchable::SearchableItemHandle;
 
-use crate::git_panel::GitStatusEntry;
+use crate::file_list::GitStatusEntry;
 use crate::git_status_icon;
 
 pub(crate) struct SoloDiffView {

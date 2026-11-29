@@ -96,9 +96,6 @@ use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use smallvec::smallvec;
 use theme::AccentColors;
-use time::OffsetDateTime;
-use time::UtcOffset;
-use time::macros::format_description;
 use ui::Button;
 use ui::ButtonCommon as _;
 use ui::ButtonStyle;
@@ -160,8 +157,13 @@ use crate::commit_context_menu::OpenCommitView;
 use crate::commit_context_menu::commit_context_menu;
 use crate::commit_details_panel::CommitDetailsEvent;
 use crate::commit_details_panel::CommitDetailsPanel;
+use crate::commit_details_panel::ToggleChangedFilesView;
+use crate::commit_details_panel::format_timestamp;
+use crate::commit_details_panel::is_head_ref;
 use crate::commit_details_panel::render_ref_chip;
+use crate::commit_details_panel::search_match_ranges;
 use crate::commit_view::CommitView;
+use crate::commit_view::OpenAtCommit;
 use crate::commit_view::open_file_in_project;
 
 const COMMIT_CIRCLE_RADIUS: Pixels = px(4.5);
@@ -295,41 +297,6 @@ impl SearchState {
     }
 }
 
-/// Byte ranges of non-overlapping `query` occurrences in `text`, matching what
-/// `git log --grep --fixed-strings` searched for.
-pub(crate) fn search_match_ranges(text: &str, query: &str, case_sensitive: bool) -> Vec<Range<usize>> {
-    if query.is_empty() {
-        return Vec::new();
-    }
-    if case_sensitive {
-        return text.match_indices(query).map(|(start, matched)| start..start + matched.len()).collect();
-    }
-
-    let mut ranges = Vec::new();
-    let mut start = 0;
-    while let Some(rest) = text.get(start..).filter(|rest| !rest.is_empty()) {
-        if let Some(len) = case_insensitive_prefix_len(rest, query) {
-            ranges.push(start..start + len);
-            start += len;
-        } else {
-            start += rest.chars().next().map_or(1, char::len_utf8);
-        }
-    }
-    ranges
-}
-
-/// Byte length of the prefix of `haystack` that equals `needle` ignoring case.
-fn case_insensitive_prefix_len(haystack: &str, needle: &str) -> Option<usize> {
-    let mut haystack_chars = haystack.char_indices();
-    for needle_char in needle.chars() {
-        let (_, haystack_char) = haystack_chars.next()?;
-        if !haystack_char.to_lowercase().eq(needle_char.to_lowercase()) {
-            return None;
-        }
-    }
-    Some(haystack_chars.next().map_or(haystack.len(), |(index, _)| index))
-}
-
 /// Highlighted prefix of a displayed `sha` when `query` was a commit hash search.
 fn commit_hash_match_range(sha: &str, query: &str) -> Option<Range<usize>> {
     let hash_query = commit_hash_search_query(query)?;
@@ -350,34 +317,10 @@ actions!(
         ScrollUp,
         /// Selects a commit half a page below the current selection.
         ScrollDown,
-        /// Toggles the selected commit's changed files between flat and tree views.
-        pub(crate) ToggleChangedFilesView,
         /// Rereads the repository's refs and reloads the commits.
         pub Refresh,
     ]
 );
-
-/// Opens the Git Graph Tab at a specific commit.
-#[derive(Clone, PartialEq, Eq, gpui::Action)]
-#[action(namespace = git_graph, no_build)]
-pub(crate) struct OpenAtCommit {
-    pub(crate) sha: String,
-    /// The commit's repository; the active repository when omitted.
-    pub(crate) repo_id: Option<u64>,
-}
-
-pub(crate) fn format_timestamp(timestamp: i64) -> String {
-    let Ok(datetime) = OffsetDateTime::from_unix_timestamp(timestamp) else {
-        return "Unknown".to_owned();
-    };
-
-    let local_offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
-    let local_datetime = datetime.to_offset(local_offset);
-
-    local_datetime
-        .format(&format_description!(version = 3, "[day] [month repr:short] [year] [hour]:[minute]"))
-        .unwrap_or_default()
-}
 
 const fn accent_colors_count(accents: &AccentColors) -> usize {
     accents.0.len()
@@ -1117,7 +1060,7 @@ impl RefMenuEntry {
     }
 }
 
-pub(crate) struct GitGraph {
+struct GitGraph {
     focus_handle: FocusHandle,
     search_state: SearchState,
     graph_data: GraphData,
@@ -1587,13 +1530,6 @@ impl GitGraph {
     fn get_repository(&self, cx: &App) -> Option<Entity<Repository>> {
         let git_store = self.git_store.read(cx);
         git_store.repositories().get(&self.repo_id).cloned()
-    }
-
-    /// Checks whether a ref name from git's `%D` decoration
-    ///  format refers to the currently checked-out branch.
-    pub(crate) fn is_head_ref(ref_name: &str, head_branch_name: Option<&SharedString>) -> bool {
-        head_branch_name
-            .is_some_and(|head| ref_name == head.as_ref() || ref_name.strip_prefix("HEAD -> ") == Some(head.as_ref()))
     }
 
     /// Extracts a ref name (branch, remote ref, or tag) from a decoration in
@@ -2948,7 +2884,7 @@ impl GitGraph {
             // plus a "+N" counter, so the gutter stays legible instead of
             // cramming several truncated chips together.
             let (primary_name, is_head) =
-                match ref_names.iter().find(|name| Self::is_head_ref(name.as_ref(), head_branch_name.as_ref())) {
+                match ref_names.iter().find(|name| is_head_ref(name.as_ref(), head_branch_name.as_ref())) {
                     Some(head_ref) => (head_ref.clone(), true),
                     None => match ref_names.first() {
                         Some(first) => (first.clone(), false),
@@ -3589,17 +3525,13 @@ mod tests {
 
     use git::repository::Branch;
 
-    use super::GitGraph;
     use super::LogSource;
-    use super::Range;
     use super::RepoPath;
     use super::RepositoryId;
     use super::SharedString;
     use super::branch_filter_label;
-    use super::case_insensitive_prefix_len;
     use super::commit_graph_repo;
     use super::commit_hash_match_range;
-    use super::format_timestamp;
     use super::graph_data_source;
     use super::history_reveal_path;
     use super::is_repository_graph;
@@ -3607,20 +3539,6 @@ mod tests {
     use super::loaded_index;
     use super::new_commits_label;
     use super::newest_commit_to_select;
-    use super::search_match_ranges;
-
-    #[test]
-    fn format_timestamp_works() {
-        // Local offset varies, so check the shape: "DD Mon YYYY HH:MM".
-        let formatted = format_timestamp(1_700_000_000);
-        let parts: Vec<&str> = formatted.split(' ').collect();
-        assert_eq!(parts.len(), 4, "{formatted}");
-        assert_eq!(parts[0].len(), 2);
-        assert_eq!(parts[1].len(), 3);
-        assert!(parts[2] == "2023", "{formatted}");
-        assert_eq!(parts[3].len(), 5);
-        assert_eq!(format_timestamp(i64::MAX), "Unknown");
-    }
 
     #[test]
     fn history_reveal_path_works() {
@@ -3699,36 +3617,6 @@ mod tests {
         assert_eq!(newest_commit_to_select(Some(2), false, 3), None);
         assert_eq!(newest_commit_to_select(None, true, 3), None);
         assert_eq!(newest_commit_to_select(None, false, 0), None);
-    }
-
-    #[test]
-    fn search_match_ranges_works() {
-        assert_eq!(search_match_ranges("Fix fix FIX", "fix", true), vec![4..7]);
-        assert_eq!(search_match_ranges("Fix fix FIX", "fix", false), vec![0..3, 4..7, 8..11]);
-        assert_eq!(search_match_ranges("aaaa", "aa", false), vec![0..2, 2..4]);
-        assert_eq!(search_match_ranges("anything", "", false), Vec::<Range<usize>>::new());
-        assert_eq!(search_match_ranges("no match", "xyz", false), Vec::<Range<usize>>::new());
-        // Lowercasing `İ` changes its byte length; ranges must stay in original offsets.
-        assert_eq!(search_match_ranges("İx fix", "fix", false), vec![4..7]);
-        assert_eq!(search_match_ranges("Ünïcode ÜNÏ", "ünï", false), vec![0..5, 10..15]);
-    }
-
-    #[test]
-    fn case_insensitive_prefix_len_works() {
-        assert_eq!(case_insensitive_prefix_len("FooBar", "foo"), Some(3));
-        assert_eq!(case_insensitive_prefix_len("Foo", "foo"), Some(3));
-        assert_eq!(case_insensitive_prefix_len("Fo", "foo"), None);
-        assert_eq!(case_insensitive_prefix_len("Bar", "foo"), None);
-        assert_eq!(case_insensitive_prefix_len("ÄBC", "äb"), Some(3));
-    }
-
-    #[test]
-    fn is_head_ref_works() {
-        let head = Some(SharedString::from("main"));
-        assert!(GitGraph::is_head_ref("main", head.as_ref()));
-        assert!(GitGraph::is_head_ref("HEAD -> main", head.as_ref()));
-        assert!(!GitGraph::is_head_ref("origin/main", head.as_ref()));
-        assert!(!GitGraph::is_head_ref("main", None));
     }
 
     #[test]

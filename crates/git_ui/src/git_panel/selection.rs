@@ -16,7 +16,6 @@ use super::FirstEntry;
 use super::GitListEntry;
 use super::GitPanel;
 use super::GitPanelViewMode;
-use super::GitStatusEntry;
 use super::LastEntry;
 use super::NextEntry;
 use super::PreviousEntry;
@@ -24,6 +23,7 @@ use super::Section;
 use super::SelectionTargetKind;
 use super::ToggleFocus;
 use super::TreeKey;
+use crate::file_list::GitStatusEntry;
 use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 // lint: expect(module_cycle)
@@ -789,7 +789,6 @@ impl GitPanel {
     /// Returns the list of entries that are children of the directory where the
     /// context menu is deployed, if deployed.
     pub(super) fn directory_context_descendants(&self) -> Option<&[GitStatusEntry]> {
-        // lint: expect(module_cycle)
         let entry_index = self.context_menu.as_ref()?.target_entry_index?;
         self.directory_descendants(entry_index)
     }

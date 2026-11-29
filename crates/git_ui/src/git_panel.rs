@@ -25,7 +25,6 @@ use git::repository::GitCommitTemplate;
 use git::repository::LogSource;
 use git::stash::GitStash;
 use git::status::DiffStat;
-use git::status::FileStatus;
 use git::status::StageStatus;
 use git_ui_core::notifications::show_error_toast;
 use gpui::AbsoluteLength;
@@ -44,8 +43,8 @@ use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::KeyContext;
 use gpui::Pixels;
+use gpui::Point;
 use gpui::PromptLevel;
-use gpui::Rems;
 use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
@@ -56,7 +55,6 @@ use gpui::WeakEntity;
 use gpui::Window;
 use gpui::actions;
 use gpui::px;
-use gpui::rems;
 use gpui_shared_string::SharedString;
 use gpui_util::ResultExt as _;
 use itertools::Itertools as _;
@@ -91,14 +89,13 @@ use workspace::dock::PanelEvent;
 use workspace::dock::SIDEBAR_MIN_WIDTH;
 use workspace::notifications::NotifyTaskExt as _;
 
-// lint: expect(module_cycle)
+use crate::file_list::GitStatusEntry;
 use crate::git_graph;
 use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 // lint: expect(module_cycle)
 use crate::project_diff::ProjectDiff;
-// lint: expect(module_cycle)
 use crate::solo_diff_view::SoloDiffView;
 // lint: expect(module_cycle)
 use crate::staged_diff::StagedDiff;
@@ -113,7 +110,6 @@ mod selection;
 mod staging;
 mod stash;
 
-use render::GitPanelContextMenu;
 use selection::MarkRangeGesture;
 use staging::BulkStaging;
 use staging::StageIntent;
@@ -123,12 +119,6 @@ const UPDATE_DEBOUNCE: Duration = Duration::from_millis(50);
 const DEFAULT_WIDTH: Pixels = px(360.0);
 /// Initial branch for `git init` when git has no `init.defaultBranch`.
 const FALLBACK_BRANCH_NAME: &str = "main";
-// TODO: We should revise this part. It seems the indentation width is not aligned with the one in project panel
-pub(crate) const TREE_INDENT: f32 = 16.0;
-// Horizontal offset that aligns the tree indent guides with the row icon column.
-pub(crate) const INDENT_GUIDE_LEFT_OFFSET: Pixels = px(19.);
-/// Changed-file row height, shared with the Git History changed files list.
-pub(crate) const LIST_ITEM_HEIGHT: Rems = rems(1.75);
 
 actions!(
     git_panel,
@@ -543,22 +533,11 @@ struct TreeNode {
     files: Vec<GitStatusEntry>,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub(crate) struct GitStatusEntry {
-    pub(crate) repo_path: RepoPath,
-    pub(crate) status: FileStatus,
-    pub(crate) staging: StageStatus,
-    pub(crate) diff_stat: Option<DiffStat>,
-}
-
-impl GitStatusEntry {
-    fn display_name(&self) -> String {
-        self.repo_path.file_name().map_or_else(|| self.repo_path.display().to_owned(), |name| name.to_owned())
-    }
-
-    fn parent_dir(&self) -> Option<String> {
-        self.repo_path.parent().map(|parent| parent.display().to_owned())
-    }
+struct GitPanelContextMenu {
+    menu: Entity<ContextMenu>,
+    position: Point<Pixels>,
+    target_entry_index: Option<usize>,
+    _subscription: Subscription,
 }
 
 pub struct GitPanel {
@@ -893,7 +872,6 @@ impl GitPanel {
             return;
         };
         for entry in self.effective_status_entries() {
-            // lint: expect(module_cycle)
             SoloDiffView::open_or_focus(entry, repository.clone(), self.workspace.clone(), window, cx)
                 .detach_and_notify_err(self.workspace.clone(), window, cx);
         }
@@ -932,7 +910,6 @@ impl GitPanel {
             let repository_id = repository.read(cx).id;
             self.workspace
                 .update(cx, |workspace, cx| {
-                    // lint: expect(module_cycle)
                     git_graph::open_or_reuse_graph(
                         workspace,
                         repository_id,
@@ -954,7 +931,6 @@ impl GitPanel {
             .update(cx, |workspace, cx| {
                 for entry in entries {
                     if !entry.status.is_created() {
-                        // lint: expect(module_cycle)
                         git_graph::open_or_reuse_graph(
                             workspace,
                             repository_id,

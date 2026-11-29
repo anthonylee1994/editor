@@ -83,8 +83,8 @@ use workspace::notifications::DetachAndPromptErr as _;
 use workspace::notifications::NotifyTaskExt as _;
 
 use crate::commit_view::CommitView;
+use crate::file_list::GitStatusEntry;
 use crate::git_panel::GitPanel;
-use crate::git_panel::GitStatusEntry;
 use crate::git_panel::RemoteOperationKind;
 use crate::solo_diff_view::SoloDiffView;
 use crate::text_diff_view::TextDiffView;
@@ -97,6 +97,7 @@ mod commit_tooltip;
 pub mod commit_view;
 mod conflict_view;
 mod diff_multibuffer;
+mod file_list;
 pub mod git_graph;
 pub mod git_panel;
 mod git_panel_view_options;

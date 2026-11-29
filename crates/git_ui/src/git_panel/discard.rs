@@ -13,9 +13,9 @@ use util::markdown::MarkdownInlineCode;
 use workspace::notifications::DetachAndPromptErr as _;
 
 use super::GitPanel;
-use super::GitStatusEntry;
 use super::SelectionTargetKind;
 use super::prompt;
+use crate::file_list::GitStatusEntry;
 
 #[derive(strum::EnumIter, strum::VariantNames)]
 #[strum(serialize_all = "title_case")]

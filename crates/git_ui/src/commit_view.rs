@@ -27,6 +27,7 @@ use git::repository::CommitDetails;
 use git::status::FileStatus;
 use git::status::StatusCode;
 use git::status::TrackedStatus;
+use git_ui_core::notifications::show_error_toast;
 use gpui::AnyView;
 use gpui::App;
 use gpui::AppContext as _;
@@ -63,6 +64,7 @@ use language::WorktreeId;
 use multi_buffer::EXCERPT_CONTEXT_LINES;
 use multi_buffer::MultiBuffer;
 use multi_buffer::PathKey;
+use notifications::status_toast::StatusToast;
 use path::rel_path::RelPath;
 use project::Project;
 use project::ProjectPath;
@@ -87,6 +89,7 @@ use ui::Disableable as _;
 use ui::Divider;
 use ui::Icon;
 use ui::IconButton;
+use ui::IconSize;
 use ui::Label;
 use ui::LabelCommon as _;
 use ui::LabelSize;
@@ -113,11 +116,8 @@ use workspace::searchable::SearchableItemHandle;
 
 use crate::commit_details_panel::CommitDetailsEvent;
 use crate::commit_details_panel::CommitDetailsPanel;
-use crate::commit_tooltip;
-// lint: expect(module_cycle)
-use crate::git_graph::OpenAtCommit;
-use crate::git_panel::GitPanel;
 use crate::revision_semantics::RevisionSemanticsProvider;
+use crate::revision_semantics::project_file_path;
 
 actions!(
     git,
@@ -181,17 +181,53 @@ pub(crate) fn worktree_id_for_repo_path(
         .or_else(|| project.worktrees(cx).next().map(|worktree| worktree.read(cx).id()))
 }
 
-/// The project path of `repo_path` while it is still a file in the project.
-pub(crate) fn project_file_path(
-    project: &Entity<Project>,
-    repository: &Entity<Repository>,
-    repo_path: &RepoPath,
-    cx: &App,
-) -> Option<ProjectPath> {
-    repository
-        .read(cx)
-        .repo_path_to_project_path(repo_path, cx)
-        .filter(|project_path| project.read(cx).entry_for_path(project_path, cx).is_some_and(|entry| entry.is_file()))
+/// Opens the Git Graph Tab at a specific commit.
+#[derive(Clone, PartialEq, Eq, gpui::Action)]
+#[action(namespace = git_graph, no_build)]
+pub(crate) struct OpenAtCommit {
+    pub(crate) sha: String,
+    /// The commit's repository; the active repository when omitted.
+    pub(crate) repo_id: Option<u64>,
+}
+
+pub(crate) fn fetch_unshallow(
+    repository: Entity<Repository>,
+    workspace: WeakEntity<Workspace>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Task<Result<()>> {
+    if repository.read(cx).unshallow_state() != UnshallowState::Idle {
+        return Task::ready(Ok(()));
+    }
+    let fetch = repository.update(cx, |repository, cx| repository.fetch_unshallow(cx));
+    window.refresh();
+    window.spawn(cx, async move |cx| {
+        let result = match fetch.await {
+            Ok(result) => result,
+            Err(canceled) => Err(anyhow::Error::from(canceled)),
+        };
+        cx.update(|window, cx| {
+            window.refresh();
+            let Some(workspace) = workspace.upgrade() else {
+                return Ok(());
+            };
+            match result {
+                Ok(_) => {
+                    workspace.update(cx, |workspace, cx| {
+                        let toast = StatusToast::new("Fetched the missing commit history", cx, |this, _| {
+                            this.icon(Icon::new(IconName::GitBranch).size(IconSize::Small).color(Color::Muted))
+                        });
+                        workspace.toggle_status_toast(toast, cx);
+                    });
+                    Ok(())
+                }
+                Err(error) => {
+                    show_error_toast(workspace, "fetch --unshallow", error, cx);
+                    Err(anyhow::anyhow!("git fetch --unshallow failed"))
+                }
+            }
+        })?
+    })
 }
 
 /// Opens the project file at `repo_path`, or shows a toast when the commit's
@@ -729,7 +765,7 @@ impl CommitView {
                                     "Run `git fetch --unshallow` to download the full history, then show this commit's changes.",
                                 ))
                                 .on_click(move |_, window, cx| {
-                                    let fetch = commit_tooltip::fetch_unshallow(
+                                    let fetch = fetch_unshallow(
                                         repository.clone(),
                                         workspace.clone(),
                                         window,
@@ -1073,10 +1109,7 @@ impl CommitView {
                     return Ok(());
                 };
 
-                let repo = workspace.update(cx, |workspace, cx| {
-                    let p = workspace.panel::<GitPanel>(cx)?;
-                    p.read(cx).active_repository.clone()
-                });
+                let repo = workspace.update(cx, |workspace, cx| workspace.project().read(cx).active_repository(cx));
 
                 let Some(repo) = repo else {
                     return Ok(());
@@ -1433,7 +1466,6 @@ impl Render for CommitViewToolbar {
                         .tooltip(Tooltip::text("Show in Git History"))
                         .on_click(move |_, window, cx| {
                             window.dispatch_action(
-                                // lint: expect(module_cycle)
                                 Box::new(OpenAtCommit { sha: sha_for_graph.clone(), repo_id: Some(repo_id_for_graph) }),
                                 cx,
                             );

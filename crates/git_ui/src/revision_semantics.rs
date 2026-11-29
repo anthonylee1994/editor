@@ -50,8 +50,18 @@ use text::OffsetRangeExt as _;
 use text::ToOffset as _;
 use text::ToPoint as _;
 
-// lint: expect(module_cycle)
-use crate::commit_view::project_file_path;
+/// The project path of `repo_path` while it is still a file in the project.
+pub(crate) fn project_file_path(
+    project: &Entity<Project>,
+    repository: &Entity<Repository>,
+    repo_path: &RepoPath,
+    cx: &App,
+) -> Option<ProjectPath> {
+    repository
+        .read(cx)
+        .repo_path_to_project_path(repo_path, cx)
+        .filter(|project_path| project.read(cx).entry_for_path(project_path, cx).is_some_and(|entry| entry.is_file()))
+}
 
 /// The project's semantics for a commit's file revisions, in its diff and
 /// revision tabs, with definitions looked up through each revision's file in
@@ -79,7 +89,6 @@ impl RevisionSemanticsProvider {
         let file = revision.read(cx).file()?;
         let project = self.project.upgrade()?;
         let repository = self.repository.upgrade()?;
-        // lint: expect(module_cycle)
         project_file_path(&project, &repository, &RepoPath::from_rel_path(file.path()), cx)
     }
 

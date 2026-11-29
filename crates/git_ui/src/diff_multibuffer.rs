@@ -75,8 +75,8 @@ use workspace::item::Item as _;
 use workspace::item::SaveOptions;
 
 use crate::conflict_view;
+use crate::file_list::GitStatusEntry;
 use crate::git_panel::GitPanel;
-use crate::git_panel::GitStatusEntry;
 use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;

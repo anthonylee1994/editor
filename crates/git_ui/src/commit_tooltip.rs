@@ -1,10 +1,8 @@
-use anyhow::Result;
 use editor::hover_markdown_style;
 use git::RepoPath;
 use git::blame::BlameEntry;
 use git::commit::ParsedCommitMessage;
 use git::repository::CommitSummary;
-use git_ui_core::notifications::show_error_toast;
 use gpui::App;
 use gpui::AppContext as _;
 use gpui::Context;
@@ -19,7 +17,6 @@ use gpui::Render;
 use gpui::ScrollHandle;
 use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
-use gpui::Task;
 use gpui::TaskExt as _;
 use gpui::WeakEntity;
 use gpui::Window;
@@ -30,7 +27,6 @@ use gpui_shared_string::SharedString;
 use icons::IconName;
 use markdown::Markdown;
 use markdown::MarkdownElement;
-use notifications::status_toast::StatusToast;
 use project::git_store::Repository;
 use project::git_store::UnshallowState;
 use time::OffsetDateTime;
@@ -57,8 +53,8 @@ use ui::tooltip_container;
 use ui::v_flex;
 use workspace::Workspace;
 
-// lint: expect(module_cycle)
 use crate::commit_view::CommitView;
+use crate::commit_view::fetch_unshallow;
 
 #[derive(Clone, Debug)]
 pub(crate) struct CommitDetails {
@@ -277,7 +273,6 @@ impl Render for CommitTooltip {
                                                         .color(Color::Muted),
                                                 )
                                                 .on_click(move |_, window, cx| {
-                                                    // lint: expect(module_cycle)
                                                     CommitView::open_revealing(
                                                         commit_summary.sha.to_string(),
                                                         repo.downgrade(),
@@ -369,46 +364,6 @@ fn shallow_boundary_notice(
                         ),
             ),
     )
-}
-
-pub(crate) fn fetch_unshallow(
-    repository: Entity<Repository>,
-    workspace: WeakEntity<Workspace>,
-    window: &mut Window,
-    cx: &mut App,
-) -> Task<Result<()>> {
-    if repository.read(cx).unshallow_state() != UnshallowState::Idle {
-        return Task::ready(Ok(()));
-    }
-    let fetch = repository.update(cx, |repository, cx| repository.fetch_unshallow(cx));
-    window.refresh();
-    window.spawn(cx, async move |cx| {
-        let result = match fetch.await {
-            Ok(result) => result,
-            Err(canceled) => Err(anyhow::Error::from(canceled)),
-        };
-        cx.update(|window, cx| {
-            window.refresh();
-            let Some(workspace) = workspace.upgrade() else {
-                return Ok(());
-            };
-            match result {
-                Ok(_) => {
-                    workspace.update(cx, |workspace, cx| {
-                        let toast = StatusToast::new("Fetched the missing commit history", cx, |this, _| {
-                            this.icon(Icon::new(IconName::GitBranch).size(IconSize::Small).color(Color::Muted))
-                        });
-                        workspace.toggle_status_toast(toast, cx);
-                    });
-                    Ok(())
-                }
-                Err(error) => {
-                    show_error_toast(workspace, "fetch --unshallow", error, cx);
-                    Err(anyhow::anyhow!("git fetch --unshallow failed"))
-                }
-            }
-        })?
-    })
 }
 
 #[cfg(test)]

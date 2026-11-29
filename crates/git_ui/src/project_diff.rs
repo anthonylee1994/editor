@@ -75,9 +75,9 @@ use workspace::item::SaveOptions;
 use workspace::searchable::SearchableItemHandle;
 
 use crate::diff_multibuffer::DiffMultibuffer;
+use crate::file_list::GitStatusEntry;
 use crate::git_panel::GitPanel;
 use crate::git_panel::GitPanelAddon;
-use crate::git_panel::GitStatusEntry;
 use crate::staged_diff::StagedDiff;
 use crate::unstaged_diff::UnstagedDiff;
 

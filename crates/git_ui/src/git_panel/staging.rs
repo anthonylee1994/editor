@@ -16,11 +16,11 @@ use super::GitHeaderEntry;
 use super::GitListEntry;
 use super::GitPanel;
 use super::GitPanelViewMode;
-use super::GitStatusEntry;
 use super::GitTreeDirEntry;
 use super::GitTreeStatusEntry;
 use super::Section;
 use super::SelectionTargetKind;
+use crate::file_list::GitStatusEntry;
 
 /// What clicking a staging control should do.
 ///
