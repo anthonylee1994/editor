@@ -654,7 +654,7 @@ impl Editor {
     }
 
     pub(crate) fn sort_lines_by_length(&mut self, _: &SortLinesByLength, window: &mut Window, cx: &mut Context<Self>) {
-        self.manipulate_immutable_lines(window, cx, |lines| lines.sort_by_key(|&line| line.chars().count()));
+        self.manipulate_immutable_lines(window, cx, |lines| sort_by_length(lines));
     }
 
     pub(crate) fn sort_lines_case_insensitive(
@@ -663,7 +663,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.manipulate_immutable_lines(window, cx, |lines| lines.sort_by_key(|line| line.to_lowercase()));
+        self.manipulate_immutable_lines(window, cx, |lines| sort_case_insensitive(lines));
     }
 
     pub(crate) fn unique_lines_case_insensitive(
@@ -1306,4 +1306,32 @@ struct LineManipulationResult {
     new_text: String,
     line_count_before: usize,
     line_count_after: usize,
+}
+
+fn sort_by_length(lines: &mut [&str]) {
+    lines.sort_by_cached_key(|&line| line.chars().count());
+}
+
+fn sort_case_insensitive(lines: &mut [&str]) {
+    lines.sort_by_cached_key(|line| line.to_lowercase());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sort_by_length;
+    use super::sort_case_insensitive;
+
+    #[test]
+    fn sort_by_length_counts_chars_and_keeps_ties_in_order() {
+        let mut lines = vec!["ccc", "éé", "b", "aa", ""];
+        sort_by_length(&mut lines);
+        assert_eq!(lines, ["", "b", "éé", "aa", "ccc"]);
+    }
+
+    #[test]
+    fn sort_case_insensitive_keeps_ties_in_order() {
+        let mut lines = vec!["b", "B", "a", "C", "A"];
+        sort_case_insensitive(&mut lines);
+        assert_eq!(lines, ["a", "A", "b", "B", "C"]);
+    }
 }
