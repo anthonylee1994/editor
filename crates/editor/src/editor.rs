@@ -134,7 +134,6 @@ pub(crate) use actions::ExpandMacroRecursively;
 pub(crate) use actions::FindAllReferences;
 pub(crate) use actions::FindNextMatch;
 pub(crate) use actions::FindPreviousMatch;
-pub(crate) use actions::FoldAtLevel;
 pub(crate) use actions::FoldRecursive;
 pub(crate) use actions::FoldSelectedRanges;
 pub(crate) use actions::GoToDefinition;

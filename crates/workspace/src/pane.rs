@@ -207,66 +207,65 @@ pub(crate) async fn confirm_close_running_items(
 const RUNNING_PROCESS_MESSAGE: &str = "A process is still running in the following terminals. Close them anyway?";
 
 /// Activates a specific item in the pane by its index.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane, no_build)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct ActivateItem(pub usize);
+gpui::action!(pane, ActivateItem, no_build);
 
 /// Closes the currently active item in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct CloseActiveItem {
     pub save_intent: Option<SaveIntent>,
     pub close_pinned: bool,
 }
+gpui::action!(pane, CloseActiveItem);
 
 /// Closes all inactive items in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct CloseOtherItems {
     pub save_intent: Option<SaveIntent>,
     pub close_pinned: bool,
 }
+gpui::action!(pane, CloseOtherItems);
 
 /// Closes all multibuffers in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct CloseMultibufferItems {
     save_intent: Option<SaveIntent>,
     close_pinned: bool,
 }
+gpui::action!(pane, CloseMultibufferItems);
 
 /// Closes all items in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub(crate) struct CloseAllItems {
     pub(crate) save_intent: Option<SaveIntent>,
     pub(crate) close_pinned: bool,
 }
+gpui::action!(pane, CloseAllItems);
 
 /// Closes all items to the right of the current item.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct CloseItemsToTheRight {
     close_pinned: bool,
 }
+gpui::action!(pane, CloseItemsToTheRight);
 
 /// Closes all items to the left of the current item.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct CloseItemsToTheLeft {
     close_pinned: bool,
 }
+gpui::action!(pane, CloseItemsToTheLeft);
 
 /// Reveals the current item in the project panel.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct RevealInProjectPanel {
     entry_id: Option<u64>,
 }
+gpui::action!(pane, RevealInProjectPanel);
 
 /// Opens the search interface with the specified configuration.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct DeploySearch {
     pub replace_enabled: bool,
     pub included_files: Option<String>,
@@ -277,6 +276,7 @@ pub struct DeploySearch {
     pub whole_word: Option<bool>,
     pub include_ignored: Option<bool>,
 }
+gpui::action!(pane, DeploySearch);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum SplitMode {
@@ -289,54 +289,54 @@ pub enum SplitMode {
 }
 
 /// Splits the pane to the left.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SplitLeft {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitLeft);
 
 /// Splits the pane to the right.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SplitRight {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitRight);
 
 /// Splits the pane upward.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SplitUp {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitUp);
 
 /// Splits the pane downward.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SplitDown {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitDown);
 
 /// Splits the pane horizontally.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct SplitHorizontal {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitHorizontal);
 
 /// Splits the pane vertically.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct SplitVertical {
     mode: SplitMode,
 }
+gpui::action!(pane, SplitVertical);
 
 /// Activates the previous item in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ActivatePreviousItem {
     /// Whether to wrap from the first item to the last item.
     pub(crate) wrap_around: bool,
 }
+gpui::action!(pane, ActivatePreviousItem);
 
 impl Default for ActivatePreviousItem {
     fn default() -> Self {
@@ -345,12 +345,12 @@ impl Default for ActivatePreviousItem {
 }
 
 /// Activates the next item in the pane.
-#[derive(Clone, PartialEq, Eq, Debug, Action)]
-#[action(namespace = pane)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ActivateNextItem {
     /// Whether to wrap from the last item to the first item.
     pub(crate) wrap_around: bool,
 }
+gpui::action!(pane, ActivateNextItem);
 
 impl Default for ActivateNextItem {
     fn default() -> Self {
@@ -3129,7 +3129,7 @@ fn empty_pane_hints(hints: EmptyPaneHints) -> Vec<(&'static str, &'static str, I
         EmptyPaneHints::Files => vec![
             ("empty-pane-new-file", "New File", IconName::Plus, NewFile.boxed_clone()),
             ("empty-pane-open-file", "Open File", IconName::FolderOpen, Open::DEFAULT.boxed_clone()),
-            ("empty-pane-go-to-file", "Go to File", IconName::MagnifyingGlass, ToggleFinder::default().boxed_clone()),
+            ("empty-pane-go-to-file", "Go to File", IconName::MagnifyingGlass, ToggleFinder.boxed_clone()),
             command_palette,
         ],
         EmptyPaneHints::Terminal => vec![

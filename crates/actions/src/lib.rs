@@ -1,4 +1,3 @@
-use gpui::Action;
 use gpui::actions;
 
 actions!(
@@ -72,7 +71,7 @@ pub mod command_palette {
 }
 
 pub mod search {
-    use gpui::Action;
+
     use gpui::actions;
 
     /// Opens a new project search filtered down to the given directory.
@@ -80,11 +79,11 @@ pub mod search {
     /// An internal forwarding action: the user-facing, keybindable entry
     /// point is `project_panel::NewSearchInDirectory`, which resolves the
     /// selected directory and dispatches this action with it.
-    #[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-    #[action(namespace = search, no_build, no_register)]
+    #[derive(Clone, Default, PartialEq, Eq)]
     pub struct NewSearchInDirectory {
         pub directory: String,
     }
+    gpui::action!(search, NewSearchInDirectory, no_build, no_register);
 
     actions!(
         search,
@@ -103,17 +102,17 @@ pub mod search {
     );
 }
 pub mod buffer_search {
-    use gpui::Action;
+
     use gpui::actions;
 
     /// Opens the buffer search interface with the specified configuration.
-    #[derive(PartialEq, Eq, Clone, Action)]
-    #[action(namespace = buffer_search)]
+    #[derive(PartialEq, Eq, Clone)]
     pub struct Deploy {
         pub focus: bool,
         pub replace_enabled: bool,
         pub selection_search_enabled: bool,
     }
+    gpui::action!(buffer_search, Deploy);
 
     impl Default for Deploy {
         fn default() -> Deploy {
@@ -146,11 +145,11 @@ pub mod buffer_search {
     );
 }
 /// Opens the recent projects interface.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = projects)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct OpenRecent {
     pub create_new_window: Option<bool>,
 }
+gpui::action!(projects, OpenRecent);
 
 pub mod menu {
     use gpui::actions;

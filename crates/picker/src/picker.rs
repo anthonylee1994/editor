@@ -15,7 +15,6 @@ use editor::EditorEvent;
 use editor::SelectionEffects;
 use editor::actions::SelectAll;
 use editor::scroll::Autoscroll;
-use gpui::Action;
 use gpui::AnyElement;
 use gpui::App;
 use gpui::Bounds;
@@ -103,11 +102,11 @@ actions!(
 
 /// ConfirmInput is an alternative editor action which - instead of selecting active picker entry - treats pickers editor input literally,
 /// performing some kind of action on it.
-#[derive(Clone, PartialEq, Eq, Default, Action)]
-#[action(namespace = picker, no_build)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct ConfirmInput {
     pub secondary: bool,
 }
+gpui::action!(picker, ConfirmInput, no_build);
 
 struct PendingUpdateMatches {
     delegate_update_matches: Option<Task<()>>,

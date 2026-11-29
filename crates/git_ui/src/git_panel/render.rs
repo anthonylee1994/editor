@@ -142,9 +142,9 @@ use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 use crate::git_status_icon;
 // lint: expect(module_cycle)
-use crate::project_diff::DeployBranchDiff;
-// lint: expect(module_cycle)
 use crate::project_diff::Diff;
+// lint: expect(module_cycle)
+use crate::project_diff::DiffBranch;
 use crate::render_remote_button;
 
 /// Label of the context-menu entry that reverts the selection. Untracked
@@ -1058,7 +1058,7 @@ impl GitPanel {
                         .on_click(move |_, _, cx| {
                             cx.defer(move |cx| {
                                 // lint: expect(module_cycle)
-                                cx.dispatch_action(&DeployBranchDiff);
+                                cx.dispatch_action(&DiffBranch);
                             });
                         }),
                 )

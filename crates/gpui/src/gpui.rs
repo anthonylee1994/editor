@@ -46,7 +46,6 @@ mod window;
 
 use std::any::Any;
 
-// lint: expect(foreign_reexport)
 pub use action::Action;
 pub(crate) use action::ActionRegistry;
 pub use action::MacroActionData;
@@ -246,7 +245,7 @@ pub use interactive::PressureStage;
 pub use interactive::ScrollDelta;
 pub use interactive::ScrollWheelEvent;
 pub use interactive::TouchPhase;
-// used by the action derive macro expansion in other crates
+// used by the `action!` macro expansion in other crates
 #[doc(hidden)]
 pub use inventory;
 use key_dispatch::DispatchNodeId;

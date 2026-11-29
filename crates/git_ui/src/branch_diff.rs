@@ -64,7 +64,7 @@ use workspace::searchable::SearchableItemHandle;
 use crate::branch_picker;
 use crate::diff_multibuffer::DiffMultibuffer;
 use crate::project_diff::CompareWithBranch;
-use crate::project_diff::DeployBranchDiff;
+use crate::project_diff::DiffBranch;
 use crate::project_diff::ProjectDiff;
 
 /// The workspace item for a branch (merge-base) diff: "Changes since {branch}".
@@ -94,7 +94,7 @@ impl Addon for BranchDiffAddon {
 
 impl BranchDiff {
     pub(crate) fn register(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
-        workspace_actions.register_action(|workspace, _: &DeployBranchDiff, window, cx| {
+        workspace_actions.register_action(|workspace, _: &DiffBranch, window, cx| {
             Self::deploy_branch_diff(workspace, window, cx);
         });
         workspace_actions.register_action(Self::compare_with_branch);

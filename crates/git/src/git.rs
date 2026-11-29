@@ -16,7 +16,6 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use anyhow::Result;
-use gpui::Action;
 use gpui::actions;
 pub use repo_path::RepoPath;
 pub use repository::RemoteCommandOutput;
@@ -185,47 +184,47 @@ pub enum NewWorktreeBranchTarget {
 
 /// Creates a new git worktree and switches the workspace to it.
 /// Dispatched by the unified worktree picker when the user selects a "Create new worktree" entry.
-#[derive(Clone, Debug, PartialEq, Eq, Action)]
-#[action(namespace = git, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CreateWorktree {
     /// When this is None, ed will randomly generate a worktree name.
     pub worktree_name: Option<String>,
     pub branch_target: NewWorktreeBranchTarget,
 }
+gpui::action!(git, CreateWorktree, no_build);
 
 /// Switches the workspace to an existing linked worktree.
 /// Dispatched by the unified worktree picker when the user selects an existing worktree.
-#[derive(Clone, Debug, PartialEq, Eq, Action)]
-#[action(namespace = git, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SwitchWorktree {
     pub path: PathBuf,
     pub display_name: String,
 }
+gpui::action!(git, SwitchWorktree, no_build);
 
 /// Opens an existing worktree in a new window.
 /// Dispatched by the worktree picker's "Open in New Window" button.
-#[derive(Clone, Debug, PartialEq, Eq, Action)]
-#[action(namespace = git, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OpenWorktreeInNewWindow {
     pub path: PathBuf,
 }
+gpui::action!(git, OpenWorktreeInNewWindow, no_build);
 
 /// Renames a git branch.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-#[action(namespace = git)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct RenameBranch {
     /// The branch to rename.
     ///
     /// Default: the current branch.
     branch: Option<String>,
 }
+gpui::action!(git, RenameBranch);
 
 /// Restores a file to its last committed state, discarding local changes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-#[action(namespace = git)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct RestoreFile {
     pub skip_prompt: bool,
 }
+gpui::action!(git, RestoreFile);
 
 /// The length of a Git short SHA.
 pub const SHORT_SHA_LENGTH: usize = 7;

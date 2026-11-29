@@ -241,13 +241,13 @@ pub trait TerminalProvider {
 }
 
 /// Opens a file or directory.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Open {
     /// When true, opens in a new window. When false, replaces the current
     /// window's workspace. When omitted, uses `default_open_behavior`.
     pub create_new_window: Option<bool>,
 }
+gpui::action!(workspace, Open);
 
 impl Open {
     const DEFAULT: Self = Self { create_new_window: None };
@@ -369,17 +369,17 @@ actions!(
 );
 
 /// Activates a specific pane by its index.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ActivatePane(pub usize);
+gpui::action!(workspace, ActivatePane, no_build);
 
 /// Moves an item to a specific pane by index.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MoveItemToPane {
     pub destination: usize,
     pub focus: bool,
 }
+gpui::action!(workspace, MoveItemToPane);
 
 impl Default for MoveItemToPane {
     fn default() -> MoveItemToPane {
@@ -388,12 +388,12 @@ impl Default for MoveItemToPane {
 }
 
 /// Moves an item to a pane in the specified direction.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MoveItemToPaneInDirection {
     pub direction: SplitDirection,
     pub focus: bool,
 }
+gpui::action!(workspace, MoveItemToPaneInDirection);
 
 impl Default for MoveItemToPaneInDirection {
     fn default() -> MoveItemToPaneInDirection {
@@ -402,100 +402,100 @@ impl Default for MoveItemToPaneInDirection {
 }
 
 /// Creates a new file in a split of the desired direction.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct NewFileSplit(pub SplitDirection);
+gpui::action!(workspace, NewFileSplit, no_build);
 
 /// Saves all open files in the workspace.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SaveAll {
     pub save_intent: Option<SaveIntent>,
 }
+gpui::action!(workspace, SaveAll);
 
 /// Saves the current file with the specified options.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct Save {
     pub save_intent: Option<SaveIntent>,
 }
+gpui::action!(workspace, Save);
 
 /// Moves Focus to the central panes in the workspace.
-#[derive(Clone, Debug, PartialEq, Eq, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct FocusCenterPane;
+gpui::action!(workspace, FocusCenterPane);
 
 ///  Closes all items and panes in the workspace.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct CloseAllItemsAndPanes {
     save_intent: Option<SaveIntent>,
 }
+gpui::action!(workspace, CloseAllItemsAndPanes);
 
 /// Closes all inactive tabs and panes in the workspace.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct CloseInactiveTabsAndPanes {
     save_intent: Option<SaveIntent>,
 }
+gpui::action!(workspace, CloseInactiveTabsAndPanes);
 
 /// Closes the active item across all panes.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 struct CloseItemInAllPanes {
     save_intent: Option<SaveIntent>,
     close_pinned: bool,
 }
+gpui::action!(workspace, CloseItemInAllPanes);
 
 /// Sends a sequence of keystrokes to the active element.
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 struct SendKeystrokes(String);
+gpui::action!(workspace, SendKeystrokes, no_build);
 
-/// Toggles the finder.
-#[derive(Default, PartialEq, Eq, Clone, Action)]
-#[action(namespace = finder, name = "Toggle")]
-pub struct ToggleFinder {
-    pub separate_history: bool,
-    pub include_ignored: Option<bool>,
-}
+actions!(
+    finder,
+    [
+        /// Toggles the finder.
+        pub ToggleFinder
+    ]
+);
 
 /// Opens a new terminal.
-#[derive(Default, PartialEq, Eq, Clone, Action)]
-#[action(namespace = workspace)]
+#[derive(Default, PartialEq, Eq, Clone)]
 pub struct NewTerminal;
+gpui::action!(workspace, NewTerminal);
 
 /// Increases size of a currently focused dock by a given amount of pixels.
-#[derive(Clone, PartialEq, Eq, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct IncreaseActiveDockSize {
     /// For 0px parameter, uses UI font size value.
     pub px: u32,
 }
+gpui::action!(workspace, IncreaseActiveDockSize);
 
 /// Decreases size of a currently focused dock by a given amount of pixels.
-#[derive(Clone, PartialEq, Eq, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct DecreaseActiveDockSize {
     /// For 0px parameter, uses UI font size value.
     pub px: u32,
 }
+gpui::action!(workspace, DecreaseActiveDockSize);
 
 /// Increases size of all currently visible docks uniformly, by a given amount of pixels.
-#[derive(Clone, PartialEq, Eq, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct IncreaseOpenDocksSize {
     /// For 0px parameter, uses UI font size value.
     pub px: u32,
 }
+gpui::action!(workspace, IncreaseOpenDocksSize);
 
 /// Decreases size of all currently visible docks uniformly, by a given amount of pixels.
-#[derive(Clone, PartialEq, Eq, Default, Action)]
-#[action(namespace = workspace)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct DecreaseOpenDocksSize {
     /// For 0px parameter, uses UI font size value.
     pub px: u32,
 }
+gpui::action!(workspace, DecreaseOpenDocksSize);
 
 actions!(
     workspace,
@@ -575,11 +575,11 @@ impl PartialEq for Toast {
 }
 
 /// Opens a new terminal with the specified working directory.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Action)]
-#[action(namespace = workspace, no_build)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub struct OpenTerminal {
     pub working_directory: PathBuf,
 }
+gpui::action!(workspace, OpenTerminal, no_build);
 
 pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
     toast_layer::init(workspace_actions);

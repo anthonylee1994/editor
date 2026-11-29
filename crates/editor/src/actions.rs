@@ -1,5 +1,4 @@
 //! This module contains all actions supported by [`Editor`].
-use gpui::Action;
 use gpui::actions;
 use project::project_settings::GoToDiagnosticSeverityFilter;
 
@@ -9,26 +8,26 @@ use super::Editor;
 use super::Entity;
 
 /// Selects the next occurrence of the current selection.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct SelectNext {
     pub replace_newest: bool,
 }
+gpui::action!(editor, SelectNext);
 
 /// Selects the previous occurrence of the current selection.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct SelectPrevious {
     pub replace_newest: bool,
 }
+gpui::action!(editor, SelectPrevious);
 
 /// Moves the cursor to the beginning of the current line.
-#[derive(PartialEq, Eq, Clone, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct MoveToBeginningOfLine {
     pub stop_at_soft_wraps: bool,
     pub stop_at_indent: bool,
 }
+gpui::action!(editor, MoveToBeginningOfLine);
 
 impl Default for MoveToBeginningOfLine {
     fn default() -> MoveToBeginningOfLine {
@@ -37,40 +36,40 @@ impl Default for MoveToBeginningOfLine {
 }
 
 /// Selects from the cursor to the beginning of the current line.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct SelectToBeginningOfLine {
     pub stop_at_soft_wraps: bool,
     pub stop_at_indent: bool,
 }
+gpui::action!(editor, SelectToBeginningOfLine);
 
 /// Deletes from the cursor to the beginning of the current line.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct DeleteToBeginningOfLine {
     pub(crate) stop_at_indent: bool,
 }
+gpui::action!(editor, DeleteToBeginningOfLine);
 
 /// Moves the cursor up by one page.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct MovePageUp {
     pub center_cursor: bool,
 }
+gpui::action!(editor, MovePageUp);
 
 /// Moves the cursor down by one page.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct MovePageDown {
     pub center_cursor: bool,
 }
+gpui::action!(editor, MovePageDown);
 
 /// Moves the cursor to the end of the current line.
-#[derive(PartialEq, Eq, Clone, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct MoveToEndOfLine {
     pub stop_at_soft_wraps: bool,
 }
+gpui::action!(editor, MoveToEndOfLine);
 
 impl Default for MoveToEndOfLine {
     fn default() -> MoveToEndOfLine {
@@ -79,21 +78,21 @@ impl Default for MoveToEndOfLine {
 }
 
 /// Selects from the cursor to the end of the current line.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct SelectToEndOfLine {
     pub stop_at_soft_wraps: bool,
 }
+gpui::action!(editor, SelectToEndOfLine);
 
 /// Toggles the display of available code actions at the cursor position.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ToggleCodeActions {
     // Source from which the action was deployed.
     pub(crate) deployed_from: Option<CodeActionSource>,
     // Run first available task if there is only one.
     pub(crate) quick_launch: bool,
 }
+gpui::action!(editor, ToggleCodeActions);
 
 #[derive(PartialEq, Eq, Clone, Debug)]
 pub(crate) enum CodeActionSource {
@@ -102,29 +101,28 @@ pub(crate) enum CodeActionSource {
 }
 
 /// Confirms and accepts the currently selected completion suggestion.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ConfirmCompletion {
     pub(crate) item_ix: Option<usize>,
 }
+gpui::action!(editor, ConfirmCompletion);
 
 /// Composes multiple completion suggestions into a single completion.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ComposeCompletion {
     pub(crate) item_ix: Option<usize>,
 }
+gpui::action!(editor, ComposeCompletion);
 
 /// Confirms and applies the currently selected code action.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ConfirmCodeAction {
     pub(crate) item_ix: Option<usize>,
 }
+gpui::action!(editor, ConfirmCodeAction);
 
 /// Toggles comment markers for the selected lines.
-#[derive(PartialEq, Eq, Clone, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct ToggleComments {
     pub advance_downwards: bool,
     pub ignore_indent: bool,
@@ -132,6 +130,7 @@ pub struct ToggleComments {
     /// selection. A line of only whitespace counts as blank. Defaults to true.
     pub comment_empty_lines: bool,
 }
+gpui::action!(editor, ToggleComments);
 
 // `Default` is written out rather than derived because `comment_empty_lines`
 // defaults to true.
@@ -142,122 +141,117 @@ impl Default for ToggleComments {
 }
 
 /// Toggles block comment markers for the selected text.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ToggleBlockComments;
+gpui::action!(editor, ToggleBlockComments);
 
 /// Moves the cursor up by a specified number of lines.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct MoveUpByLines {
     pub(super) lines: u32,
 }
+gpui::action!(editor, MoveUpByLines);
 
 /// Moves the cursor down by a specified number of lines.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct MoveDownByLines {
     pub(super) lines: u32,
 }
+gpui::action!(editor, MoveDownByLines);
 
 /// Extends selection up by a specified number of lines.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct SelectUpByLines {
     pub(super) lines: u32,
 }
+gpui::action!(editor, SelectUpByLines);
 
 /// Extends selection down by a specified number of lines.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct SelectDownByLines {
     pub(super) lines: u32,
 }
+gpui::action!(editor, SelectDownByLines);
 
 /// Expands all excerpts with selections.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct ExpandExcerpts {
     pub(super) lines: u32,
 }
+gpui::action!(editor, ExpandExcerpts);
 
 /// Expands excerpts above the current position.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct ExpandExcerptsUp {
     pub(super) lines: u32,
 }
+gpui::action!(editor, ExpandExcerptsUp);
 
 /// Expands excerpts below the current position.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct ExpandExcerptsDown {
     pub(super) lines: u32,
 }
+gpui::action!(editor, ExpandExcerptsDown);
 
 /// Handles text input in the editor.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor, no_build)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct HandleInput(pub(crate) String);
+gpui::action!(editor, HandleInput, no_build);
 
 /// Deletes from the cursor to the end of the next word.
 /// Stops before the end of the next word, if whitespace sequences of length >= 2 are encountered.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct DeleteToNextWordEnd {
     pub ignore_newlines: bool,
     // Whether to stop before the end of the next word, if language-defined bracket is encountered.
     pub ignore_brackets: bool,
 }
+gpui::action!(editor, DeleteToNextWordEnd);
 
 /// Deletes from the cursor to the start of the previous word.
 /// Stops before the start of the previous word, if whitespace sequences of length >= 2 are encountered.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct DeleteToPreviousWordStart {
     pub ignore_newlines: bool,
     // Whether to stop before the start of the previous word, if language-defined bracket is encountered.
     pub ignore_brackets: bool,
 }
+gpui::action!(editor, DeleteToPreviousWordStart);
 
 /// Deletes from the cursor to the end of the next subword.
 /// Stops before the end of the next subword, if whitespace sequences of length >= 2 are encountered.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct DeleteToNextSubwordEnd {
     pub(crate) ignore_newlines: bool,
     // Whether to stop before the start of the previous word, if language-defined bracket is encountered.
     pub(crate) ignore_brackets: bool,
 }
+gpui::action!(editor, DeleteToNextSubwordEnd);
 
 /// Deletes from the cursor to the start of the previous subword.
 /// Stops before the start of the previous subword, if whitespace sequences of length >= 2 are encountered.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct DeleteToPreviousSubwordStart {
     pub(crate) ignore_newlines: bool,
     // Whether to stop before the start of the previous word, if language-defined bracket is encountered.
     pub(crate) ignore_brackets: bool,
 }
+gpui::action!(editor, DeleteToPreviousSubwordStart);
 
 /// Cuts from cursor to end of line.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct CutToEndOfLine {
     pub(crate) stop_at_newlines: bool,
 }
+gpui::action!(editor, CutToEndOfLine);
 
-/// Folds all code blocks at the specified indentation level.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor, no_build)]
-pub(crate) struct FoldAtLevel(pub(crate) u32);
-
-#[derive(Clone, PartialEq, Eq, Action)]
-#[action(no_build, no_register)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DiffClipboardWithSelectionData {
     pub clipboard_text: String,
     pub editor: Entity<Editor>,
 }
+gpui::action!(editor, DiffClipboardWithSelectionData, no_build, no_register);
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub(crate) enum UuidVersion {
@@ -267,35 +261,35 @@ pub(crate) enum UuidVersion {
 }
 
 /// Splits selection into individual lines.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct SplitSelectionIntoLines {
     /// Keep the text selected after splitting instead of collapsing to cursors.
     pub(crate) keep_selections: bool,
 }
+gpui::action!(editor, SplitSelectionIntoLines);
 
 /// Expands the diagnostic under the cursor, if any, in case diagnostics are not
 /// yet active. Otherwise, goes to the next diagnostic in the file.
-#[derive(PartialEq, Eq, Clone, Default, Debug, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct GoToDiagnostic {
     pub severity: GoToDiagnosticSeverityFilter,
 }
+gpui::action!(editor, GoToDiagnostic);
 
 /// Expands the diagnostic under the cursor, if any, in case diagnostics are not
 /// yet active. Otherwise, goes to the previous diagnostic in the file.
-#[derive(PartialEq, Eq, Clone, Default, Debug, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct GoToPreviousDiagnostic {
     pub severity: GoToDiagnosticSeverityFilter,
 }
+gpui::action!(editor, GoToPreviousDiagnostic);
 
 /// Adds a cursor above the current selection.
-#[derive(PartialEq, Eq, Clone, Debug, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct AddSelectionAbove {
     pub skip_soft_wrap: bool,
 }
+gpui::action!(editor, AddSelectionAbove);
 
 impl Default for AddSelectionAbove {
     fn default() -> AddSelectionAbove {
@@ -304,11 +298,11 @@ impl Default for AddSelectionAbove {
 }
 
 /// Adds a cursor below the current selection.
-#[derive(PartialEq, Eq, Clone, Debug, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct AddSelectionBelow {
     pub skip_soft_wrap: bool,
 }
+gpui::action!(editor, AddSelectionBelow);
 
 impl Default for AddSelectionBelow {
     fn default() -> AddSelectionBelow {
@@ -317,8 +311,7 @@ impl Default for AddSelectionBelow {
 }
 
 /// Inserts a snippet at the cursor.
-#[derive(PartialEq, Eq, Clone, Default, Debug, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub(crate) struct InsertSnippet {
     /// Language name if using a named snippet, or `None` for a global snippet.
     ///
@@ -331,12 +324,12 @@ pub(crate) struct InsertSnippet {
     // todo(andrew): use `ListOrDirect` or similar for multiline snippet body
     pub(crate) snippet: Option<String>,
 }
+gpui::action!(editor, InsertSnippet);
 
 actions!(
     go_to_line,
     [
         /// Toggles the go to line dialog.
-        #[action(name = "Toggle")]
         pub ToggleGoToLine
     ]
 );
@@ -466,33 +459,6 @@ actions!(
         pub Fold,
         /// Folds all foldable regions in the editor.
         pub FoldAll,
-        /// Folds all code blocks at indentation level 1.
-        #[action(name = "FoldAtLevel_1")]
-        pub(crate) FoldAtLevel1,
-        /// Folds all code blocks at indentation level 2.
-        #[action(name = "FoldAtLevel_2")]
-        pub(crate) FoldAtLevel2,
-        /// Folds all code blocks at indentation level 3.
-        #[action(name = "FoldAtLevel_3")]
-        pub(crate) FoldAtLevel3,
-        /// Folds all code blocks at indentation level 4.
-        #[action(name = "FoldAtLevel_4")]
-        pub(crate) FoldAtLevel4,
-        /// Folds all code blocks at indentation level 5.
-        #[action(name = "FoldAtLevel_5")]
-        pub(crate) FoldAtLevel5,
-        /// Folds all code blocks at indentation level 6.
-        #[action(name = "FoldAtLevel_6")]
-        pub(crate) FoldAtLevel6,
-        /// Folds all code blocks at indentation level 7.
-        #[action(name = "FoldAtLevel_7")]
-        pub(crate) FoldAtLevel7,
-        /// Folds all code blocks at indentation level 8.
-        #[action(name = "FoldAtLevel_8")]
-        pub(crate) FoldAtLevel8,
-        /// Folds all code blocks at indentation level 9.
-        #[action(name = "FoldAtLevel_9")]
-        pub(crate) FoldAtLevel9,
         /// Folds all function bodies in the editor.
         pub(crate) FoldFunctionBodies,
         /// Folds the current code block and all its children.
@@ -800,41 +766,41 @@ pub enum OpenResultsIn {
 }
 
 /// Goes to the definition of the symbol at cursor.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct GoToDefinition {
     /// Where to show the definitions. Defaults to a multibuffer
     /// when omitted. A single result is always opened directly.
     pub open_results_in: Option<OpenResultsIn>,
 }
+gpui::action!(editor, GoToDefinition);
 
 /// Goes to the implementation of the symbol at cursor.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct GoToImplementation {
     /// Where to show the implementations. Defaults to a multibuffer
     /// when omitted. A single result is always opened directly.
     pub open_results_in: Option<OpenResultsIn>,
 }
+gpui::action!(editor, GoToImplementation);
 
 /// Goes to the type definition of the symbol at cursor.
-#[derive(PartialEq, Eq, Clone, Default, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct GoToTypeDefinition {
     /// Where to show the definitions. Defaults to a multibuffer
     /// when omitted. A single result is always opened directly.
     pub open_results_in: Option<OpenResultsIn>,
 }
+gpui::action!(editor, GoToTypeDefinition);
 
 /// Finds all references to the symbol at cursor.
-#[derive(PartialEq, Eq, Clone, Action)]
-#[action(namespace = editor)]
+#[derive(PartialEq, Eq, Clone)]
 pub struct FindAllReferences {
     pub(crate) always_open_multibuffer: bool,
     /// Where to show the references. Defaults to a multibuffer
     /// when omitted. A single result is always opened directly.
     pub open_results_in: Option<OpenResultsIn>,
 }
+gpui::action!(editor, FindAllReferences);
 
 impl Default for FindAllReferences {
     fn default() -> Self {

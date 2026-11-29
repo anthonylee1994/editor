@@ -152,11 +152,15 @@ Actions that work wherever focus is in a window.
   implement `Deserialize`, and the keymap binds values
   (`k.bind("cmd-1", pane::ActivateItem(0))`), so a wrong action or field is a
   compile error instead of a startup panic.
-- Each action also registers its name. A name builds the action's argument-free
+- Each action also registers its name, always `namespace::TypeName`: there is
+  no name override. A name builds the action's argument-free
   form: the unit struct, or `Default` for an action with fields. That is what
   availability queries, the command palette and `edctl action` produce.
+- `actions!` declares unit struct actions; `action!(namespace, Type)` makes a
+  type with fields an action. Both are `macro_rules!` in gpui, there is no
+  derive.
 - An action that only makes sense with its fields set by the caller is marked
-  `#[action(no_build)]` (`pane::ActivateItem`, `terminal::SendText`). Its name is listed by `edctl actions`, but it is never
+  `no_build` (`action!(pane, ActivateItem, no_build)`, `terminal::SendText`). Its name is listed by `edctl actions`, but it is never
   reported as available and can only be dispatched from code or a key binding.
 - Trade-off: `edctl action` takes no arguments. Automation reaches an action
   that needs input through a key bound to it (`edctl keys`).

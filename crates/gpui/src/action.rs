@@ -5,8 +5,6 @@ use std::fmt;
 use std::fmt::Debug;
 use std::fmt::Formatter;
 
-// lint: expect(foreign_reexport)
-pub use gpui_macros::Action;
 use gpui_util::TypeIdHashBuilder;
 pub use no_action::NoAction;
 pub(crate) use no_action::Unbind;
@@ -14,54 +12,85 @@ pub(crate) use no_action::is_no_action;
 pub(crate) use no_action::is_unbind;
 use rustc_hash::FxHashMap;
 
-/// Defines and registers unit structs that can be used as actions. For more complex data types, derive `Action`.
+/// Defines and registers unit structs that can be used as actions. For a type with fields, use `action!`.
 ///
-/// The namespace argument `editor` can also be omitted, though it is required for ed actions.
 /// Each name carries its own visibility: `actions!(editor, [pub Copy, pub(crate) Fold, Private])`.
 #[macro_export]
 macro_rules! actions {
-    ($namespace:path, [ $( $(#[$attr:meta])* $vis:vis $name:ident),* $(,)? ]) => {
+    ($namespace:ident, [ $( $(#[$attr:meta])* $vis:vis $name:ident),* $(,)? ]) => {
         $(
-            #[derive(::std::clone::Clone, PartialEq, Eq, ::std::default::Default, ::std::fmt::Debug, gpui::Action)]
-            #[action(namespace = $namespace)]
+            #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::cmp::Eq, ::std::default::Default)]
             $(#[$attr])*
             $vis struct $name;
+            $crate::action!($namespace, $name);
         )*
     };
-    ([ $( $(#[$attr:meta])* $vis:vis $name:ident),* $(,)? ]) => {
-        $(
-            #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::default::Default, ::std::fmt::Debug, gpui::Action)]
-            $(#[$attr])*
-            $vis struct $name;
-        )*
+}
+
+/// Implements `Action` for a type that is `Clone + PartialEq`, and registers its name.
+///
+/// - `action!(editor, SelectNext)` names it `editor::SelectNext`. The type must implement
+///   `Default`: the default value is what the action's name builds (command palette, menus,
+///   `edctl action`).
+/// - `no_build` marks an action that only makes sense with its fields set by the caller. It
+///   cannot be built from its name, so it is never listed as available.
+/// - `no_build, no_register` also skips registering the name.
+#[macro_export]
+macro_rules! action {
+    ($namespace:ident, $type:ident) => {
+        $crate::action!(
+            @register $type,
+            concat!(stringify!($namespace), "::", stringify!($type)),
+            ::std::option::Option::Some(|| ::std::boxed::Box::new(<$type as ::std::default::Default>::default()))
+        );
+    };
+    ($namespace:ident, $type:ident, no_build) => {
+        $crate::action!(
+            @register $type,
+            concat!(stringify!($namespace), "::", stringify!($type)),
+            ::std::option::Option::None
+        );
+    };
+    ($namespace:ident, $type:ident, no_build, no_register) => {
+        $crate::action!(@impl $type, concat!(stringify!($namespace), "::", stringify!($type)));
+    };
+    (@register $type:ident, $name:expr, $build:expr) => {
+        $crate::action!(@impl $type, $name);
+        $crate::inventory::submit! {
+            $crate::MacroActionData {
+                name: $name,
+                type_id: ::std::any::TypeId::of::<$type>,
+                build: $build,
+            }
+        }
+    };
+    (@impl $type:ident, $name:expr) => {
+        impl $crate::Action for $type {
+            fn name(&self) -> &'static str {
+                $name
+            }
+
+            fn name_for_type() -> &'static str {
+                $name
+            }
+
+            fn partial_eq(&self, action: &dyn $crate::Action) -> bool {
+                action.as_any().downcast_ref::<Self>().is_some_and(|action| self == action)
+            }
+
+            fn boxed_clone(&self) -> ::std::boxed::Box<dyn $crate::Action> {
+                ::std::boxed::Box::new(::std::clone::Clone::clone(self))
+            }
+        }
     };
 }
 
 /// Actions are used to implement keyboard-driven UI. When you declare an action, you can bind keys
 /// to the action in the keymap and listeners for that action in the element tree.
 ///
-/// To declare a list of simple actions, you can use the actions! macro, which defines a simple unit
-/// struct action for each listed action name in the given namespace.
+/// `actions!` declares unit struct actions; `action!` implements this trait for a type with fields.
 ///
 /// Registering the actions with the same name will result in a panic during  `App` creation.
-///
-/// # Derive Macro
-///
-/// The derive macro for `Action` requires that the type implement `Clone` and `PartialEq`. A type
-/// with fields must also implement `Default` unless `#[action(no_build)]` is specified: the
-/// default value is what the action's name builds (command palette, menus, `edctl action`).
-///
-/// Multiple arguments separated by commas may be specified in `#[action(...)]`:
-///
-/// - `namespace = some_namespace` sets the namespace. In ed this is required.
-///
-/// - `name = "ActionName"` overrides the action's name. This must not contain `::`.
-///
-/// - `no_build` marks an action that only makes sense with its fields set by the caller. It
-///   cannot be built from its name, so it is never listed as available.
-///
-/// - `no_register` skips registering the action. This is useful for implementing the `Action` trait
-///   while not supporting invocation by name.
 pub trait Action: Any + Send {
     /// Clone the action into a new box.
     fn boxed_clone(&self) -> Box<dyn Action>;
@@ -166,9 +195,9 @@ mod no_action {
     /// Action with special handling which unbinds later bindings for the same keystrokes when they
     /// dispatch the named action, regardless of that action's context.
     ///
-    #[derive(Clone, Debug, PartialEq, Eq, gpui::Action)]
-    #[action(namespace = ed, no_build)]
+    #[derive(Clone, PartialEq, Eq)]
     pub(crate) struct Unbind(pub(crate) gpui_shared_string::SharedString);
+    action!(ed, Unbind, no_build);
 
     /// Returns whether or not this action represents a removed key binding.
     pub(crate) fn is_no_action(action: &dyn gpui::Action) -> bool {
@@ -185,31 +214,27 @@ mod no_action {
 mod tests {
     use std::any::TypeId;
 
-    use super::Action;
+    use super::Action as _;
     use super::ActionRegistry;
-    use crate as gpui;
 
     actions!(action_test, [Unit]);
 
     mod scoped {
-        use crate as gpui;
-
         actions!(
             action_test,
             [
                 /// Reachable from the parent module.
                 pub(super) Visible,
-                #[action(name = "Renamed")]
                 Hidden
             ]
         );
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq, Action)]
-    #[action(namespace = action_test)]
+    #[derive(Clone, PartialEq, Eq)]
     struct WithDefault {
         count: usize,
     }
+    action!(action_test, WithDefault);
 
     impl Default for WithDefault {
         fn default() -> Self {
@@ -217,15 +242,19 @@ mod tests {
         }
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq, Action)]
-    #[action(namespace = action_test, no_build)]
+    #[derive(Clone, PartialEq, Eq)]
     struct NeedsInput(usize);
+    action!(action_test, NeedsInput, no_build);
+
+    #[derive(Clone, PartialEq, Eq)]
+    struct Unregistered(usize);
+    action!(action_test, Unregistered, no_build, no_register);
 
     #[test]
     fn actions_take_visibility_per_name() {
         let registry = ActionRegistry::default();
         assert!(registry.build_action("action_test::Visible").unwrap().partial_eq(&scoped::Visible));
-        assert!(registry.build_action("action_test::Renamed").is_some());
+        assert!(registry.build_action("action_test::Hidden").is_some());
     }
 
     #[test]
@@ -244,5 +273,16 @@ mod tests {
         assert!(registry.all_action_names().contains(&"action_test::NeedsInput"));
         assert!(registry.build_action("action_test::NeedsInput").is_none());
         assert!(registry.build_action_type(&TypeId::of::<NeedsInput>()).is_none());
+    }
+
+    #[test]
+    fn no_register_action_is_not_named_in_registry() {
+        let registry = ActionRegistry::default();
+        assert_eq!(Unregistered::name_for_type(), "action_test::Unregistered");
+        assert!(!registry.all_action_names().contains(&"action_test::Unregistered"));
+        assert!(Unregistered(1).partial_eq(&Unregistered(1)));
+        assert!(!Unregistered(1).partial_eq(&Unregistered(2)));
+        assert!(!Unregistered(1).partial_eq(&Unit));
+        assert!(Unregistered(1).boxed_clone().partial_eq(&Unregistered(1)));
     }
 }

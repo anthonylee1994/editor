@@ -119,7 +119,7 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Dispatch an action to the focused element, e.g. `finder::Toggle`. An action that needs
+    /// Dispatch an action to the focused element, e.g. `finder::ToggleFinder`. An action that needs
     /// input (`terminal::SendText`) can only be reached through a key bound to it.
     Action { name: String },
     /// Press keystrokes in keymap syntax, e.g. `cmd-p` or `escape`.

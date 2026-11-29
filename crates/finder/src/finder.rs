@@ -165,7 +165,7 @@ pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
 
 impl Finder {
     fn register(workspace_actions: &mut WorkspaceActions) {
-        workspace_actions.register_action(|workspace, action: &workspace::ToggleFinder, window, cx| {
+        workspace_actions.register_action(|workspace, _: &workspace::ToggleFinder, window, cx| {
             if !workspace.mode().has_finder() {
                 return;
             }
@@ -174,18 +174,11 @@ impl Finder {
                 return;
             }
             let seed_query = Self::seed_query(workspace, window, cx);
-            Self::open(workspace, action.separate_history, action.include_ignored, seed_query, window, cx).detach();
+            Self::open(workspace, seed_query, window, cx).detach();
         });
     }
 
-    fn open(
-        workspace: &Workspace,
-        separate_history: bool,
-        include_ignored: Option<bool>,
-        seed_query: Option<String>,
-        window: &Window,
-        cx: &Context<Workspace>,
-    ) -> Task<()> {
+    fn open(workspace: &Workspace, seed_query: Option<String>, window: &Window, cx: &Context<Workspace>) -> Task<()> {
         let project = workspace.project().read(cx);
 
         let currently_opened_path = workspace.active_item(cx).and_then(|item| {
@@ -218,8 +211,6 @@ impl Finder {
                             project,
                             currently_opened_path,
                             history_items.collect(),
-                            separate_history,
-                            include_ignored,
                             window,
                             cx,
                         );
@@ -469,7 +460,6 @@ struct FileFinderDelegate {
     search_in_flight: Arc<AtomicBool>,
     history_items: Vec<FoundPath>,
     history_refresh: Task<()>,
-    separate_history: bool,
     first_update: bool,
     focus_handle: FocusHandle,
     include_ignored: Option<bool>,
@@ -507,7 +497,6 @@ impl PartialOrd for ProjectPanelOrdMatch {
 
 #[derive(Debug, Default)]
 struct Matches {
-    separate_history: bool,
     matches: Vec<Match>,
 }
 
@@ -617,7 +606,7 @@ impl Matches {
             self.matches.binary_search_by(|m| {
                 // `reverse()` since if cmp_matches(a, b) == Ordering::Greater, then a is better than b.
                 // And we want the better entries go first.
-                Self::cmp_matches(self.separate_history, currently_opened, m, entry).reverse()
+                Self::cmp_matches(currently_opened, m, entry).reverse()
             })
         }
     }
@@ -683,12 +672,7 @@ impl Matches {
     }
 
     /// If a < b, then a is a worse match, aligning with the `ProjectPanelOrdMatch` ordering.
-    fn cmp_matches(
-        separate_history: bool,
-        currently_opened: Option<&FoundPath>,
-        a: &Match,
-        b: &Match,
-    ) -> cmp::Ordering {
+    fn cmp_matches(currently_opened: Option<&FoundPath>, a: &Match, b: &Match) -> cmp::Ordering {
         // An absolute path the query names exactly is the best match.
         match (a, b) {
             (Match::Absolute(a), Match::Absolute(b)) => return a.cmp(b),
@@ -714,15 +698,6 @@ impl Matches {
             }
 
             _ => {}
-        }
-
-        if separate_history {
-            match (a, b) {
-                (Match::History { .. }, Match::Search(_)) => return cmp::Ordering::Greater,
-                (Match::Search(_), Match::History { .. }) => return cmp::Ordering::Less,
-
-                _ => {}
-            }
         }
 
         // For file-vs-file matches, use the existing detailed comparison.
@@ -980,8 +955,6 @@ impl FileFinderDelegate {
         project: Entity<Project>,
         currently_opened_path: Option<FoundPath>,
         history_items: Vec<FoundPath>,
-        separate_history: bool,
-        include_ignored: Option<bool>,
         window: &Window,
         cx: &mut Context<Finder>,
     ) -> Self {
@@ -1003,10 +976,9 @@ impl FileFinderDelegate {
             search_in_flight: Arc::new(AtomicBool::new(false)),
             history_items,
             history_refresh: Task::ready(()),
-            separate_history,
             first_update: true,
             focus_handle: cx.focus_handle(),
-            include_ignored,
+            include_ignored: None,
             include_ignored_refresh: Task::ready(()),
             debounce_next_refresh: false,
         }
@@ -1695,24 +1667,6 @@ impl PickerDelegate for FileFinderDelegate {
         cx.notify();
     }
 
-    fn separators_after_indices(&self) -> Vec<usize> {
-        if self.separate_history {
-            let first_non_history_index = self
-                .matches
-                .matches
-                .iter()
-                .enumerate()
-                .find(|(_, m)| !matches!(m, Match::History { .. }))
-                .map(|(i, _)| i);
-            if let Some(first_non_history_index) = first_non_history_index
-                && first_non_history_index > 0
-            {
-                return vec![first_non_history_index - 1];
-            }
-        }
-        Vec::new()
-    }
-
     fn update_matches(&mut self, raw_query: String, window: &mut Window, cx: &mut Context<Picker<Self>>) -> Task<()> {
         let debounce_refresh = mem::take(&mut self.debounce_next_refresh);
         let raw_query = raw_query.trim();
@@ -1747,7 +1701,7 @@ impl PickerDelegate for FileFinderDelegate {
 
                 self.latest_search_id = post_inc(&mut self.search_count);
                 self.latest_search_query = None;
-                self.matches = Matches { separate_history: self.separate_history, ..Matches::default() };
+                self.matches = Matches::default();
 
                 self.matches.push_new_matches(
                     project.worktree_store(),
@@ -2036,11 +1990,9 @@ mod tests {
     fn absolute_match_outranks_other_matches() {
         let absolute = Match::Absolute(PathBuf::from("/tmp/a.txt"));
         let search = search_match("src/a.txt");
-        for separate_history in [false, true] {
-            assert_eq!(Matches::cmp_matches(separate_history, None, &absolute, &search), Ordering::Greater);
-            assert_eq!(Matches::cmp_matches(separate_history, None, &search, &absolute), Ordering::Less);
-            assert_eq!(Matches::cmp_matches(separate_history, None, &absolute, &absolute), Ordering::Equal);
-        }
+        assert_eq!(Matches::cmp_matches(None, &absolute, &search), Ordering::Greater);
+        assert_eq!(Matches::cmp_matches(None, &search, &absolute), Ordering::Less);
+        assert_eq!(Matches::cmp_matches(None, &absolute, &absolute), Ordering::Equal);
         assert_eq!(Matches::match_score(&absolute), 1.0);
     }
 

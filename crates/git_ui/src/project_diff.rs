@@ -95,9 +95,9 @@ actions!(
 
 /// Shows the diff between the working directory and your default
 /// branch (typically main or master).
-#[derive(PartialEq, Clone, Default, Action)]
-#[action(namespace = git, name = "DiffBranch")]
-pub(crate) struct DeployBranchDiff;
+#[derive(PartialEq, Eq, Clone, Default)]
+pub(crate) struct DiffBranch;
+gpui::action!(git, DiffBranch);
 
 pub(crate) struct ProjectDiff {
     workspace: WeakEntity<Workspace>,

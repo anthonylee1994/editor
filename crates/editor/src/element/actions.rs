@@ -222,16 +222,6 @@ fn add_actions(t: &mut ActionTable<Editor>) {
     t.add(Editor::open_url);
     t.add(Editor::open_selected_filename);
     t.add(Editor::fold);
-    t.add(Editor::fold_at_level);
-    t.add(Editor::fold_at_level_1);
-    t.add(Editor::fold_at_level_2);
-    t.add(Editor::fold_at_level_3);
-    t.add(Editor::fold_at_level_4);
-    t.add(Editor::fold_at_level_5);
-    t.add(Editor::fold_at_level_6);
-    t.add(Editor::fold_at_level_7);
-    t.add(Editor::fold_at_level_8);
-    t.add(Editor::fold_at_level_9);
     t.add(Editor::fold_all);
     t.add(Editor::fold_function_bodies);
     t.add(Editor::fold_recursive);

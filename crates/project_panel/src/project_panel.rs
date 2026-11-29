@@ -389,25 +389,25 @@ struct StickyDetails {
 }
 
 /// Moves the selected files or directories to the system trash. Undoable.
-#[derive(PartialEq, Eq, Clone, Default, Debug, Action)]
-#[action(namespace = project_panel)]
+#[derive(PartialEq, Eq, Clone, Default)]
 pub struct Delete {
     pub skip_prompt: bool,
 }
+gpui::action!(project_panel, Delete);
 
 /// Selects the next entry with diagnostics.
-#[derive(PartialEq, Clone, Default, Debug, Action)]
-#[action(namespace = project_panel)]
+#[derive(PartialEq, Eq, Clone, Default)]
 struct SelectNextDiagnostic {
     severity: GoToDiagnosticSeverityFilter,
 }
+gpui::action!(project_panel, SelectNextDiagnostic);
 
 /// Selects the previous entry with diagnostics.
-#[derive(PartialEq, Clone, Default, Debug, Action)]
-#[action(namespace = project_panel)]
+#[derive(PartialEq, Eq, Clone, Default)]
 struct SelectPrevDiagnostic {
     severity: GoToDiagnosticSeverityFilter,
 }
+gpui::action!(project_panel, SelectPrevDiagnostic);
 
 actions!(
     project_panel,

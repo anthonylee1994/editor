@@ -373,7 +373,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-shift-f", workspace::pane::DeploySearch::default());
     k.bind("cmd-shift-h", workspace::pane::DeploySearch { replace_enabled: true, ..Default::default() });
     k.bind("cmd-shift-t", workspace::pane::ReopenClosedItem);
-    k.bind("cmd-p", workspace::ToggleFinder::default());
+    k.bind("cmd-p", workspace::ToggleFinder);
     k.bind("cmd-shift-p", actions::command_palette::Toggle);
     k.bind("cmd-shift-m", diagnostics::Deploy);
     k.bind("cmd-w", workspace::pane::CloseActiveItem { close_pinned: false, ..Default::default() });

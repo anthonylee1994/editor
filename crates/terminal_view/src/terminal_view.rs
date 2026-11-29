@@ -132,14 +132,14 @@ struct ImeState {
 const CURSOR_BLINK_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Sends the specified text directly to the terminal.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-#[action(namespace = terminal, no_build)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct SendText(pub String);
+gpui::action!(terminal, SendText, no_build);
 
 /// Sends a keystroke sequence to the terminal.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-#[action(namespace = terminal, no_build)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct SendKeystroke(pub String);
+gpui::action!(terminal, SendKeystroke, no_build);
 
 actions!(
     terminal,
@@ -150,9 +150,9 @@ actions!(
 );
 
 /// Renames the terminal tab.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Action)]
-#[action(namespace = terminal)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct RenameTerminal;
+gpui::action!(terminal, RenameTerminal);
 
 pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
     terminal_panel::init(workspace_actions);

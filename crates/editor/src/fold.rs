@@ -23,7 +23,6 @@ use super::EditorEvent;
 use super::EditorSnapshot;
 use super::Element as _;
 use super::Entity;
-use super::FoldAtLevel;
 use super::FoldPlaceholder;
 use super::FoldRecursive;
 use super::FoldSelectedRanges;
@@ -251,42 +250,6 @@ impl Editor {
         } else {
             self.fold_all(&actions::FoldAll, window, cx);
         }
-    }
-
-    pub(crate) fn fold_at_level_1(&mut self, _: &actions::FoldAtLevel1, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(1), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_2(&mut self, _: &actions::FoldAtLevel2, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(2), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_3(&mut self, _: &actions::FoldAtLevel3, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(3), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_4(&mut self, _: &actions::FoldAtLevel4, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(4), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_5(&mut self, _: &actions::FoldAtLevel5, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(5), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_6(&mut self, _: &actions::FoldAtLevel6, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(6), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_7(&mut self, _: &actions::FoldAtLevel7, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(7), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_8(&mut self, _: &actions::FoldAtLevel8, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(8), window, cx);
-    }
-
-    pub(crate) fn fold_at_level_9(&mut self, _: &actions::FoldAtLevel9, window: &mut Window, cx: &mut Context<Self>) {
-        self.fold_at_level(&FoldAtLevel(9), window, cx);
     }
 
     pub fn fold_all(&mut self, _: &actions::FoldAll, window: &mut Window, cx: &mut Context<Self>) {
@@ -597,52 +560,6 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> bool {
         self.display_map.update(cx, |map, cx| map.update_fold_widths(widths, cx))
-    }
-
-    pub(super) fn fold_at_level(&mut self, fold_at: &FoldAtLevel, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.buffer.read(cx).is_singleton() {
-            return;
-        }
-
-        let fold_at_level = fold_at.0;
-        let snapshot = self.buffer.read(cx).snapshot(cx);
-        let mut to_fold = Vec::new();
-        let mut stack = vec![(0, snapshot.max_row().0, 1)];
-
-        let row_ranges_to_keep: Vec<Range<u32>> = self
-            .selections
-            .all::<Point>(&self.display_snapshot(cx))
-            .into_iter()
-            .map(|sel| sel.start.row..sel.end.row)
-            .collect();
-
-        while let Some((mut start_row, end_row, current_level)) = stack.pop() {
-            while start_row < end_row {
-                match self.snapshot(window, cx).crease_for_buffer_row(MultiBufferRow(start_row)) {
-                    Some(crease) => {
-                        let nested_start_row = crease.range().start.row + 1;
-                        let nested_end_row = crease.range().end.row;
-
-                        if current_level < fold_at_level {
-                            stack.push((nested_start_row, nested_end_row, current_level + 1));
-                        } else if current_level == fold_at_level {
-                            // Fold if and only if there is no selection completely contained within the fold region
-                            if !row_ranges_to_keep
-                                .iter()
-                                .any(|selection| selection.end >= nested_start_row && selection.start <= nested_end_row)
-                            {
-                                to_fold.push(crease);
-                            }
-                        }
-
-                        start_row = (start_row + 1).max(nested_end_row);
-                    }
-                    None => start_row += 1,
-                }
-            }
-        }
-
-        self.fold_creases(to_fold, true, window, cx);
     }
 
     pub(super) fn unfold_buffers_with_selections(&mut self, cx: &mut Context<Self>) {

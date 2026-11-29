@@ -182,13 +182,13 @@ pub(crate) fn worktree_id_for_repo_path(
 }
 
 /// Opens the Git Graph Tab at a specific commit.
-#[derive(Clone, PartialEq, Eq, gpui::Action)]
-#[action(namespace = git_graph, no_build)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct OpenAtCommit {
     pub(crate) sha: String,
     /// The commit's repository; the active repository when omitted.
     pub(crate) repo_id: Option<u64>,
 }
+gpui::action!(git_graph, OpenAtCommit, no_build);
 
 pub(crate) fn fetch_unshallow(
     repository: Entity<Repository>,

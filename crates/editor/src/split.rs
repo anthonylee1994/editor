@@ -6,7 +6,6 @@ use std::sync::Arc;
 use buffer_diff::BufferDiff;
 use buffer_diff::BufferDiffSnapshot;
 use buffer_diff::DiffHunkStatus;
-use gpui::Action;
 use gpui::AnyElement;
 use gpui::App;
 use gpui::AppContext as _;
@@ -202,9 +201,9 @@ impl DiffHunkRenderer for SplitLhsDiffHunkRenderer {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Action, Default)]
-#[action(namespace = editor)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub struct ToggleSplitDiff;
+gpui::action!(editor, ToggleSplitDiff);
 
 /// Unified/split diff view toggle buttons, shared by the toolbars of every
 /// diff view (project diff, branch diff, solo diff) so they can't drift apart.

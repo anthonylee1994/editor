@@ -1,4 +1,3 @@
-mod derive_action;
 mod derive_app_context;
 mod derive_into_element;
 mod derive_render;
@@ -8,12 +7,6 @@ mod styles;
 use proc_macro::TokenStream;
 use syn::DeriveInput;
 use syn::Ident;
-
-/// `Action` derive macro - see the trait documentation for details.
-#[proc_macro_derive(Action, attributes(action))]
-pub fn derive_action(input: TokenStream) -> TokenStream {
-    derive_action::derive_action(input)
-}
 
 /// #[derive(IntoElement)] generates an `IntoElement` impl for any `RenderOnce`
 /// type, wrapping it in a `ViewElement` so it can be used as a child.
