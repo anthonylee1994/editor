@@ -1,11 +1,8 @@
 use std::any::TypeId;
 use std::any::type_name;
 use std::borrow;
-use std::cell::BorrowMutError;
 use std::cell::Cell;
-use std::cell::Ref;
 use std::cell::RefCell;
-use std::cell::RefMut;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -23,7 +20,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::rc::Weak;
 use std::sync::Arc;
-use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -33,8 +29,6 @@ use anyhow::anyhow;
 pub use async_context::AsyncApp;
 pub use async_context::AsyncWindowContext;
 pub use context::Context;
-use derive_more::Deref;
-use derive_more::DerefMut;
 pub use entity_map::AnyEntity;
 pub use entity_map::AnyWeakEntity;
 pub use entity_map::Entity;
@@ -123,62 +117,7 @@ mod entity_map;
 /// [Context::on_app_quit] before fully quitting.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(200);
 
-/// Temporary(?) wrapper around [`RefCell<App>`] to help us debug any double borrows.
-/// Strongly consider removing after stabilization.
-#[expect(clippy::print_stderr, clippy::use_debug, reason = "opt-in borrow tracing")]
-fn track_thread_borrow(event: &str) {
-    if option_env!("TRACK_THREAD_BORROWS").is_some() {
-        eprintln!("{event} {:?}", thread::current().id());
-    }
-}
-
-#[doc(hidden)]
-pub(crate) struct AppCell {
-    app: RefCell<App>,
-}
-
-impl AppCell {
-    #[doc(hidden)]
-    #[track_caller]
-    fn borrow(&self) -> AppRef<'_> {
-        track_thread_borrow("borrowed");
-        AppRef(self.app.borrow())
-    }
-
-    #[doc(hidden)]
-    #[track_caller]
-    pub(crate) fn borrow_mut(&self) -> AppRefMut<'_> {
-        track_thread_borrow("borrowed");
-        AppRefMut(self.app.borrow_mut())
-    }
-
-    #[doc(hidden)]
-    #[track_caller]
-    fn try_borrow_mut(&self) -> Result<AppRefMut<'_>, BorrowMutError> {
-        track_thread_borrow("borrowed");
-        Ok(AppRefMut(self.app.try_borrow_mut()?))
-    }
-}
-
-#[doc(hidden)]
-#[derive(Deref, DerefMut)]
-struct AppRef<'a>(Ref<'a, App>);
-
-impl Drop for AppRef<'_> {
-    fn drop(&mut self) {
-        track_thread_borrow("dropped borrow from");
-    }
-}
-
-#[doc(hidden)]
-#[derive(Deref, DerefMut)]
-pub(crate) struct AppRefMut<'a>(RefMut<'a, App>);
-
-impl Drop for AppRefMut<'_> {
-    fn drop(&mut self) {
-        track_thread_borrow("dropped");
-    }
-}
+pub(crate) type AppCell = RefCell<App>;
 
 /// A reference to a GPUI application, typically constructed in the `main` function of your app.
 /// You won't interact with this type much outside of initial configuration and startup.
@@ -360,8 +299,8 @@ impl App {
         let text_system = Arc::new(TextSystem::new(platform.text_system()));
         let entities = EntityMap::new();
 
-        let app = Rc::new_cyclic(|this| AppCell {
-            app: RefCell::new(App {
+        let app = Rc::new_cyclic(|this| {
+            RefCell::new(App {
                 this: Weak::clone(this),
                 platform: Rc::clone(&platform),
                 text_system,
@@ -406,7 +345,7 @@ impl App {
 
                 element_arena: Rc::new(RefCell::new(Arena::new(1024 * 1024))),
                 event_arena: Arena::new(1024 * 1024),
-            }),
+            })
         });
 
         init_app_menus(platform.as_ref(), &app.borrow());
