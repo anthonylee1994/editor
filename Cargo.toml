@@ -101,7 +101,7 @@ imara-diff = { version = "0.2", default-features = false }
 indexmap = { version = "2", features = ["serde"] }
 itertools = "0.15"
 libc = "0"
-linkify = "0.11"
+linkify = "0"
 log = { version = "0.4", default-features = false, features = ["std"] }
 lru = "0.19"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
@@ -410,7 +410,6 @@ unused_macro_rules = "warn"
 unused_qualifications = "warn"
 
 [profile.dev]
-opt-level = 3
 debug = "none"
 codegen-units = 16
 
