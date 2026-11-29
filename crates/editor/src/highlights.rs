@@ -95,7 +95,8 @@ impl Editor {
             let highlights = if let Some(highlights) =
                 cx.update(|cx| provider.document_highlights(&cursor_buffer, cursor_buffer_position, cx))
             {
-                highlights.await.log_err()
+                // The request layer logs the failures worth a line; a declined request is routine.
+                highlights.await.ok()
             } else {
                 None
             };

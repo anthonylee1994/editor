@@ -83,9 +83,29 @@
     the made-up name. A failed prepare-rename in this flow is only logged.
     Only the focused single-buffer editor does this; elsewhere the snippet is
     applied as plain text.
+  - rust-analyzer's "Remove all unused imports" always covers the whole
+    file: confirming it asks again with the full buffer range, since the
+    assist only cleans the range it was requested for.
+  - A rename or code action run in a multibuffer whose edits stay inside the
+    cursor's excerpt is recorded in that multibuffer's undo history, so undo
+    and redo work there as in a single file. Wider edits open their own
+    multibuffer, which undoes them as a whole.
+  - Undoing a rename or code action applied in place puts the cursor back
+    where it was when the edits landed. Undoing an edit this editor has no
+    cursor for (e.g. made in another pane) leaves the selection alone.
+  - LSP request failures are logged once, by the request layer; a request
+    the server declined (cancelled, content modified) is not logged.
   - Completions: kind letter always shown, details left-aligned, no scrollbar.
-  - Multibuffers: 5 lines of excerpt context (`EXCERPT_CONTEXT_LINES`); expand
-    by 5 lines. Highlighted text keeps an APCA contrast of at least 45.
+  - Snippets: a snippet stays active while the cursor is inside its inserted
+    text or on one of its tabstops, so the cursor can move and completions can
+    be used freely between tabstops. Tab continues from the tabstop under the
+    cursor, else from the last one visited. It ends at its final tabstop, when
+    the cursor leaves, or on Escape; Escape with a completion menu open only
+    closes the menu. Its tabstops are outlined (the current one stronger), an
+    empty one as a sliver a third of a cell wide; the final tabstop has none.
+  - Multibuffers: 8 lines of excerpt context (`EXCERPT_CONTEXT_LINES`); expand
+    by 20 lines (`EXPAND_EXCERPT_LINES`). Highlighted text keeps an APCA
+    contrast of at least 45.
   - Diffs open split, and fall back to unified below 100 columns. The
     unified/split toggle is a session-wide choice (`GlobalDiffViewStyle`): it
     switches every open diff view and applies to new ones, and is not saved.

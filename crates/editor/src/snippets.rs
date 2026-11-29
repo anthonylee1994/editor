@@ -6,7 +6,9 @@ use gpui::Window;
 use gpui_util::post_inc;
 use language::AutoindentMode;
 use multi_buffer::Anchor;
+use multi_buffer::AnchorRangeExt as _;
 use multi_buffer::MultiBufferOffset;
+use multi_buffer::ToOffset as _;
 use rope::Point;
 use snippet::Snippet;
 use sum_tree::Bias;
@@ -19,6 +21,9 @@ use crate::actions::NextSnippetTabstop;
 use crate::actions::PreviousSnippetTabstop;
 use crate::code_context_menus::CodeContextMenu;
 use crate::code_context_menus::CompletionsMenu;
+use crate::display_map::DisplayPoint;
+use crate::display_map::DisplaySnapshot;
+use crate::display_map::ToDisplayPoint as _;
 
 impl Editor {
     fn show_snippet_choices(&mut self, choices: &[String], selection: Range<Anchor>, cx: &Context<Self>) {
@@ -75,14 +80,26 @@ impl Editor {
             choices: Option<Vec<String>>,
         }
 
-        let tabstops = self.buffer.update(cx, |buffer, cx| {
+        let (spans, tabstops) = self.buffer.update(cx, |buffer, cx| {
             let snippet_text: Arc<str> = snippet.text.clone().into();
             let edits = insertion_ranges.iter().cloned().map(|range| (range, Arc::clone(&snippet_text)));
             buffer.edit(edits, autoindent_mode, cx);
 
             let snapshot = &*buffer.read(cx);
             let snippet = &snippet;
-            snippet
+            let mut delta = 0_isize;
+            let spans = insertion_ranges
+                .iter()
+                .map(|insertion_range| {
+                    let start = (insertion_range.start + delta).min(snapshot.len());
+                    let end = (start + snippet.text.len()).min(snapshot.len());
+                    delta +=
+                        snippet.text.len().cast_signed() - (insertion_range.end - insertion_range.start).cast_signed();
+                    // Biased inwards, so text typed next to the snippet is outside it.
+                    snapshot.anchor_after(start)..snapshot.anchor_before(end)
+                })
+                .collect::<Vec<_>>();
+            let tabstops = snippet
                 .tabstops
                 .iter()
                 .map(|tabstop| {
@@ -110,7 +127,8 @@ impl Editor {
 
                     Tabstop { is_end_tabstop, ranges: tabstop_ranges, choices: tabstop.choices.clone() }
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (spans, tabstops)
         });
         if let Some(tabstop) = tabstops.first() {
             self.change_selections(SelectionEffects::default(), window, cx, |s| {
@@ -132,7 +150,7 @@ impl Editor {
 
                 let ranges = tabstops.into_iter().map(|tabstop| tabstop.ranges).collect::<Vec<_>>();
 
-                self.snippet_stack.push(SnippetState { active_index: 0, ranges, choices });
+                self.snippet_stack.push(SnippetState { spans, active_index: 0, ranges, choices });
             }
 
             // Check whether the just-entered snippet ends with an auto-closable bracket.
@@ -191,6 +209,14 @@ impl Editor {
 
     fn move_to_snippet_tabstop(&mut self, bias: Bias, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(mut snippet) = self.snippet_stack.pop() {
+            let snapshot = self.buffer.read(cx).snapshot(cx);
+            let head = self.selections.newest_anchor().head().to_offset(&snapshot);
+            let tabstops = snippet
+                .ranges
+                .iter()
+                .map(|ranges| ranges.iter().map(|range| range.to_offset(&snapshot)).collect())
+                .collect::<Vec<Vec<_>>>();
+            snippet.active_index = tabstop_at(&tabstops, snippet.active_index, head);
             match bias {
                 Bias::Left => {
                     if snippet.active_index > 0 {
@@ -233,6 +259,27 @@ impl Editor {
         false
     }
 
+    /// Display ranges of the active snippet's tabstops, each with whether it is the current one.
+    /// The final tabstop is where the snippet ends, so it gets no box.
+    pub(crate) fn snippet_tabstop_boxes(&self, snapshot: &DisplaySnapshot) -> Vec<(Range<DisplayPoint>, bool)> {
+        let Some(snippet) = self.snippet_stack.last() else {
+            return Vec::new();
+        };
+        let (_, tabstops) = snippet.ranges.split_last().unwrap_or((&Vec::new(), &[]));
+        tabstops
+            .iter()
+            .enumerate()
+            .flat_map(|(ix, ranges)| {
+                ranges.iter().map(move |range| {
+                    (
+                        range.start.to_display_point(snapshot)..range.end.to_display_point(snapshot),
+                        ix == snippet.active_index,
+                    )
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn next_snippet_tabstop(&mut self, _: &NextSnippetTabstop, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode.is_single_line() || self.snippet_stack.is_empty() {
             cx.propagate();
@@ -260,5 +307,33 @@ impl Editor {
             return;
         }
         cx.propagate();
+    }
+}
+
+/// The tabstop Tab continues from: the active one, unless the cursor was moved onto another.
+fn tabstop_at<T: Ord + Copy>(tabstops: &[Vec<Range<T>>], active_index: usize, head: T) -> usize {
+    let contains = |ranges: &Vec<Range<T>>| ranges.iter().any(|range| range.start <= head && head <= range.end);
+    if tabstops.get(active_index).is_some_and(contains) {
+        return active_index;
+    }
+    tabstops.iter().position(contains).unwrap_or(active_index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tabstop_at;
+
+    #[test]
+    #[expect(clippy::single_range_in_vec_init, reason = "one range per insertion is the common case")]
+    fn tabstop_at_follows_the_cursor() {
+        // `for $1 in $2 {` after typing `i` into the first tabstop.
+        let tabstops = [vec![4..5], vec![9..9], vec![16..16]];
+        assert_eq!(tabstop_at(&tabstops, 0, 5), 0);
+        assert_eq!(tabstop_at(&tabstops, 0, 9), 1);
+        // Outside every tabstop the sequence resumes from the active one.
+        assert_eq!(tabstop_at(&tabstops, 1, 7), 1);
+        // Touching tabstops prefer the active one.
+        assert_eq!(tabstop_at(&[vec![2..4], vec![4..4]], 1, 4), 1);
+        assert_eq!(tabstop_at(&[vec![2..4], vec![4..4]], 0, 4), 0);
     }
 }

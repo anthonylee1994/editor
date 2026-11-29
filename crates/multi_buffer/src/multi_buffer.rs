@@ -112,7 +112,7 @@ pub use self::path_key::PathKey;
 use self::transaction::History;
 
 /// Lines of context shown around each multibuffer excerpt.
-pub const EXCERPT_CONTEXT_LINES: u32 = 5;
+pub const EXCERPT_CONTEXT_LINES: u32 = 8;
 
 /// One or more [`Buffers`](Buffer) being edited in a single view.
 ///

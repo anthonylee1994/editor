@@ -1008,8 +1008,46 @@ impl EditorElement {
                     }
                 }
             }
+            self.paint_snippet_tabstops(layout, window);
             invisible_display_ranges
         })
+    }
+
+    fn paint_snippet_tabstops(&self, layout: &EditorLayout, window: &mut Window) {
+        let position_map = &layout.position_map;
+        let line_height = position_map.line_height;
+        let start_row = layout.visible_display_row_range.start;
+        for (range, color) in &layout.snippet_tabstops {
+            if !range.is_empty() {
+                self.paint_highlighted_range(
+                    range.clone(),
+                    false,
+                    *color,
+                    0.15 * line_height,
+                    Pixels::ZERO,
+                    layout,
+                    window,
+                );
+                continue;
+            }
+            // An empty tabstop gets a sliver: wide enough to see, too narrow to look
+            // like it holds the next character.
+            let row = range.start.row();
+            if !layout.visible_display_row_range.contains(&row) {
+                continue;
+            }
+            let line_layout = &position_map.line_layouts[row.minus(start_row) as usize];
+            let alignment_offset = line_layout.alignment_offset(layout.text_align, layout.content_width);
+            let x = layout.content_origin.x
+                + Pixels::from(
+                    ScrollPixelOffset::from(line_layout.x_for_index(range.start.column() as usize) + alignment_offset)
+                        - position_map.scroll_pixel_position.x,
+                );
+            let y = layout.content_origin.y
+                + Pixels::from((row.as_f64() - position_map.scroll_position.y) * ScrollOffset::from(line_height));
+            let bounds = Bounds::new(point(x, y), size(position_map.em_advance / 3., line_height));
+            window.paint_quad(gpui::outline(bounds, *color, gpui::BorderStyle::Solid));
+        }
     }
 
     fn paint_lines(
@@ -1672,6 +1710,17 @@ impl Element for EditorElement {
                         )
                     };
 
+                    let snippet_tabstops = if is_minimap {
+                        Vec::new()
+                    } else {
+                        let color = theme::theme().cursor_colors().cursor;
+                        let boxes = self.editor.read(cx).snippet_tabstop_boxes(&snapshot.display_snapshot);
+                        boxes
+                            .into_iter()
+                            .map(|(range, active)| (range, color.opacity(if active { 0.8 } else { 0.4 })))
+                            .collect()
+                    };
+
                     Self::layout_word_diff_highlights(
                         &display_hunks,
                         &row_infos,
@@ -2294,6 +2343,7 @@ impl Element for EditorElement {
                         active_rows,
                         highlighted_rows,
                         highlighted_ranges,
+                        snippet_tabstops,
                         highlighted_gutter_ranges,
                         line_elements,
                         line_numbers,
@@ -2438,6 +2488,7 @@ pub struct EditorLayout {
     blocks: Vec<BlockLayout>,
     spacer_blocks: Vec<BlockLayout>,
     highlighted_ranges: Vec<(Range<DisplayPoint>, Hsla)>,
+    snippet_tabstops: Vec<(Range<DisplayPoint>, Hsla)>,
     highlighted_gutter_ranges: Vec<(Range<DisplayPoint>, Hsla)>,
     cursors: Vec<(DisplayPoint, Hsla)>,
     visible_cursors: Vec<CursorLayout>,

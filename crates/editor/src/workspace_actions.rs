@@ -240,6 +240,25 @@ impl Editor {
                 });
 
                 if all_edits_within_excerpt {
+                    // A multibuffer keeps its own undo history, which only knows edits made
+                    // through it; a singleton undoes through the buffer's history.
+                    editor.update(cx, |editor, cx| {
+                        let transaction_id = editor.buffer.update(cx, |multibuffer, cx| {
+                            if !multibuffer.is_singleton() {
+                                multibuffer.push_transaction([(buffer, transaction)], cx);
+                            }
+                            multibuffer.last_transaction_id(cx)
+                        });
+                        // The edits did not go through this editor, so undo has no cursor to
+                        // return to unless it is recorded here.
+                        if let Some(transaction_id) = transaction_id {
+                            editor.selection_history.insert_missing_transaction(
+                                transaction_id,
+                                editor.selections.disjoint_anchors_arc(),
+                                editor.add_selections_state.clone(),
+                            );
+                        }
+                    })?;
                     return Ok(());
                 }
             }

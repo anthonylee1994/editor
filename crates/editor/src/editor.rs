@@ -570,7 +570,7 @@ const PULL_DIAGNOSTICS_DEBOUNCE: Duration = Duration::from_millis(50);
 /// Gap between a line's end and its inline diagnostic, in columns.
 pub(crate) const INLINE_DIAGNOSTICS_PADDING_COLUMNS: f32 = 4.0;
 /// Lines added to an excerpt per expand step.
-pub(crate) const EXPAND_EXCERPT_LINES: u32 = 5;
+pub(crate) const EXPAND_EXCERPT_LINES: u32 = 20;
 const MAX_LINE_LEN: usize = 1024;
 /// Reserve gutter space for this many line number digits, to avoid resizes as files grow.
 pub(crate) const MIN_LINE_NUMBER_DIGITS: usize = 4;
@@ -646,10 +646,6 @@ pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
 }
 
 pub struct SearchWithinRange;
-
-trait InvalidationRegion {
-    fn ranges(&self) -> &[Range<Anchor>];
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SelectPhase {
@@ -1421,6 +1417,18 @@ impl SelectionHistory {
         );
     }
 
+    /// Records selections for a transaction made outside the editor, keeping any already recorded.
+    pub(crate) fn insert_missing_transaction(
+        &mut self,
+        transaction_id: TransactionId,
+        selections: Arc<[Selection<Anchor>]>,
+        add_selections_state: Option<AddSelectionsState>,
+    ) {
+        if !self.selections_by_transaction.contains_key(&transaction_id) {
+            self.insert_transaction(transaction_id, selections, add_selections_state);
+        }
+    }
+
     fn transaction(&self, transaction_id: TransactionId) -> Option<&TransactionSelections> {
         self.selections_by_transaction.get(&transaction_id)
     }
@@ -1517,6 +1525,8 @@ struct AutocloseRegion {
 
 #[derive(Debug)]
 struct SnippetState {
+    /// The inserted text, one range per insertion.
+    spans: Vec<Range<Anchor>>,
     ranges: Vec<Vec<Range<Anchor>>>,
     active_index: usize,
     choices: Vec<Option<Vec<String>>>,
@@ -2564,9 +2574,13 @@ impl Editor {
 
         dismissed |= self.take_rename(false, window, cx).is_some();
         dismissed |= hide_hover(self, cx);
+        // Closing a visible menu keeps the snippet, so its tabstops stay reachable.
+        let menu_visible = self.context_menu.borrow().as_ref().is_some_and(CodeContextMenu::visible);
         dismissed |= self.hide_context_menu(cx).is_some();
         dismissed |= self.mouse_context_menu.take().is_some();
-        dismissed |= self.snippet_stack.pop().is_some();
+        if !menu_visible {
+            dismissed |= self.snippet_stack.pop().is_some();
+        }
 
         if self.mode.is_full() && self.has_active_diagnostic_group() {
             self.dismiss_diagnostics(cx);
@@ -2844,7 +2858,8 @@ impl Editor {
         if let Some(transaction_id) = self.buffer.update(cx, |buffer, cx| buffer.undo(cx)) {
             let transaction = self.selection_history.transaction(transaction_id);
             if transaction.is_none() {
-                log::error!("No selection history for undone transaction; selection unchanged");
+                // Expected for edits made outside this editor, e.g. in another pane.
+                log::debug!("No selection history for undone transaction; selection unchanged");
             }
             let selections = transaction
                 .map(|transaction| (Arc::clone(&transaction.undo), transaction.undo_add_selections_state.clone()));
@@ -3527,24 +3542,24 @@ impl<T: ToPoint + ToOffset> SelectionExt for Selection<T> {
     }
 }
 
-impl<T: InvalidationRegion> InvalidationStack<T> {
+/// Whether `head` is in or at an edge of a non-empty range.
+fn any_range_touches<T: Ord>(ranges: impl IntoIterator<Item = Range<T>>, head: &T) -> bool {
+    ranges.into_iter().any(|range| range.start < range.end && &range.start <= head && head <= &range.end)
+}
+
+impl InvalidationStack<SnippetState> {
+    /// Drops snippets until every cursor is inside the top one's text or on one of its tabstops.
     fn invalidate<S>(&mut self, selections: &[Selection<S>], buffer: &MultiBufferSnapshot)
     where
         S: Clone + ToOffset,
     {
-        while let Some(region) = self.last() {
-            let all_selections_inside_invalidation_ranges = if selections.len() == region.ranges().len() {
-                selections.iter().zip(region.ranges().iter().map(|r| r.to_offset(buffer))).all(
-                    |(selection, invalidation_range)| {
-                        let head = selection.head().to_offset(buffer);
-                        invalidation_range.start <= head && invalidation_range.end >= head
-                    },
-                )
-            } else {
-                false
-            };
-
-            if all_selections_inside_invalidation_ranges {
+        while let Some(snippet) = self.last() {
+            let ranges = snippet.spans.iter().chain(snippet.ranges.iter().flatten());
+            let ranges = ranges.map(|range| range.to_offset(buffer)).collect::<Vec<_>>();
+            if selections
+                .iter()
+                .all(|selection| any_range_touches(ranges.iter().cloned(), &selection.head().to_offset(buffer)))
+            {
                 break;
             }
             self.pop();
@@ -3569,12 +3584,6 @@ impl<T> Deref for InvalidationStack<T> {
 impl<T> DerefMut for InvalidationStack<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
-    }
-}
-
-impl InvalidationRegion for SnippetState {
-    fn ranges(&self) -> &[Range<Anchor>] {
-        &self.ranges[self.active_index]
     }
 }
 
@@ -3749,6 +3758,9 @@ mod tests {
     use gpui::Modifiers;
     use gpui::px;
     use gpui::size;
+    use multi_buffer::Anchor;
+    use text::Selection;
+    use text::SelectionGoal;
 
     use super::Addon;
     use super::ColumnarMode;
@@ -3832,5 +3844,33 @@ mod tests {
         assert!(!disabled.visible());
         assert!(disabled.hidden().disabled());
         assert!(disabled.toggle_visibility().disabled());
+    }
+
+    #[test]
+    fn insert_missing_transaction_keeps_recorded_selections() {
+        let selections = |anchor: Anchor| -> Arc<[Selection<Anchor>]> {
+            Arc::from([Selection { id: 0, start: anchor, end: anchor, reversed: false, goal: SelectionGoal::None }])
+        };
+        let mut history = super::SelectionHistory::default();
+        let mut clock = clock::Lamport::new();
+        let (own, foreign) = (clock.tick(), clock.tick());
+        history.insert_transaction(own, selections(Anchor::Min), None);
+
+        history.insert_missing_transaction(own, selections(Anchor::Max), None);
+        history.insert_missing_transaction(foreign, selections(Anchor::Max), None);
+
+        assert_eq!(history.transaction(own).unwrap().undo[0].start, Anchor::Min);
+        assert_eq!(history.transaction(foreign).unwrap().undo[0].start, Anchor::Max);
+    }
+
+    #[test]
+    #[expect(clippy::single_range_in_vec_init, reason = "one range per insertion is the common case")]
+    fn any_range_touches_skips_empty_ranges() {
+        assert!(super::any_range_touches([2..5], &2));
+        assert!(super::any_range_touches([2..5], &5));
+        assert!(!super::any_range_touches([2..5], &6));
+        assert!(super::any_range_touches([0..1, 7..9], &8));
+        // A snippet whose insertion was undone collapses to empty ranges.
+        assert!(!super::any_range_touches([3..3], &3));
     }
 }

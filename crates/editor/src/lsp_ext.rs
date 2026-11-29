@@ -1,7 +1,6 @@
 use gpui::App;
 use gpui::Entity;
 use gpui::Task;
-use gpui_util::ResultExt as _;
 use lsp::LanguageServerName;
 use project::LanguageServerToQuery;
 use project::LocationLink;
@@ -50,7 +49,7 @@ pub(crate) fn lsp_tasks(
                         cx,
                     )
                 });
-                if let Some(new_runnables) = runnables_task.await.log_err() {
+                if let Ok(new_runnables) = runnables_task.await {
                     lsp_tasks.extend(new_runnables.runnables);
                 }
             }

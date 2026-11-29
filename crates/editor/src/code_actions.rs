@@ -51,6 +51,7 @@ use super::future;
 use crate::actions::CodeActionSource;
 use crate::actions::ToggleCodeActions;
 use crate::hover_popover;
+use crate::rust_analyzer_ext;
 
 impl Editor {
     /// Toggles an action selection menu for the latest selection.
@@ -229,10 +230,24 @@ impl Editor {
                 })
             }
             CodeActionsItem::CodeAction { action, provider } => {
-                let apply_code_action = provider.apply_code_action(buffer, action, true, window, cx);
+                // rust-analyzer only cleans the imports inside the requested range, so ask again for the whole file.
+                let whole_file = rust_analyzer_ext::is_remove_unused_imports(&action).then(|| {
+                    let range = text::Anchor::min_max_range_for_buffer(buffer.read(cx).buffer_id());
+                    provider.code_actions(&buffer, range, window, cx)
+                });
                 let workspace = workspace.map(|workspace| workspace.downgrade());
                 Some(cx.spawn_in(window, async move |editor, cx| {
-                    let project_transaction = apply_code_action.await?;
+                    let action = match whole_file {
+                        Some(actions) => actions
+                            .await
+                            .log_err()
+                            .and_then(|actions| actions.into_iter().find(rust_analyzer_ext::is_remove_unused_imports))
+                            .unwrap_or(action),
+                        None => action,
+                    };
+                    let project_transaction = editor
+                        .update_in(cx, |_, window, cx| provider.apply_code_action(buffer, action, true, window, cx))?
+                        .await?;
                     let Some(workspace) = workspace else {
                         return Ok(());
                     };
