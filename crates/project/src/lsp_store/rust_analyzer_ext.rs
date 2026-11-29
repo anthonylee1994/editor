@@ -9,6 +9,10 @@ use crate::lsp_store;
 
 pub const RUST_ANALYZER_NAME: LanguageServerName = LanguageServerName::new_static("rust-analyzer");
 
+/// Client-side command on an assist that made up a name (extract variable, extract function):
+/// rename the symbol under the cursor, which the assist's snippet edit placed on that name.
+pub(crate) const RENAME_COMMAND: &str = "rust-analyzer.rename";
+
 /// Collapses a burst of on-disk changes (an agent editing several files) into one check.
 const DISK_CHANGE_FLYCHECK_DEBOUNCE: Duration = Duration::from_secs(1);
 

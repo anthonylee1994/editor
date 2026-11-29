@@ -1,3 +1,4 @@
+use std::any::TypeId;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -15,10 +16,12 @@ use gpui::HighlightStyle;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement as _;
 use gpui::ParentElement as _;
+use gpui::Pixels;
 use gpui::Styled as _;
 use gpui::Task;
 use gpui::Window;
 use gpui::div;
+use gpui::px;
 use gpui_util::TryFutureExt as _;
 use itertools::Itertools as _;
 use language::LanguageAwareStyling;
@@ -55,16 +58,20 @@ use crate::actions::Rename;
 use crate::actions::RestartLanguageServer;
 use crate::actions::SelectAll;
 use crate::actions::StopLanguageServer;
-use crate::display_map::BlockContext;
-use crate::display_map::BlockPlacement;
-use crate::display_map::BlockProperties;
-use crate::display_map::BlockStyle;
+use crate::display_map::Crease;
+use crate::display_map::FoldPlaceholder;
 use crate::display_map::HighlightKey;
 use crate::display_map::ToDisplayPoint as _;
 // lint: expect(module_cycle)
 use crate::element::EditorElement;
 use crate::movement;
 use crate::scroll::Autoscroll;
+
+/// Width of the inline rename box: the name, one column for the cursor so the
+/// single-line editor never scrolls, and the border. Assumes a monospace buffer font.
+fn rename_box_width(columns: u32, em_advance: Pixels) -> Pixels {
+    em_advance * (columns + 1) as f32 + px(2.)
+}
 
 impl Editor {
     /// Returns the anchor to use as the rename target for a selection.
@@ -177,10 +184,12 @@ impl Editor {
                         }
                         editor
                     });
-                    cx.subscribe(&rename_editor, |_, _, e: &EditorEvent, cx| {
-                        if e == &EditorEvent::Focused {
-                            cx.emit(EditorEvent::FocusedIn);
-                        }
+                    cx.subscribe(&rename_editor, |_, _, e: &EditorEvent, cx| match e {
+                        EditorEvent::Focused => cx.emit(EditorEvent::FocusedIn),
+                        // The inline box is sized to the name.
+                        EditorEvent::BufferEdited => cx.notify(),
+                        // lint: expect(wildcard_match) only two of the many editor events matter here
+                        _ => {}
                     })
                     .detach();
 
@@ -201,50 +210,63 @@ impl Editor {
                     );
                     let rename_focus_handle = rename_editor.focus_handle(cx);
                     window.focus(&rename_focus_handle, cx);
-                    let block_id = this.insert_blocks(
-                        [BlockProperties {
-                            style: BlockStyle::Flex,
-                            placement: BlockPlacement::Below(range.start),
-                            height: Some(1),
-                            render: Arc::new({
-                                let rename_editor = rename_editor.clone();
-                                move |cx: &mut BlockContext| {
-                                    let mut text_style = cx.editor_style.text.clone();
-                                    if let Some(highlight_style) =
-                                        old_highlight_id.and_then(|h| cx.editor_style.syntax.get(h).copied())
-                                    {
-                                        text_style = text_style.highlight(highlight_style);
-                                    }
-                                    div()
-                                        .block_mouse_except_scroll()
-                                        .pl(cx.anchor_x)
-                                        // lint: expect(module_cycle)
-                                        .child(EditorElement::new(
-                                            &rename_editor,
-                                            EditorStyle {
-                                                background: theme::theme().system().transparent,
-                                                cursor_colors: cx.editor_style.cursor_colors,
-                                                text: text_style,
-                                                scrollbar_width: cx.editor_style.scrollbar_width,
-                                                syntax: cx.editor_style.syntax,
-                                                status: cx.editor_style.status.clone(),
-                                                inlay_hints_style: HighlightStyle {
-                                                    font_weight: Some(FontWeight::BOLD),
-                                                    ..make_inlay_hints_style()
-                                                },
-                                                ..EditorStyle::default()
-                                            },
-                                        ))
-                                        .into_any_element()
-                                }
-                            }),
-                            priority: 0,
-                        }],
-                        Some(Autoscroll::fit()),
-                        cx,
-                    )[0];
+                    let mut text_style = this.style(cx).text.clone();
+                    if let Some(highlight_style) = old_highlight_id.and_then(|h| this.style(cx).syntax.get(h).copied())
+                    {
+                        text_style = text_style.highlight(highlight_style);
+                    }
+                    let style = EditorStyle {
+                        background: theme::theme().system().transparent,
+                        cursor_colors: this.style(cx).cursor_colors,
+                        text: text_style,
+                        scrollbar_width: this.style(cx).scrollbar_width,
+                        syntax: this.style(cx).syntax,
+                        status: this.style(cx).status.clone(),
+                        inlay_hints_style: HighlightStyle {
+                            font_weight: Some(FontWeight::BOLD),
+                            ..make_inlay_hints_style()
+                        },
+                        ..EditorStyle::default()
+                    };
+                    let em_advance = this.character_dimensions(window, cx).em_advance;
+                    // The rename editor replaces the name in place, as the placeholder of a fold over it.
+                    let placeholder = FoldPlaceholder {
+                        render: Arc::new({
+                            let rename_editor = rename_editor.clone();
+                            move |_, _, cx: &mut App| {
+                                let columns = rename_editor.read(cx).buffer.read(cx).snapshot(cx).max_point().column;
+                                div()
+                                    .block_mouse_except_scroll()
+                                    .w(rename_box_width(columns, em_advance))
+                                    .h_full()
+                                    .rounded_xs()
+                                    .border_1()
+                                    .border_color(theme::theme().colors().border_focused)
+                                    .bg(theme::theme().colors().editor_document_highlight_write_background)
+                                    .overflow_hidden()
+                                    // A single-line editor keeps two columns free on its right and
+                                    // scrolls to hold them; lay it out wider than the box instead.
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(rename_box_width(columns + 2, em_advance))
+                                            // lint: expect(module_cycle)
+                                            .child(EditorElement::new(&rename_editor, style.clone())),
+                                    )
+                                    .into_any_element()
+                            }
+                        }),
+                        constrain_width: false,
+                        merge_adjacent: false,
+                        type_tag: Some(TypeId::of::<RenameState>()),
+                        collapsed_text: None,
+                    };
+                    this.display_map
+                        .update(cx, |map, cx| map.fold(vec![Crease::simple(range.clone(), placeholder)], cx));
+                    this.request_autoscroll(Autoscroll::fit(), cx);
+                    cx.notify();
                     this.pending_rename =
-                        Some(RenameState { range, old_name, editor: rename_editor, language_server_id, block_id });
+                        Some(RenameState { range, old_name, editor: rename_editor, language_server_id });
                 })?;
             }
 
@@ -312,7 +334,10 @@ impl Editor {
             window.focus(&self.focus_handle, cx);
         }
 
-        self.remove_blocks(std::iter::once(rename.block_id).collect(), Some(Autoscroll::fit()), cx);
+        self.display_map.update(cx, |map, cx| {
+            map.remove_folds_with_type([rename.range.clone()], TypeId::of::<RenameState>(), cx);
+        });
+        cx.notify();
         self.clear_highlights(HighlightKey::Rename, cx);
         self.show_local_selections = true;
 
@@ -339,7 +364,7 @@ impl Editor {
         Some(rename)
     }
 
-    pub const fn pending_rename(&self) -> Option<&RenameState> {
+    pub(crate) const fn pending_rename(&self) -> Option<&RenameState> {
         self.pending_rename.as_ref()
     }
 
@@ -577,5 +602,17 @@ impl Editor {
         project.update(cx, |project, cx| {
             project.cancel_language_server_work_for_buffers(buffers, cx);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::px;
+    use super::rename_box_width;
+
+    #[test]
+    fn rename_box_fits_name_and_cursor() {
+        assert_eq!(rename_box_width(0, px(8.)), px(10.));
+        assert_eq!(rename_box_width(4, px(8.)), px(42.));
     }
 }

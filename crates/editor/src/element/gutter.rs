@@ -42,6 +42,7 @@ use multi_buffer::ExpandExcerptDirection;
 use multi_buffer::ExpandInfo;
 use multi_buffer::MultiBufferRow;
 use multi_buffer::RowInfo;
+use multi_buffer::ToPoint as _;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use smallvec::SmallVec;
@@ -438,6 +439,12 @@ impl EditorElement {
             && snapshot.display_snapshot.companion_snapshot().is_none()
             && self.editor.read(cx).buffer_kind(cx) == ItemBufferKind::Singleton;
         if include_fold_statuses {
+            // The inline rename editor is a fold placeholder, not a fold to toggle.
+            let rename_row = self
+                .editor
+                .read(cx)
+                .pending_rename()
+                .map(|rename| rename.range.start.to_point(snapshot.buffer_snapshot()).row);
             row_infos
                 .iter()
                 .enumerate()
@@ -446,6 +453,9 @@ impl EditorElement {
                         return None;
                     }
                     let row = info.multibuffer_row?;
+                    if Some(row.0) == rename_row {
+                        return None;
+                    }
                     let display_row = DisplayRow(rows.start.0 + ix as u32);
                     let active = active_rows.contains_key(&display_row);
 

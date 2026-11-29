@@ -498,6 +498,8 @@ impl LspAdapter for RustLspAdapter {
                 "commands": commands,
             },
             "runnables": { "kinds": ["cargo", "shell"] },
+            // Assists mark where the cursor goes, e.g. on the name "extract variable" made up.
+            "snippetTextEdit": true,
         });
 
         if let Some(original_experimental) = &mut original.capabilities.experimental {

@@ -269,6 +269,7 @@ pub enum Event {
     },
     RevealInProjectPanel(ProjectEntryId),
     SnippetEdit(BufferId, Vec<(lsp_types::Range, Snippet)>),
+    TriggerRename(BufferId),
     ExpandedAllForEntry(WorktreeId, ProjectEntryId),
     EntryRenamed {
         transaction: ProjectTransaction,
@@ -1531,6 +1532,7 @@ impl Project {
                 cx.emit(Event::Toast { notification_id: "lsp".into(), message: message.clone(), link: None });
             }
             LspStoreEvent::SnippetEdit { buffer_id, edits } => cx.emit(Event::SnippetEdit(*buffer_id, edits.clone())),
+            LspStoreEvent::TriggerRename { buffer_id } => cx.emit(Event::TriggerRename(*buffer_id)),
             LspStoreEvent::WorkspaceEditApplied(transaction) => {
                 cx.emit(Event::WorkspaceEditApplied(transaction.clone()));
             }

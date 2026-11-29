@@ -104,7 +104,6 @@ impl EditorElement {
                     x_and_width(&layout_line(align_to.row(), snapshot, &self.style, is_row_soft_wrapped, window, cx))
                 };
 
-                let anchor_x = custom_block_x_position.0;
                 x_position = Some(custom_block_x_position);
 
                 div()
@@ -112,13 +111,11 @@ impl EditorElement {
                     .child(custom.render(&mut BlockContext {
                         window,
                         app: cx,
-                        anchor_x,
                         margins: editor_margins,
                         line_height,
                         em_width,
                         block_id,
                         height: custom.height.unwrap_or(1),
-                        editor_style: &self.style,
                         indent_guide_padding: indent_guides.map_or(px(0.0), |guides| {
                             Self::depth_zero_indent_guide_padding_for_row(guides, block_row_start)
                         }),

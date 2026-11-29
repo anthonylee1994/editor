@@ -56,7 +56,6 @@ use super::wrap_map::WrapEdit;
 use super::wrap_map::WrapPatch;
 use super::wrap_map::WrapPoint;
 use super::wrap_map::WrapSnapshot;
-use crate::EditorStyle;
 use crate::GutterDimensions;
 use crate::display_map::Companion;
 use crate::display_map::dimensions::RowDelta;
@@ -363,13 +362,11 @@ pub struct BlockContext<'a, 'b> {
     pub window: &'a mut Window,
     #[app]
     pub app: &'b mut App,
-    pub(crate) anchor_x: Pixels,
     pub margins: &'b EditorMargins,
     pub em_width: Pixels,
     pub line_height: Pixels,
     pub block_id: BlockId,
     pub(crate) height: u32,
-    pub(crate) editor_style: &'b EditorStyle,
     pub(crate) indent_guide_padding: Pixels,
 }
 

@@ -72,6 +72,17 @@
     unless the action asks for the picker (`open_results_in`).
   - LSP: diagnostics down to hints; inline code actions; document colors as
     inlays only; document links on.
+  - Rename edits the name in place: a single-line editor replaces the name
+    as the placeholder of a fold over it, drawn as a box that grows with the
+    text (width assumes a monospace font). Enter confirms, escape or moving
+    the cursor cancels.
+  - A code action's snippet edit puts the cursor on its tabstop and is one
+    undo step with the action's other edits. Rename then starts there when
+    the server asks for it (`rust-analyzer.rename`) or the action is a
+    `refactor.extract` kind, so extract variable/function ends in renaming
+    the made-up name. A failed prepare-rename in this flow is only logged.
+    Only the focused single-buffer editor does this; elsewhere the snippet is
+    applied as plain text.
   - Completions: kind letter always shown, details left-aligned, no scrollbar.
   - Multibuffers: 5 lines of excerpt context (`EXCERPT_CONTEXT_LINES`); expand
     by 5 lines. Highlighted text keeps an APCA contrast of at least 45.

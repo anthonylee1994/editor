@@ -27,12 +27,17 @@ use text::Anchor;
 use text::LineEnding;
 use text::ToOffset as _;
 use text::Transaction;
+use text::TransactionId;
 
 use super::LocalLspStore;
 use super::LspStore;
 use super::LspStoreEvent;
 use crate::ProjectItem as _;
 use crate::ProjectTransaction;
+
+fn undo_top(buffer: &Buffer) -> Option<TransactionId> {
+    buffer.peek_undo_stack().map(text::HistoryEntry::transaction_id)
+}
 
 impl LocalLspStore {
     pub(crate) async fn deserialize_text_edits(
@@ -280,71 +285,85 @@ impl LocalLspStore {
                         })
                         .await?;
 
-                    let edits = this
-                        .update(cx, |this, cx| {
-                            let path = buffer_to_edit.read(cx).project_path(cx);
-                            let active_entry = this.active_entry;
-                            let is_active_entry = path.is_some_and(|project_path| {
-                                this.worktree_store
-                                    .read(cx)
-                                    .entry_for_path(&project_path, cx)
-                                    .is_some_and(|entry| Some(entry.id) == active_entry)
-                            });
-                            let local = &mut this.local;
+                    let (edits, undo_top_before_snippets) = this.update(cx, |this, cx| {
+                        let path = buffer_to_edit.read(cx).project_path(cx);
+                        let active_entry = this.active_entry;
+                        let is_active_entry = path.is_some_and(|project_path| {
+                            this.worktree_store
+                                .read(cx)
+                                .entry_for_path(&project_path, cx)
+                                .is_some_and(|entry| Some(entry.id) == active_entry)
+                        });
+                        let local = &mut this.local;
 
-                            let (mut edits, mut snippet_edits) = (vec![], vec![]);
-                            for edit in op.edits {
-                                match edit {
-                                    Edit::Plain(edit) => {
-                                        if !edits.contains(&edit) {
-                                            edits.push(edit);
-                                        }
+                        let (mut edits, mut snippet_edits) = (vec![], vec![]);
+                        for edit in op.edits {
+                            match edit {
+                                Edit::Plain(edit) => {
+                                    if !edits.contains(&edit) {
+                                        edits.push(edit);
                                     }
-                                    Edit::Annotated(edit) => {
-                                        if !edits.contains(&edit.text_edit) {
-                                            edits.push(edit.text_edit);
-                                        }
+                                }
+                                Edit::Annotated(edit) => {
+                                    if !edits.contains(&edit.text_edit) {
+                                        edits.push(edit.text_edit);
                                     }
-                                    Edit::Snippet(edit) => {
-                                        let Ok(snippet) = Snippet::parse(&edit.snippet.value) else {
-                                            continue;
-                                        };
+                                }
+                                Edit::Snippet(edit) => {
+                                    let Ok(snippet) = Snippet::parse(&edit.snippet.value) else {
+                                        continue;
+                                    };
 
-                                        if is_active_entry {
-                                            snippet_edits.push((edit.range, snippet));
-                                        } else {
-                                            // Since this buffer is not focused, apply a normal edit.
-                                            let new_edit = TextEdit { range: edit.range, new_text: snippet.text };
-                                            if !edits.contains(&new_edit) {
-                                                edits.push(new_edit);
-                                            }
+                                    if is_active_entry {
+                                        snippet_edits.push((edit.range, snippet));
+                                    } else {
+                                        // Since this buffer is not focused, apply a normal edit.
+                                        let new_edit = TextEdit { range: edit.range, new_text: snippet.text };
+                                        if !edits.contains(&new_edit) {
+                                            edits.push(new_edit);
                                         }
                                     }
                                 }
                             }
-                            if !snippet_edits.is_empty() {
-                                let buffer_id = buffer_to_edit.read(cx).buffer_id();
-                                cx.emit(LspStoreEvent::SnippetEdit { buffer_id, edits: snippet_edits });
-                            }
+                        }
+                        // The focused editor inserts the snippets when the event is delivered,
+                        // before the plain edits below; remember the undo stack top to find
+                        // that transaction afterwards.
+                        let undo_top_before_snippets = (!snippet_edits.is_empty()).then(|| {
+                            let buffer = buffer_to_edit.read(cx);
+                            let buffer_id = buffer.buffer_id();
+                            let undo_top = undo_top(buffer);
+                            cx.emit(LspStoreEvent::SnippetEdit { buffer_id, edits: snippet_edits });
+                            undo_top
+                        });
 
-                            local.edits_from_lsp(
-                                &buffer_to_edit,
-                                edits,
-                                language_server.server_id(),
-                                op.text_document.version,
-                                cx,
-                            )
-                        })
-                        .await?;
+                        let edits = local.edits_from_lsp(
+                            &buffer_to_edit,
+                            edits,
+                            language_server.server_id(),
+                            op.text_document.version,
+                            cx,
+                        );
+                        (edits, undo_top_before_snippets)
+                    });
+                    let edits = edits.await?;
 
                     let transaction = buffer_to_edit.update(cx, |buffer, cx| {
+                        let snippet_transaction = undo_top_before_snippets
+                            .and_then(|before| undo_top(buffer).filter(|top| Some(*top) != before))
+                            .filter(|_| push_to_history);
                         buffer.finalize_last_transaction();
                         buffer.start_transaction();
                         for (range, text) in edits {
                             buffer.edit([(range, text)], None, cx);
                         }
 
-                        let transaction_id = buffer.end_transaction(cx)?;
+                        let mut transaction_id = buffer.end_transaction(cx)?;
+                        // One undo step for the whole edit.
+                        if let Some(snippet_transaction) = snippet_transaction {
+                            buffer.merge_transactions(transaction_id, snippet_transaction);
+                            transaction_id = snippet_transaction;
+                        }
                         if push_to_history {
                             buffer.finalize_last_transaction();
                             buffer.get_transaction(transaction_id).cloned()

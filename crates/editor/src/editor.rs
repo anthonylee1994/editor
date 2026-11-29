@@ -1527,12 +1527,11 @@ pub struct RenameTarget {
     language_server_id: Option<LanguageServerId>,
 }
 
-pub struct RenameState {
+pub(crate) struct RenameState {
     range: Range<Anchor>,
     old_name: Arc<str>,
     editor: Entity<Editor>,
     language_server_id: Option<LanguageServerId>,
-    block_id: CustomBlockId,
 }
 
 struct InvalidationStack<T>(Vec<T>);
@@ -1797,6 +1796,14 @@ impl Editor {
                                 );
                             }
                         }
+                    }
+                }
+                project::Event::TriggerRename(id) => {
+                    if editor.buffer.read(cx).as_singleton().is_some_and(|buffer| buffer.read(cx).buffer_id() == *id)
+                        && editor.focus_handle(cx).is_focused(window)
+                        && let Some(rename) = editor.rename(&Rename, window, cx)
+                    {
+                        rename.detach_and_log_err(cx);
                     }
                 }
                 project::Event::LanguageServerBufferRegistered { buffer_id, .. } => {

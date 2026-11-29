@@ -28,6 +28,8 @@ use text::Anchor;
 use super::LanguageServerToQuery;
 use super::LocalLspStore;
 use super::LspStore;
+use super::LspStoreEvent;
+use super::rust_analyzer_ext::RENAME_COMMAND;
 use crate::CodeAction;
 use crate::LspAction;
 use crate::ProjectTransaction;
@@ -240,6 +242,30 @@ impl LocalLspStore {
     }
 }
 
+/// Whether to rename the symbol under the cursor once the action's edit is applied: the server
+/// asked for it, or an extract action made up a name and its snippet put the cursor there.
+fn renames_after_edit(kind: Option<&str>, command: Option<&str>, edit: &lsp_types::WorkspaceEdit) -> bool {
+    use lsp_types::DocumentChangeOperation;
+    use lsp_types::DocumentChanges;
+    use lsp_types::Edit;
+
+    if command == Some(RENAME_COMMAND) {
+        return true;
+    }
+    if !kind.is_some_and(|kind| kind.starts_with("refactor.extract")) {
+        return false;
+    }
+    let has_snippet =
+        |edit: &lsp_types::TextDocumentEdit| edit.edits.iter().any(|edit| matches!(edit, Edit::Snippet(_)));
+    match &edit.document_changes {
+        Some(DocumentChanges::Edits(edits)) => edits.iter().any(has_snippet),
+        Some(DocumentChanges::Operations(operations)) => operations
+            .iter()
+            .any(|operation| matches!(operation, DocumentChangeOperation::Edit(edit) if has_snippet(edit))),
+        None => false,
+    }
+}
+
 impl LspStore {
     fn can_resolve_lsp_action_for_buffer(&self, buffer: &Entity<Buffer>, action: &CodeAction, cx: &mut App) -> bool {
         match &action.lsp_action {
@@ -284,14 +310,21 @@ impl LspStore {
             if let Some(edit) = action.lsp_action.edit()
                 && (edit.changes.is_some() || edit.document_changes.is_some())
             {
-                return LocalLspStore::deserialize_workspace_edit(
+                let transaction = LocalLspStore::deserialize_workspace_edit(
                     this.upgrade().context("no app present")?,
                     edit.clone(),
                     push_to_history,
                     Arc::clone(&lang_server),
                     cx,
                 )
-                .await;
+                .await?;
+                let kind = action.lsp_action.action_kind();
+                let command = action.lsp_action.command().map(|command| command.command.as_str());
+                if renames_after_edit(kind.as_ref().map(CodeActionKind::as_str), command, edit) {
+                    let buffer_id = buffer_handle.read_with(cx, |buffer, _| buffer.buffer_id());
+                    this.update(cx, |_, cx| cx.emit(LspStoreEvent::TriggerRename { buffer_id }))?;
+                }
+                return Ok(transaction);
             }
 
             let Some(command) = action.lsp_action.command() else {
@@ -405,5 +438,33 @@ impl LspStore {
         cx.background_spawn(async move {
             Ok(Some(all_actions_task.await.into_iter().flat_map(|(_, actions)| actions).collect()))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RENAME_COMMAND;
+    use super::renames_after_edit;
+
+    fn edit(fields: &str) -> lsp_types::WorkspaceEdit {
+        let range = r#"{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}"#;
+        serde_json::from_str(&format!(
+            r#"{{"documentChanges":[{{"textDocument":{{"uri":"file:///a.rs","version":1}},"edits":[{{"range":{range},{fields}}}]}}]}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn rename_follows_server_request_or_extract_snippet() {
+        let plain = edit(r#""newText":"x""#);
+        let snippet = edit(r#""newText":"fn $0fun_name()","insertTextFormat":2"#);
+
+        assert!(renames_after_edit(Some("refactor.rewrite"), Some(RENAME_COMMAND), &plain));
+        assert!(renames_after_edit(Some("refactor.extract"), None, &snippet));
+        assert!(renames_after_edit(Some("refactor.extract.function"), None, &snippet));
+        // An extract without a cursor position, or a snippet from another kind of action.
+        assert!(!renames_after_edit(Some("refactor.extract"), None, &plain));
+        assert!(!renames_after_edit(Some("quickfix"), None, &snippet));
+        assert!(!renames_after_edit(None, Some("other.command"), &snippet));
     }
 }

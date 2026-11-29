@@ -729,12 +729,43 @@ pub struct StringValue {
     pub value: String,
 }
 
-#[derive(Debug, Eq, PartialEq, Clone, Deserialize, Serialize)]
+#[derive(Debug, Eq, PartialEq, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Edit {
     Plain(TextEdit),
     Annotated(AnnotatedTextEdit),
     Snippet(SnippetTextEdit),
+}
+
+impl<'de> Deserialize<'de> for Edit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Raw {
+            range: Range,
+            new_text: Option<String>,
+            snippet: Option<StringValue>,
+            insert_text_format: Option<InsertTextFormat>,
+            annotation_id: Option<ChangeAnnotationIdentifier>,
+        }
+
+        let Raw { range, new_text, snippet, insert_text_format, annotation_id } = Raw::deserialize(deserializer)?;
+        if let Some(snippet) = snippet {
+            return Ok(Self::Snippet(SnippetTextEdit { range, snippet, annotation_id }));
+        }
+        let new_text = new_text.ok_or_else(|| D::Error::missing_field("newText"))?;
+        // rust-analyzer's `experimental.snippetTextEdit` marks a snippet with `insertTextFormat`
+        // on an otherwise plain edit.
+        if insert_text_format == Some(InsertTextFormat::SNIPPET) {
+            let snippet = StringValue { kind: StringValueKind::Snippet, value: new_text };
+            return Ok(Self::Snippet(SnippetTextEdit { range, snippet, annotation_id }));
+        }
+        let text_edit = TextEdit { range, new_text };
+        Ok(match annotation_id {
+            Some(annotation_id) => Self::Annotated(AnnotatedTextEdit { text_edit, annotation_id }),
+            None => Self::Plain(text_edit),
+        })
+    }
 }
 
 /// Describes textual changes on a single text document. The text document is referred to as a
@@ -2743,6 +2774,29 @@ mod tests {
     {
         let value = serde_json::from_str::<T>(json).unwrap();
         assert_eq!(&value, expected);
+    }
+
+    #[test]
+    fn edit_deserializes_each_shape() {
+        let range = r#"{"start":{"line":0,"character":1},"end":{"line":0,"character":2}}"#;
+        let edit = |fields: &str| serde_json::from_str::<super::Edit>(&format!(r#"{{"range":{range},{fields}}}"#));
+
+        assert!(matches!(edit(r#""newText":"a""#).unwrap(), super::Edit::Plain(e) if e.new_text == "a"));
+        assert!(matches!(edit(r#""newText":"a","insertTextFormat":1"#).unwrap(), super::Edit::Plain(_)));
+        assert!(matches!(
+            edit(r#""newText":"a","annotationId":"x""#).unwrap(),
+            super::Edit::Annotated(e) if e.text_edit.new_text == "a"
+        ));
+        assert!(matches!(
+            edit(r#""snippet":{"kind":"snippet","value":"$0a"}"#).unwrap(),
+            super::Edit::Snippet(e) if e.snippet.value == "$0a"
+        ));
+        // rust-analyzer's `experimental.snippetTextEdit`.
+        assert!(matches!(
+            edit(r#""newText":"let $0x","insertTextFormat":2"#).unwrap(),
+            super::Edit::Snippet(e) if e.snippet.value == "let $0x"
+        ));
+        edit(r#""insertTextFormat":2"#).unwrap_err();
     }
 
     #[test]

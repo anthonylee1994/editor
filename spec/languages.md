@@ -131,6 +131,10 @@
   (absolute paths) to `vfs.extraIncludes`. Exact duplicate diagnostics in a
   publish are collapsed to one. These warnings show in the diagnostics pane
   under the clippy config, not at the offending `Cargo.toml` line.
+- rust-analyzer is told the client supports `experimental.snippetTextEdit`
+  (a text edit with `insertTextFormat: 2`), so its assists mark where the
+  cursor goes; `lsp_types::Edit` reads that shape as a snippet edit
+  (`editor.md`, rename after extract).
 - rust-analyzer re-runs its check only on `didSave`, so a change made on disk
   (an agent, `git checkout`) would leave cargo diagnostics stale. The editor
   sends `rust-analyzer/runFlycheck` for the workspace when a buffer reloads
