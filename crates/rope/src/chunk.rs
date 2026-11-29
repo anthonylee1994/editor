@@ -649,7 +649,6 @@ fn panic_char_boundary(text: &str, offset: usize) -> ! {
 
 #[cold]
 #[inline(never)]
-#[track_caller]
 fn log_err_char_boundary(text: &str, offset: usize) {
     if offset >= text.len() {
         log::error!("byte index {} is out of bounds of `{:?}` (length: {})", offset, text, text.len());

@@ -9,7 +9,6 @@ use dispatch2::DispatchTime;
 use dispatch2::GlobalQueueIdentifier;
 use gpui::PlatformDispatcher;
 use gpui::Priority;
-use gpui::RunnableMeta;
 use objc2_foundation::NSThread;
 
 pub(crate) struct AppleDispatcher;
@@ -31,7 +30,7 @@ impl PlatformDispatcher for AppleDispatcher {
         NSThread::isMainThread_class()
     }
 
-    fn dispatch(&self, runnable: Runnable<RunnableMeta>, priority: Priority) {
+    fn dispatch(&self, runnable: Runnable, priority: Priority) {
         let context = runnable.into_raw().as_ptr().cast::<c_void>();
 
         let queue_priority = match priority {
@@ -46,14 +45,14 @@ impl PlatformDispatcher for AppleDispatcher {
         }
     }
 
-    fn dispatch_on_main_thread(&self, runnable: Runnable<RunnableMeta>) {
+    fn dispatch_on_main_thread(&self, runnable: Runnable) {
         let context = runnable.into_raw().as_ptr().cast::<c_void>();
         unsafe {
             DispatchQueue::main().exec_async_f(context, trampoline);
         }
     }
 
-    fn dispatch_after(&self, duration: Duration, runnable: Runnable<RunnableMeta>) {
+    fn dispatch_after(&self, duration: Duration, runnable: Runnable) {
         let context = runnable.into_raw().as_ptr().cast::<c_void>();
         let queue = DispatchQueue::global_queue(GlobalQueueIdentifier::Priority(DispatchQueueGlobalPriority::High));
         let when = DispatchTime::NOW.time(duration.as_nanos() as i64);
@@ -64,7 +63,7 @@ impl PlatformDispatcher for AppleDispatcher {
 }
 
 extern "C" fn trampoline(context: *mut c_void) {
-    let runnable = unsafe { Runnable::<RunnableMeta>::from_raw(NonNull::new_unchecked(context.cast::<()>())) };
+    let runnable = unsafe { Runnable::<()>::from_raw(NonNull::new_unchecked(context.cast::<()>())) };
 
     runnable.run();
 }

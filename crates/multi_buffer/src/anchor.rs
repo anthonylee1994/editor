@@ -201,7 +201,6 @@ impl ExcerptAnchor {
         }
     }
 
-    #[track_caller]
     pub(crate) const fn in_buffer(path: PathKeyIndex, text_anchor: text::Anchor) -> Self {
         ExcerptAnchor { path, diff_base_anchor: None, text_anchor }
     }

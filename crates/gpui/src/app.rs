@@ -1512,7 +1512,6 @@ impl App {
 
     /// Obtain a new [`FocusHandle`], which allows you to track and manipulate the keyboard focus
     /// for elements rendered within this window.
-    #[track_caller]
     // lint: expect(module_cycle)
     pub fn focus_handle(&self) -> FocusHandle {
         // lint: expect(module_cycle)
@@ -1649,7 +1648,6 @@ impl App {
     }
 
     #[inline(never)]
-    #[track_caller]
     fn prepare_spawn(&self) -> AsyncApp {
         if self.quitting {
             log::error!("Can't spawn on main thread after on_app_quit");

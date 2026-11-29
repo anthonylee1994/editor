@@ -86,7 +86,6 @@ where
         &self.position
     }
 
-    #[track_caller]
     pub fn end(&self) -> D {
         if let Some(item_summary) = self.item_summary() {
             let mut end = self.start().clone();
@@ -98,7 +97,6 @@ where
     }
 
     /// Item is None, when the list is empty, or this cursor is at the end of the list.
-    #[track_caller]
     pub fn item(&self) -> Option<&'a T> {
         self.assert_did_seek();
         if let Some(entry) = self.stack.last() {
@@ -117,7 +115,6 @@ where
         }
     }
 
-    #[track_caller]
     fn item_summary(&self) -> Option<&'a T::Summary> {
         self.assert_did_seek();
         if let Some(entry) = self.stack.last() {
@@ -136,7 +133,6 @@ where
         }
     }
 
-    #[track_caller]
     pub fn next_item(&self) -> Option<&'a T> {
         self.assert_did_seek();
         if let Some(entry) = self.stack.last() {
@@ -159,7 +155,6 @@ where
         }
     }
 
-    #[track_caller]
     fn next_leaf(&self) -> Option<&'a SumTree<T>> {
         for entry in self.stack.iter().rev().skip(1) {
             if entry.index() < entry.tree.0.child_trees().len() - 1 {
@@ -174,7 +169,6 @@ where
         None
     }
 
-    #[track_caller]
     pub fn prev_item(&self) -> Option<&'a T> {
         self.assert_did_seek();
         if let Some(entry) = self.stack.last() {
@@ -197,7 +191,6 @@ where
         }
     }
 
-    #[track_caller]
     fn prev_leaf(&self) -> Option<&'a SumTree<T>> {
         for entry in self.stack.iter().rev().skip(1) {
             if entry.index() != 0 {
@@ -212,12 +205,10 @@ where
         None
     }
 
-    #[track_caller]
     pub fn prev(&mut self) {
         self.search_backward(|_| true);
     }
 
-    #[track_caller]
     pub fn search_backward<F>(&mut self, mut filter_node: F)
     where
         F: FnMut(&T::Summary) -> bool,
@@ -286,12 +277,10 @@ where
         }
     }
 
-    #[track_caller]
     pub fn next(&mut self) {
         self.search_forward(|_| true);
     }
 
-    #[track_caller]
     pub fn search_forward<F>(&mut self, mut filter_node: F)
     where
         F: FnMut(&T::Summary) -> bool,
@@ -364,7 +353,6 @@ where
         self.at_end = self.stack.is_empty();
     }
 
-    #[track_caller]
     fn assert_did_seek(&self) {
         assert!(self.did_seek, "Must call `seek`, `next` or `prev` before calling this method");
     }
@@ -380,7 +368,6 @@ where
     D: Dimension<'a, T::Summary>,
 {
     /// Returns whether we found the item you were seeking for.
-    #[track_caller]
     pub fn seek<Target>(&mut self, pos: &Target, bias: Bias) -> bool
     where
         Target: SeekTarget<'a, T::Summary, D>,
@@ -394,7 +381,6 @@ where
     /// # Panics
     ///
     /// If we did not seek before, use seek instead in that case.
-    #[track_caller]
     pub fn seek_forward<Target>(&mut self, pos: &Target, bias: Bias) -> bool
     where
         Target: SeekTarget<'a, T::Summary, D>,
@@ -403,7 +389,6 @@ where
     }
 
     /// Advances the cursor and returns traversed items as a tree.
-    #[track_caller]
     pub fn slice<Target>(&mut self, end: &Target, bias: Bias) -> SumTree<T>
     where
         Target: SeekTarget<'a, T::Summary, D>,
@@ -418,12 +403,10 @@ where
         slice.tree
     }
 
-    #[track_caller]
     pub fn suffix(&mut self) -> SumTree<T> {
         self.slice(&End::new(), Bias::Right)
     }
 
-    #[track_caller]
     pub fn summary<Target, Output>(&mut self, end: &Target, bias: Bias) -> Output
     where
         Target: SeekTarget<'a, T::Summary, D>,
@@ -435,7 +418,6 @@ where
     }
 
     /// Returns whether we found the item you were seeking for.
-    #[track_caller]
     fn seek_internal(
         &mut self,
         target: &dyn SeekTarget<'a, T::Summary, D>,

@@ -81,7 +81,6 @@ use crate::RenderGlyphParams;
 use crate::RenderImage;
 use crate::RenderImageParams;
 use crate::RenderSvgParams;
-use crate::RunnableMeta;
 // lint: expect(module_cycle)
 use crate::Scene;
 use crate::ShapedGlyph;
@@ -402,7 +401,7 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn play_system_bell(&self) {}
 }
 
-pub type RunnableVariant = Runnable<RunnableMeta>;
+pub type RunnableVariant = Runnable;
 
 /// Dispatches executor tasks through the platform's threads and timers.
 pub trait PlatformDispatcher: Send + Sync {

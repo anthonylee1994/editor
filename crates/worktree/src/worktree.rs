@@ -243,7 +243,6 @@ impl WorkDirectory {
     /// Note that the path may not be a member of this repository, if there
     /// is a repository in a directory between these two paths
     /// external .git folder in a parent folder of the project root.
-    #[track_caller]
     fn directory_contains(&self, path: &RelPath) -> bool {
         match self {
             WorkDirectory::InProject { relative_path } => path.starts_with(relative_path),

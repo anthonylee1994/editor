@@ -42,13 +42,6 @@ pub enum Priority {
     Low,
 }
 
-/// Metadata attached to runnables for debugging.
-#[derive(Clone, Debug)]
-pub struct RunnableMeta {
-    /// The source location where the task was spawned.
-    location: &'static Location<'static>,
-}
-
 /// Task is a primitive that allows work to happen in the background.
 ///
 /// It implements [`Future`] so you can `.await` on it.
@@ -60,7 +53,7 @@ pub struct Task<T>(TaskState<T>);
 
 enum TaskState<T> {
     Ready(Option<T>),
-    Spawned(async_task::Task<T, RunnableMeta>),
+    Spawned(async_task::Task<T>),
 }
 
 impl<T> Task<T> {
@@ -155,7 +148,6 @@ impl BackgroundExecutor {
     }
 
     /// Enqueues the given future to be run to completion on a background thread.
-    #[track_caller]
     pub fn spawn<R>(&self, future: impl Future<Output = R> + Send + 'static) -> Task<R>
     where
         R: Send + 'static,
@@ -164,16 +156,13 @@ impl BackgroundExecutor {
     }
 
     /// Enqueues the given future to be run to completion on a background thread with the given priority.
-    #[track_caller]
     fn spawn_with_priority<R>(&self, priority: Priority, future: impl Future<Output = R> + Send + 'static) -> Task<R>
     where
         R: Send + 'static,
     {
         let dispatcher = Arc::clone(&self.dispatcher);
-        let (runnable, task) = async_task::Builder::new()
-            .metadata(RunnableMeta { location: Location::caller() })
-            // lint: expect(module_cycle)
-            .spawn(move |_| future, move |runnable| dispatcher.dispatch(runnable, priority));
+        // lint: expect(module_cycle)
+        let (runnable, task) = async_task::spawn(future, move |runnable| dispatcher.dispatch(runnable, priority));
         runnable.schedule();
         Task(TaskState::Spawned(task))
     }
@@ -225,17 +214,15 @@ impl BackgroundExecutor {
     /// Returns a task that will complete after the given duration.
     /// Depending on other concurrent tasks the elapsed duration may be longer
     /// than requested.
-    #[track_caller]
     pub fn timer(&self, duration: Duration) -> Task<()> {
         if duration.is_zero() {
             return Task::ready(());
         }
         // The future never pends, so the schedule callback runs exactly once: as the delayed dispatch.
         let dispatcher = Arc::clone(&self.dispatcher);
-        let (runnable, task) = async_task::Builder::new()
-            .metadata(RunnableMeta { location: Location::caller() })
+        let (runnable, task) =
             // lint: expect(module_cycle)
-            .spawn(|_| async {}, move |runnable| dispatcher.dispatch_after(duration, runnable));
+            async_task::spawn(async {}, move |runnable| dispatcher.dispatch_after(duration, runnable));
         runnable.schedule();
         Task(TaskState::Spawned(task))
     }
@@ -270,7 +257,7 @@ impl ForegroundExecutor {
             future,
             // lint: expect(module_cycle)
             move |runnable| dispatcher.dispatch_on_main_thread(runnable),
-            RunnableMeta { location: Location::caller() },
+            Location::caller(),
         );
         runnable.schedule();
         Task(TaskState::Spawned(task))
@@ -334,13 +321,13 @@ impl Wake for ThreadWaker {
 fn spawn_local_with_source_location<Fut, S>(
     future: Fut,
     schedule: S,
-    metadata: RunnableMeta,
+    location: &'static Location<'static>,
     // lint: expect(module_cycle)
-) -> (RunnableVariant, async_task::Task<Fut::Output, RunnableMeta>)
+) -> (RunnableVariant, async_task::Task<Fut::Output>)
 where
     Fut: Future + 'static,
     Fut::Output: 'static,
-    S: async_task::Schedule<RunnableMeta> + Send + Sync + 'static,
+    S: async_task::Schedule + Send + Sync + 'static,
 {
     #[inline]
     fn thread_id() -> ThreadId {
@@ -394,13 +381,12 @@ where
         }
     }
 
-    let location = metadata.location;
-    let future = move |_| Checked { id: thread_id(), inner: ManuallyDrop::new(future), location };
+    let future = Checked { id: thread_id(), inner: ManuallyDrop::new(future), location };
 
     // SAFETY: `Checked` enforces the invariants required by `spawn_unchecked`:
     // the non-`Send` future is only polled and dropped on the thread that
     // spawned it.
-    unsafe { async_task::Builder::new().metadata(metadata).spawn_unchecked(future, schedule) }
+    unsafe { async_task::spawn_unchecked(future, schedule) }
 }
 
 /// Scope manages a set of tasks that are enqueued and waited on together. See [`BackgroundExecutor::scoped`].
