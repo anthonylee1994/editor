@@ -51,9 +51,8 @@ Directions the fork deliberately doesn't follow, even in kept crates:
   defines it, and a module re-exports only what is inside it
   (`foreign_reexport` lint). Ported code that imports through a facade is
   rewritten to the owning crate. The only exceptions are gpui's derive macros
-  (`Action`, `IntoElement`, `Render`, `AppContext`, `VisualContext`) and
-  `refineable`'s `Refineable` derive, which share a name with their trait and
-  are what `actions!` expands to.
+  (`IntoElement`, `Render`) and `refineable`'s `Refineable` derive, which share
+  a name with their trait.
 
 ## Porting
 

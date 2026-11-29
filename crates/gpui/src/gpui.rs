@@ -213,13 +213,9 @@ pub use global::Global;
 pub use global::ReadGlobal;
 pub use global::UpdateGlobal;
 // lint: expect(foreign_reexport)
-pub use gpui_macros::AppContext;
-// lint: expect(foreign_reexport)
 pub use gpui_macros::IntoElement;
 // lint: expect(foreign_reexport)
 pub use gpui_macros::Render;
-// lint: expect(foreign_reexport)
-pub use gpui_macros::VisualContext;
 pub use input::ElementInputHandler;
 pub use input::EntityInputHandler;
 pub use interactive::ClickEvent;

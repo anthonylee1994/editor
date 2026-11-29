@@ -1,12 +1,8 @@
-mod derive_app_context;
 mod derive_into_element;
 mod derive_render;
-mod derive_visual_context;
 mod styles;
 
 use proc_macro::TokenStream;
-use syn::DeriveInput;
-use syn::Ident;
 
 /// #[derive(IntoElement)] generates an `IntoElement` impl for any `RenderOnce`
 /// type, wrapping it in a `ViewElement` so it can be used as a child.
@@ -19,22 +15,6 @@ pub fn derive_into_element(input: TokenStream) -> TokenStream {
 #[doc(hidden)]
 pub fn derive_render(input: TokenStream) -> TokenStream {
     derive_render::derive_render(input)
-}
-
-/// #[derive(AppContext)] is used to create a context out of anything that holds a `&mut App`
-/// Note that a `#[app]` attribute is required to identify the variable holding the &mut App.
-#[proc_macro_derive(AppContext, attributes(app))]
-pub fn derive_app_context(input: TokenStream) -> TokenStream {
-    derive_app_context::derive_app_context(input)
-}
-
-/// #[derive(VisualContext)] is used to create a visual context out of anything that holds a `&mut Window` and
-/// implements `AppContext`
-/// Note that a `#[app]` and a `#[window]` attribute are required to identify the variables holding the &mut App,
-/// and &mut Window respectively.
-#[proc_macro_derive(VisualContext, attributes(window, app))]
-pub fn derive_visual_context(input: TokenStream) -> TokenStream {
-    derive_visual_context::derive_visual_context(input)
 }
 
 /// Used by GPUI to generate the style helpers.
@@ -90,16 +70,4 @@ pub fn border_style_methods(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
     styles::box_shadow_style_methods(input)
-}
-
-pub(crate) fn get_simple_attribute_field(ast: &DeriveInput, name: &'static str) -> Option<Ident> {
-    match &ast.data {
-        syn::Data::Struct(data_struct) => data_struct
-            .fields
-            .iter()
-            .find(|field| field.attrs.iter().any(|attr| attr.path().is_ident(name)))
-            .map(|field| field.ident.clone().expect("struct fields are named")),
-        syn::Data::Enum(_) => None,
-        syn::Data::Union(_) => None,
-    }
 }

@@ -363,11 +363,8 @@ pub struct EditorMargins {
     pub(crate) extended_right: Pixels,
 }
 
-#[derive(gpui::AppContext, gpui::VisualContext)]
 pub struct BlockContext<'a, 'b> {
-    #[window]
     pub window: &'a mut Window,
-    #[app]
     pub app: &'b mut App,
     pub margins: &'b EditorMargins,
     pub em_width: Pixels,
