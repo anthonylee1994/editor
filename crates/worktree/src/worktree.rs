@@ -1586,10 +1586,7 @@ impl LocalSnapshot {
         {
             self.entries_by_id.remove(&removed.id, ());
         }
-        self.entries_by_id.insert_or_replace(
-            PathEntry { id: entry.id, path: Arc::clone(&entry.path), is_ignored: entry.is_ignored, scan_id },
-            (),
-        );
+        self.entries_by_id.insert_or_replace(PathEntry { id: entry.id, path: Arc::clone(&entry.path), scan_id }, ());
 
         entry
     }
@@ -1774,7 +1771,6 @@ impl BackgroundScannerState {
             entries_by_id_edits.push(Edit::Insert(PathEntry {
                 id: entry.id,
                 path: Arc::clone(&entry.path),
-                is_ignored: entry.is_ignored,
                 scan_id: self.snapshot.scan_id,
             }));
             entries_by_path_edits.push(Edit::Insert(entry));
@@ -2484,7 +2480,6 @@ impl sum_tree::ContextLessSummary for EntrySummary {
 struct PathEntry {
     id: ProjectEntryId,
     path: Arc<RelPath>,
-    is_ignored: bool,
     scan_id: usize,
 }
 
@@ -4059,7 +4054,6 @@ impl BackgroundScanner {
             let mut path_entry = path_entry.clone();
             let mut entry = entry.clone();
             path_entry.scan_id = state.snapshot.scan_id;
-            path_entry.is_ignored = is_ignored;
             entry.is_ignored = is_ignored;
             if let Err(index) = state.changed_paths.binary_search(&path) {
                 state.changed_paths.insert(index, path);
