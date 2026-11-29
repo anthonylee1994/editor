@@ -1,6 +1,5 @@
 use gpui::AnyElement;
 use gpui::App;
-use gpui::Element as _;
 use gpui::FluentBuilder as _;
 use gpui::IntoElement;
 use gpui::ParentElement;
@@ -78,7 +77,7 @@ impl Popover {
     where
         Self: Sized,
     {
-        self.aside = Some(aside.into_element().into_any());
+        self.aside = Some(aside.into_any_element());
         self
     }
 }
