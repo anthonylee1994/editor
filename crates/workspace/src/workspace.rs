@@ -145,6 +145,7 @@ pub use pane::ReopenClosedItem;
 pub use pane::RevealInProjectPanel;
 pub use pane::SaveIntent;
 pub use pane::SelectedEntry;
+pub use pane::SplitDirection;
 pub use pane::SplitDown;
 pub use pane::SplitLeft;
 pub use pane::SplitMode;
@@ -154,6 +155,7 @@ pub use pane::SwapItemLeft;
 pub use pane::SwapItemRight;
 pub use pane::TOP_ROW_BUTTON_SIZE;
 pub(crate) use pane::TagNavigationMode;
+pub use pane::move_item;
 pub use pane::render_item_indicator;
 pub use pane::render_tab_bar_pane_buttons;
 pub(crate) use pane::set_editor_tab_bar_buttons;
@@ -163,9 +165,7 @@ pub(crate) use pane_group::Member;
 pub(crate) use pane_group::PaneAxis;
 pub use pane_group::PaneGroup;
 pub use pane_group::PaneRenderContext;
-pub use pane_group::SplitDirection;
 pub use pane_management::move_active_item;
-pub use pane_management::move_item;
 pub use persistence::ProjectLocation;
 pub use persistence::ProjectsStore;
 pub use persistence::RecentWorkspace;
@@ -196,6 +196,7 @@ pub use toolbar::ToolbarItemLocation;
 pub use toolbar::ToolbarItemView;
 use ui::h_flex;
 use ui::utils::TRAFFIC_LIGHT_POSITION;
+use util::path_list::PathList;
 use worktree::Worktree;
 
 use crate::docks::adjust_active_dock_size_by_px;
@@ -1292,6 +1293,31 @@ impl Workspace {
 
     pub const fn project(&self) -> &Entity<Project> {
         &self.project
+    }
+
+    pub const fn active_pane(&self) -> &Entity<Pane> {
+        &self.active_pane
+    }
+
+    /// Where this workspace's project lives, or `None` for a workspace without
+    /// root folders, which isn't persisted.
+    pub fn project_location(&self, cx: &App) -> Option<ProjectLocation> {
+        let paths = PathList::new(&self.root_paths(cx));
+        (!paths.is_empty()).then(|| ProjectLocation::new(&paths))
+    }
+
+    /// Schedules a throttled write of the workspace state.
+    pub(crate) fn serialize_workspace(&mut self, window: &Window, cx: &Context<Self>) {
+        if self._schedule_serialize_workspace.is_none() {
+            self._schedule_serialize_workspace = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(SERIALIZATION_THROTTLE_TIME).await;
+                this.update_in(cx, |this, window, cx| {
+                    this._serialize_workspace_task = Some(this.serialize_workspace_internal(window, cx));
+                    this._schedule_serialize_workspace.take();
+                })
+                .log_err();
+            }));
+        }
     }
 
     pub const fn titlebar_item(&self) -> Option<&AnyView> {

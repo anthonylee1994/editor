@@ -24,9 +24,9 @@ use super::pane;
 use crate::dock::Dock;
 use crate::item::ItemHandle;
 use crate::mode::is_dragged_terminal;
+use crate::pane::SplitDirection;
 use crate::pane_group::Member;
 use crate::pane_group::PaneAxis;
-use crate::pane_group::SplitDirection;
 
 impl Workspace {
     pub(super) fn add_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Pane> {
@@ -552,10 +552,6 @@ impl Workspace {
         &self.panes
     }
 
-    pub const fn active_pane(&self) -> &Entity<Pane> {
-        &self.active_pane
-    }
-
     pub fn focused_pane(&self, window: &Window, cx: &App) -> Entity<Pane> {
         for dock in self.all_docks() {
             if dock.focus_handle(cx).contains_focused(window, cx)
@@ -680,42 +676,6 @@ fn move_all_items(from_pane: &Entity<Pane>, to_pane: &Entity<Pane>, window: &mut
             window.focus(&destination.focus_handle(cx), cx);
         });
     }
-}
-
-pub fn move_item(
-    source: &Entity<Pane>,
-    destination: &Entity<Pane>,
-    item_id_to_move: EntityId,
-    destination_index: usize,
-    activate: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let Some((item_ix, item_handle)) = source
-        .read(cx)
-        .items()
-        .enumerate()
-        .find(|(_, item_handle)| item_handle.item_id() == item_id_to_move)
-        .map(|(ix, item)| (ix, item.clone()))
-    else {
-        // Tab was closed during drag
-        return;
-    };
-
-    if source != destination {
-        // Close item from previous pane
-        source.update(cx, |source, cx| {
-            source.remove_item_and_focus_on_pane(item_ix, false, destination.clone(), window, cx);
-        });
-    }
-
-    // This automatically removes duplicate items in the pane
-    destination.update(cx, |destination, cx| {
-        destination.add_item_inner(item_handle, activate, activate, activate, Some(destination_index), window, cx);
-        if activate {
-            window.focus(&destination.focus_handle(cx), cx);
-        }
-    });
 }
 
 pub fn move_active_item(

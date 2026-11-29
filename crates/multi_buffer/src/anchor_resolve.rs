@@ -23,15 +23,17 @@ use super::ExcerptSummary;
 use super::MBTextSummary;
 use super::MultiBufferDimension;
 use super::MultiBufferOffset;
+use super::MultiBufferOffsetUtf16;
 use super::MultiBufferSnapshot;
 use super::PathKey;
 use super::ToOffset;
+use super::ToPoint;
 use super::dimension::ExcerptDimension;
 use super::dimension::ExcerptOffset;
 use super::dimension::OutputDimension;
 
 impl MultiBufferSnapshot {
-    pub(crate) fn summary_for_anchor<MBD>(&self, anchor: &Anchor) -> MBD
+    fn summary_for_anchor<MBD>(&self, anchor: &Anchor) -> MBD
     where
         MBD: MultiBufferDimension
             + Ord
@@ -676,5 +678,41 @@ impl MultiBufferSnapshot {
                 excerpt.buffer_snapshot(self).can_resolve(&excerpt_anchor.text_anchor())
             }
         }
+    }
+}
+
+impl Anchor {
+    pub fn bias_left(&self, snapshot: &MultiBufferSnapshot) -> Anchor {
+        match self {
+            Anchor::Min => *self,
+            Anchor::Max => snapshot.anchor_before(snapshot.max_point()),
+            Anchor::Excerpt(anchor) => Anchor::Excerpt(anchor.bias_left(snapshot)),
+        }
+    }
+
+    pub fn bias_right(&self, snapshot: &MultiBufferSnapshot) -> Anchor {
+        match self {
+            Anchor::Max => *self,
+            Anchor::Min => snapshot.anchor_after(Point::zero()),
+            Anchor::Excerpt(anchor) => Anchor::Excerpt(anchor.bias_right(snapshot)),
+        }
+    }
+}
+
+impl ToOffset for Anchor {
+    fn to_offset(&self, snapshot: &MultiBufferSnapshot) -> MultiBufferOffset {
+        snapshot.summary_for_anchor(self)
+    }
+    fn to_offset_utf16(&self, snapshot: &MultiBufferSnapshot) -> MultiBufferOffsetUtf16 {
+        snapshot.summary_for_anchor(self)
+    }
+}
+
+impl ToPoint for Anchor {
+    fn to_point(&self, snapshot: &MultiBufferSnapshot) -> Point {
+        snapshot.summary_for_anchor(self)
+    }
+    fn to_point_utf16(&self, snapshot: &MultiBufferSnapshot) -> rope::PointUtf16 {
+        snapshot.summary_for_anchor(self)
     }
 }

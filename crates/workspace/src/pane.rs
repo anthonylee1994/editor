@@ -23,6 +23,8 @@ use gpui::AnyView;
 use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncWindowContext;
+use gpui::Axis;
+use gpui::Bounds;
 use gpui::ClickEvent;
 use gpui::ClipboardItem;
 use gpui::Context;
@@ -119,8 +121,6 @@ use crate::NewFile;
 use crate::Open;
 use crate::OpenInTerminal;
 use crate::OpenTerminal;
-// lint: expect(module_cycle)
-use crate::SplitDirection;
 use crate::ToggleFinder;
 use crate::ToggleZoom;
 use crate::Workspace;
@@ -137,8 +137,6 @@ use crate::item::TabTooltipContent;
 use crate::item::WeakItemHandle;
 // lint: expect(module_cycle)
 use crate::item_registry::WorkspaceItemBuilder;
-// lint: expect(module_cycle)
-use crate::move_item;
 use crate::notifications::NotifyResultExt as _;
 // lint: expect(module_cycle)
 use crate::preview;
@@ -421,7 +419,6 @@ pub enum Event {
     ActivateItem { local: bool, focus_changed: bool },
     Remove { focus_on_pane: Option<Entity<Pane>> },
     RemovedItem { item: Box<dyn ItemHandle> },
-    // lint: expect(module_cycle)
     Split { direction: SplitDirection, mode: SplitMode },
     ItemPinned,
     ItemUnpinned,
@@ -479,7 +476,6 @@ pub struct Pane {
     toolbar: Entity<Toolbar>,
     pub(crate) workspace: WeakEntity<Workspace>,
     project: WeakEntity<Project>,
-    // lint: expect(module_cycle)
     drag_split_direction: Option<SplitDirection>,
     #[allow(clippy::type_complexity)]
     can_drop_predicate: Option<Arc<dyn Fn(&dyn Any, &mut Window, &mut App) -> bool>>,
@@ -1082,7 +1078,7 @@ impl Pane {
         (item_idx < self.items.len()).then_some(item_idx)
     }
 
-    pub(crate) fn add_item_inner(
+    fn add_item_inner(
         &mut self,
         item: Box<dyn ItemHandle>,
         activate_pane: bool,
@@ -2060,7 +2056,6 @@ impl Pane {
         }
     }
 
-    // lint: expect(module_cycle)
     pub fn split(&mut self, direction: SplitDirection, mode: SplitMode, cx: &mut Context<Self>) {
         cx.emit(Event::Split { direction, mode });
     }
@@ -2217,7 +2212,6 @@ impl Pane {
                 self.workspace
                     .update(cx, |_, cx| {
                         cx.defer_in(window, move |_, window, cx| {
-                            // lint: expect(module_cycle)
                             move_item(&pane, &pane, id, destination_index, should_activate, window, cx);
                         });
                     })
@@ -2871,17 +2865,12 @@ impl Pane {
             || relative_cursor.y < size
             || relative_cursor.y > rect.height - size
         {
-            // lint: expect(module_cycle)
             [SplitDirection::Up, SplitDirection::Right, SplitDirection::Down, SplitDirection::Left]
                 .iter()
                 .min_by_key(|side| match side {
-                    // lint: expect(module_cycle)
                     SplitDirection::Up => relative_cursor.y,
-                    // lint: expect(module_cycle)
                     SplitDirection::Right => rect.width - relative_cursor.x,
-                    // lint: expect(module_cycle)
                     SplitDirection::Down => rect.height - relative_cursor.y,
-                    // lint: expect(module_cycle)
                     SplitDirection::Left => relative_cursor.x,
                 })
                 .copied()
@@ -2926,7 +2915,6 @@ impl Pane {
                         pane.index_for_item_id(item_id).is_some_and(|ix| pane.is_tab_pinned(ix))
                     });
                     let to_pane_old_length = to_pane.read(cx).items.len();
-                    // lint: expect(module_cycle)
                     move_item(&from_pane, &to_pane, item_id, ix, true, window, cx);
                     to_pane.update(cx, |this, _| {
                         if to_pane == from_pane {
@@ -3073,7 +3061,6 @@ impl Pane {
             .collect()
     }
 
-    // lint: expect(module_cycle)
     pub const fn drag_split_direction(&self) -> Option<SplitDirection> {
         self.drag_split_direction
     }
@@ -3260,17 +3247,11 @@ fn add_actions(t: &mut ActionTable<Pane>) {
             pane.open_preview(item, true, window, cx);
         }
     });
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitLeft, _, cx| pane.split(SplitDirection::Left, split.mode, cx));
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitUp, _, cx| pane.split(SplitDirection::Up, split.mode, cx));
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitHorizontal, _, cx| pane.split(SplitDirection::Down, split.mode, cx));
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitVertical, _, cx| pane.split(SplitDirection::Right, split.mode, cx));
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitRight, _, cx| pane.split(SplitDirection::Right, split.mode, cx));
-    // lint: expect(module_cycle)
     t.add(|pane, split: &SplitDown, _, cx| pane.split(SplitDirection::Down, split.mode, cx));
     t.add(|_, _: &JoinIntoNext, _, cx| cx.emit(Event::JoinIntoNext));
     t.add(|_, _: &JoinAll, _, cx| cx.emit(Event::JoinAll));
@@ -3452,13 +3433,9 @@ impl Render for Pane {
                                 let size = DefiniteLength::Fraction(0.5);
                                 match self.drag_split_direction {
                                     None => div.top_0().right_0().bottom_0().left_0(),
-                                    // lint: expect(module_cycle)
                                     Some(SplitDirection::Up) => div.top_0().left_0().right_0().h(size),
-                                    // lint: expect(module_cycle)
                                     Some(SplitDirection::Down) => div.left_0().bottom_0().right_0().h(size),
-                                    // lint: expect(module_cycle)
                                     Some(SplitDirection::Left) => div.top_0().left_0().bottom_0().w(size),
-                                    // lint: expect(module_cycle)
                                     Some(SplitDirection::Right) => div.top_0().bottom_0().right_0().w(size),
                                 }
                             }),
@@ -3861,6 +3838,99 @@ fn tab_strip_height(tab_bar_displayed: bool, is_titlebar: bool, tab_bar_height: 
         (true, false) => tab_bar_height,
         (true, true) => tab_bar_height + utils::CARD_GAP,
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl fmt::Display for SplitDirection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SplitDirection::Up => write!(f, "up"),
+            SplitDirection::Down => write!(f, "down"),
+            SplitDirection::Left => write!(f, "left"),
+            SplitDirection::Right => write!(f, "right"),
+        }
+    }
+}
+
+impl SplitDirection {
+    pub const fn all() -> [Self; 4] {
+        [Self::Up, Self::Down, Self::Left, Self::Right]
+    }
+
+    pub fn edge(&self, rect: Bounds<Pixels>) -> Pixels {
+        match self {
+            Self::Up => rect.origin.y,
+            Self::Down => rect.bottom_left().y,
+            Self::Left => rect.bottom_left().x,
+            Self::Right => rect.bottom_right().x,
+        }
+    }
+
+    pub(crate) const fn axis(self) -> Axis {
+        match self {
+            Self::Up | Self::Down => Axis::Vertical,
+            Self::Left | Self::Right => Axis::Horizontal,
+        }
+    }
+
+    pub(crate) const fn increasing(self) -> bool {
+        match self {
+            Self::Left | Self::Up => false,
+            Self::Down | Self::Right => true,
+        }
+    }
+
+    pub(crate) const fn opposite(self) -> SplitDirection {
+        match self {
+            Self::Down => Self::Up,
+            Self::Up => Self::Down,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+}
+
+pub fn move_item(
+    source: &Entity<Pane>,
+    destination: &Entity<Pane>,
+    item_id_to_move: EntityId,
+    destination_index: usize,
+    activate: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some((item_ix, item_handle)) = source
+        .read(cx)
+        .items()
+        .enumerate()
+        .find(|(_, item_handle)| item_handle.item_id() == item_id_to_move)
+        .map(|(ix, item)| (ix, item.clone()))
+    else {
+        // Tab was closed during drag
+        return;
+    };
+
+    if source != destination {
+        // Close item from previous pane
+        source.update(cx, |source, cx| {
+            source.remove_item_and_focus_on_pane(item_ix, false, destination.clone(), window, cx);
+        });
+    }
+
+    // This automatically removes duplicate items in the pane
+    destination.update(cx, |destination, cx| {
+        destination.add_item_inner(item_handle, activate, activate, activate, Some(destination_index), window, cx);
+        if activate {
+            window.focus(&destination.focus_handle(cx), cx);
+        }
+    });
 }
 
 #[cfg(test)]

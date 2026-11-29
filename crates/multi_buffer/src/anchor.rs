@@ -2,10 +2,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::fmt::Debug;
 use std::fmt::Formatter;
-use std::ops::Add;
-use std::ops::AddAssign;
 use std::ops::Range;
-use std::ops::Sub;
 
 use language::BufferSnapshot;
 use rope::Point;
@@ -16,10 +13,8 @@ use super::MultiBufferSnapshot;
 use super::ToOffset;
 use super::ToPoint;
 use crate::ExcerptSummary;
-use crate::MultiBufferDimension;
 use crate::MultiBufferOffset;
 use crate::MultiBufferOffsetUtf16;
-// lint: expect(module_cycle)
 use crate::PathKey;
 use crate::PathKeyIndex;
 use crate::find_diff_state;
@@ -48,10 +43,8 @@ pub enum Anchor {
 
 pub(crate) enum AnchorSeekTarget<'a> {
     // buffer no longer exists at its original path key in the multibuffer
-    // lint: expect(module_cycle)
     Missing { path_key: &'a PathKey, buffer_id: BufferId },
     // we have excerpts for the buffer at the expected path key
-    // lint: expect(module_cycle)
     Excerpt { path_key: &'a PathKey, path_key_index: PathKeyIndex, anchor: text::Anchor, snapshot: &'a BufferSnapshot },
     // no excerpts and it's a min or max anchor
     Empty,
@@ -164,7 +157,7 @@ impl ExcerptAnchor {
         Ordering::Equal
     }
 
-    fn bias_left(&self, snapshot: &MultiBufferSnapshot) -> Self {
+    pub(crate) fn bias_left(&self, snapshot: &MultiBufferSnapshot) -> Self {
         if self.text_anchor.bias == Bias::Left {
             return *self;
         }
@@ -186,7 +179,7 @@ impl ExcerptAnchor {
         }
     }
 
-    fn bias_right(&self, snapshot: &MultiBufferSnapshot) -> Self {
+    pub(crate) fn bias_right(&self, snapshot: &MultiBufferSnapshot) -> Self {
         if self.text_anchor.bias == Bias::Right {
             return *self;
         }
@@ -319,38 +312,6 @@ impl Anchor {
         }
     }
 
-    pub fn bias_left(&self, snapshot: &MultiBufferSnapshot) -> Anchor {
-        match self {
-            Anchor::Min => *self,
-            // lint: expect(module_cycle)
-            Anchor::Max => snapshot.anchor_before(snapshot.max_point()),
-            Anchor::Excerpt(anchor) => Anchor::Excerpt(anchor.bias_left(snapshot)),
-        }
-    }
-
-    pub fn bias_right(&self, snapshot: &MultiBufferSnapshot) -> Anchor {
-        match self {
-            Anchor::Max => *self,
-            // lint: expect(module_cycle)
-            Anchor::Min => snapshot.anchor_after(Point::zero()),
-            Anchor::Excerpt(anchor) => Anchor::Excerpt(anchor.bias_right(snapshot)),
-        }
-    }
-
-    fn summary<D>(&self, snapshot: &MultiBufferSnapshot) -> D
-    where
-        D: MultiBufferDimension
-            + Ord
-            + Sub<Output = D::TextDimension>
-            + Sub<D::TextDimension, Output = D>
-            + AddAssign<D::TextDimension>
-            + Add<D::TextDimension, Output = D>,
-        D::TextDimension: Sub<Output = D::TextDimension> + Ord,
-    {
-        // lint: expect(module_cycle)
-        snapshot.summary_for_anchor(self)
-    }
-
     pub fn is_valid(&self, snapshot: &MultiBufferSnapshot) -> bool {
         match self {
             Anchor::Min | Anchor::Max => true,
@@ -457,24 +418,6 @@ impl Anchor {
             }
         }
         self
-    }
-}
-
-impl ToOffset for Anchor {
-    fn to_offset(&self, snapshot: &MultiBufferSnapshot) -> MultiBufferOffset {
-        self.summary(snapshot)
-    }
-    fn to_offset_utf16(&self, snapshot: &MultiBufferSnapshot) -> MultiBufferOffsetUtf16 {
-        self.summary(snapshot)
-    }
-}
-
-impl ToPoint for Anchor {
-    fn to_point(&self, snapshot: &MultiBufferSnapshot) -> Point {
-        self.summary(snapshot)
-    }
-    fn to_point_utf16(&self, snapshot: &MultiBufferSnapshot) -> rope::PointUtf16 {
-        self.summary(snapshot)
     }
 }
 

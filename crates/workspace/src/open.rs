@@ -40,8 +40,8 @@ use crate::item::ItemHandle;
 use crate::item::ProjectItem;
 use crate::item_registry::ProjectItemRegistry;
 use crate::item_registry::WorkspaceItemBuilder;
+use crate::pane::SplitDirection;
 use crate::pane_group::Member;
-use crate::pane_group::SplitDirection;
 
 impl Workspace {
     pub fn prompt_for_open_path(

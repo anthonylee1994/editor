@@ -4,9 +4,7 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::Focusable as _;
-use gpui::IntoElement;
 use gpui::Pixels;
-use gpui::Render;
 use gpui::Window;
 use gpui::px;
 use gpui_util::ResultExt as _;
@@ -489,15 +487,6 @@ pub(super) fn adjust_open_docks_size_by_px(
 
     for (position, new_size) in docks {
         workspace.resize_dock(position, new_size, window, cx);
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct DraggedDock(pub(crate) DockPosition);
-
-impl Render for DraggedDock {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        gpui::Empty
     }
 }
 

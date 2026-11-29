@@ -51,8 +51,6 @@ use crate::Event;
 use crate::ModalLayer;
 use crate::Pane;
 use crate::Workspace;
-// lint: expect(module_cycle)
-use crate::docks::DraggedDock;
 use crate::persistence::model::DockData;
 use crate::status_bar::StatusItemView;
 
@@ -785,7 +783,6 @@ impl Render for Dock {
             let create_resize_handle = || {
                 let handle = div()
                     .id("resize-handle")
-                    // lint: expect(module_cycle)
                     .on_drag(DraggedDock(position), |dock, _, _, cx| {
                         cx.stop_propagation();
                         cx.new(|_| dock.clone())
@@ -964,6 +961,15 @@ impl StatusItemView for PanelButtons {
         _cx: &mut Context<Self>,
     ) {
         // Nothing to do, panel buttons don't depend on the active center item
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct DraggedDock(pub(crate) DockPosition);
+
+impl Render for DraggedDock {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
     }
 }
 

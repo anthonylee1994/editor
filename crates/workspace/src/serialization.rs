@@ -16,22 +16,18 @@ use gpui_util::ResultExt as _;
 use project::ProjectPath;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use util::path_list::PathList;
 
 use super::Event;
 use super::OpenMode;
 use super::Pane;
-use super::SERIALIZATION_THROTTLE_TIME;
 use super::Workspace;
 use super::persistence;
 use super::restored_active_pane;
 use crate::item::ItemHandle;
-// lint: expect(module_cycle)
 use crate::mode::TerminalLayout;
 use crate::pane_group::Member;
 use crate::pane_group::PaneAxis;
 use crate::pane_group::PaneGroup;
-use crate::persistence::ProjectLocation;
 use crate::persistence::ProjectsStore;
 use crate::persistence::model::SerializedItem;
 use crate::persistence::model::SerializedPane;
@@ -41,13 +37,6 @@ use crate::persistence::model::SessionWorkspace;
 use crate::persistence::recent_project_workspaces;
 
 impl Workspace {
-    /// Where this workspace's project lives, or `None` for a workspace without
-    /// root folders, which isn't persisted.
-    pub fn project_location(&self, cx: &App) -> Option<ProjectLocation> {
-        let paths = PathList::new(&self.root_paths(cx));
-        (!paths.is_empty()).then(|| ProjectLocation::new(&paths))
-    }
-
     /// Bypass the serialization throttle and write the workspace state now.
     /// Returns a task the caller can await to ensure the write completes before
     /// the process exits.
@@ -62,22 +51,9 @@ impl Workspace {
         project.visible_worktrees(cx).map(|worktree| worktree.read(cx).abs_path()).collect::<Vec<_>>()
     }
 
-    pub(crate) fn serialize_workspace(&mut self, window: &Window, cx: &Context<Self>) {
-        if self._schedule_serialize_workspace.is_none() {
-            self._schedule_serialize_workspace = Some(cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(SERIALIZATION_THROTTLE_TIME).await;
-                this.update_in(cx, |this, window, cx| {
-                    this._serialize_workspace_task = Some(this.serialize_workspace_internal(window, cx));
-                    this._schedule_serialize_workspace.take();
-                })
-                .log_err();
-            }));
-        }
-    }
-
     /// Writes this workspace's state to `.ed/workspace.json` in its first root
     /// folder. Workspaces without root folders aren't persisted.
-    fn serialize_workspace_internal(&mut self, window: &Window, cx: &Context<Self>) -> Task<()> {
+    pub(super) fn serialize_workspace_internal(&mut self, window: &Window, cx: &Context<Self>) -> Task<()> {
         if self.restoring_workspace {
             return Task::ready(());
         }
@@ -111,10 +87,8 @@ impl Workspace {
 
         let serialized_workspace = SerializedWorkspace {
             center_group: build_serialized_pane_group(&self.center.root, self, window, cx),
-            // lint: expect(module_cycle)
             docks: self.capture_dock_state(window, cx),
             recent_navigation_history: self.persisted_recent_navigation_history.clone(),
-            // lint: expect(module_cycle)
             terminal: self.terminal_layout_to_save(cx),
             border_color: self.border_color,
         };
@@ -158,9 +132,7 @@ impl Workspace {
                 workspace.border_color = border_color;
                 cx.notify();
                 workspace.persisted_recent_navigation_history = recent_navigation_history;
-                // lint: expect(module_cycle)
                 if matches!(workspace.terminal_layout, TerminalLayout::Pending(_)) {
-                    // lint: expect(module_cycle)
                     workspace.terminal_layout = TerminalLayout::Pending(terminal_layout);
                 }
                 workspace.restoring_workspace = true;
@@ -198,7 +170,6 @@ impl Workspace {
             // Remove old panes from workspace panes list
             workspace.update_in(cx, |workspace, window, cx| {
                 if let Some((center_group, active_pane)) = center_group {
-                    // lint: expect(module_cycle)
                     workspace.remove_panes(workspace.center.root.clone(), window, cx);
 
                     // Swap workspace center group
@@ -220,11 +191,9 @@ impl Workspace {
                     }
 
                     if let Some(active_pane) = restored_active_pane(active_pane, zoomed_pane) {
-                        // lint: expect(module_cycle)
                         workspace.set_active_pane(&active_pane, window, cx);
                         cx.focus_self(window);
                     } else {
-                        // lint: expect(module_cycle)
                         workspace.set_active_pane(&workspace.center.first_pane(), window, cx);
                     }
                 }
@@ -237,7 +206,6 @@ impl Workspace {
                     (&mut workspace.bottom_dock, docks.bottom),
                 ] {
                     dock.update(cx, |dock, cx| {
-                        // lint: expect(module_cycle)
                         dock.restore_serialized_state(serialized_dock.clone(), window, cx);
                     });
                 }
@@ -325,7 +293,6 @@ pub(super) fn open_items(
                         ix,
                         workspace
                             .update_in(cx, |workspace, window, cx| {
-                                // lint: expect(module_cycle)
                                 workspace.open_path(file_project_path, None, true, window, cx)
                             })
                             .log_err()?
@@ -369,7 +336,6 @@ pub async fn restore_workspace(
             )
         })
         .await?
-        // lint: expect(module_cycle)
         .window;
 
     window_handle

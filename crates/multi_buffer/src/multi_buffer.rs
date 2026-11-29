@@ -9,6 +9,7 @@ mod anchor_resolve;
 mod cursor;
 mod dimension;
 mod iterators;
+mod path_excerpts;
 mod path_key;
 mod sync;
 mod syntax;

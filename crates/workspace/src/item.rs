@@ -517,7 +517,6 @@ impl<T: Item> ItemHandle for Entity<T> {
         });
 
         if self.to_serializable_item_handle(cx).is_some() {
-            // lint: expect(module_cycle)
             workspace.serialize_workspace(window, cx);
         }
 
@@ -533,7 +532,6 @@ impl<T: Item> ItemHandle for Entity<T> {
                     if let Some(item) = item.to_serializable_item_handle(cx)
                         && item.should_serialize(event, cx)
                     {
-                        // lint: expect(module_cycle)
                         workspace.serialize_workspace(window, cx);
                     }
 
@@ -557,7 +555,6 @@ impl<T: Item> ItemHandle for Entity<T> {
                         }
 
                         ItemEvent::UpdateActivePath => {
-                            // lint: expect(module_cycle)
                             if &pane == workspace.active_pane()
                                 && pane
                                     .read(cx)
@@ -617,7 +614,6 @@ impl<T: Item> ItemHandle for Entity<T> {
         }
 
         cx.defer_in(window, |workspace, window, cx| {
-            // lint: expect(module_cycle)
             workspace.serialize_workspace(window, cx);
         });
     }

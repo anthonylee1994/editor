@@ -35,7 +35,7 @@ use crate::Workspace;
 use crate::WorkspaceMode;
 use crate::dock::Dock;
 use crate::dock::DockPosition;
-use crate::docks::DraggedDock;
+use crate::dock::DraggedDock;
 
 impl Workspace {
     pub(super) fn render_editor_mode(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {

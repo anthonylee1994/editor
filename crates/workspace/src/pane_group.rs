@@ -1,7 +1,4 @@
 use std::cell::RefCell;
-use std::fmt;
-use std::fmt::Display;
-use std::fmt::Formatter;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -29,6 +26,7 @@ use ui::StyledExt as _;
 
 use crate::Pane;
 use crate::Workspace;
+use crate::pane::SplitDirection;
 use crate::pane_group::element::pane_axis;
 use crate::pane_motion;
 use crate::pane_motion::PaneMotion;
@@ -667,63 +665,6 @@ impl PaneAxis {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SplitDirection {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-impl Display for SplitDirection {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            SplitDirection::Up => write!(f, "up"),
-            SplitDirection::Down => write!(f, "down"),
-            SplitDirection::Left => write!(f, "left"),
-            SplitDirection::Right => write!(f, "right"),
-        }
-    }
-}
-
-impl SplitDirection {
-    pub const fn all() -> [Self; 4] {
-        [Self::Up, Self::Down, Self::Left, Self::Right]
-    }
-
-    pub fn edge(&self, rect: Bounds<Pixels>) -> Pixels {
-        match self {
-            Self::Up => rect.origin.y,
-            Self::Down => rect.bottom_left().y,
-            Self::Left => rect.bottom_left().x,
-            Self::Right => rect.bottom_right().x,
-        }
-    }
-
-    const fn axis(self) -> Axis {
-        match self {
-            Self::Up | Self::Down => Axis::Vertical,
-            Self::Left | Self::Right => Axis::Horizontal,
-        }
-    }
-
-    const fn increasing(self) -> bool {
-        match self {
-            Self::Left | Self::Up => false,
-            Self::Down | Self::Right => true,
-        }
-    }
-
-    pub(crate) const fn opposite(self) -> SplitDirection {
-        match self {
-            Self::Down => Self::Up,
-            Self::Up => Self::Down,
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-        }
-    }
-}
-
 mod element {
     use std::cell::RefCell;
     use std::iter;
@@ -923,7 +864,6 @@ mod element {
                 proposed_current_pixel_change -= current_pixel_change;
             }
 
-            // lint: expect(module_cycle)
             workspace.update(cx, |this, cx| this.serialize_workspace(window, cx)).log_err();
             cx.stop_propagation();
             window.refresh();
@@ -1094,7 +1034,6 @@ mod element {
                                 if e.click_count >= 2 {
                                     let mut borrow = flexes.lock();
                                     *borrow = vec![1.; borrow.len()];
-                                    // lint: expect(module_cycle)
                                     workspace.update(cx, |this, cx| this.serialize_workspace(window, cx)).log_err();
 
                                     window.refresh();

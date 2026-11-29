@@ -2,20 +2,59 @@ use std::collections::BTreeSet;
 
 use gpui::App;
 use gpui::Entity;
+use indexmap::IndexMap;
 use language::Buffer;
 use language::CachedLspAdapter;
 use language_core::LanguageName;
 use lsp::AdapterServerCapabilities;
 use lsp::LanguageServer;
 use lsp::LanguageServerId;
+use lsp_types::OneOf;
 use lsp_types::request::Request;
+use rustc_hash::FxBuildHasher;
+use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use super::LanguageServerState;
 use super::LocalLspStore;
 use super::LspStore;
-use super::dynamic_registration;
 use crate::lsp_store::lsp_command::LspCommand;
+
+#[derive(Debug)]
+pub(super) enum RegistrationSource {
+    Static,
+    Dynamic(String),
+}
+
+impl RegistrationSource {
+    pub(super) fn registration_id(&self) -> Option<&str> {
+        match self {
+            RegistrationSource::Static => None,
+            RegistrationSource::Dynamic(id) => Some(id),
+        }
+    }
+}
+
+pub(super) type CapabilityRegistrations<T> = Vec<(RegistrationSource, T)>;
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct DynamicTextDocumentRegistration {
+    pub(super) document_selector: Option<lsp_types::DocumentSelector>,
+    pub(super) server_capabilities: lsp_types::ServerCapabilities,
+}
+
+pub(super) type TextDocumentRegistrations =
+    FxHashMap<String, IndexMap<String, DynamicTextDocumentRegistration, FxBuildHasher>>;
+
+#[derive(Default, Debug)]
+pub(super) struct DynamicRegistrations {
+    pub(super) did_change_watched_files: FxHashSet<String>,
+    pub(super) text_documents: TextDocumentRegistrations,
+    pub(super) workspace_folders: CapabilityRegistrations<lsp_types::WorkspaceFoldersServerCapabilities>,
+    pub(super) workspace_symbol: CapabilityRegistrations<OneOf<bool, lsp_types::WorkspaceSymbolOptions>>,
+    pub(super) file_operations: CapabilityRegistrations<lsp_types::WorkspaceFileOperationsServerCapabilities>,
+    pub(super) execute_command: CapabilityRegistrations<lsp_types::ExecuteCommandOptions>,
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct DocumentSelectorContext {
@@ -64,7 +103,7 @@ pub(super) fn document_selector_matches(
 }
 
 pub(super) fn dynamic_text_document_registration_allows_buffer(
-    registration: &dynamic_registration::DynamicTextDocumentRegistration,
+    registration: &DynamicTextDocumentRegistration,
     buffer: &Buffer,
     adapter: &CachedLspAdapter,
 ) -> bool {

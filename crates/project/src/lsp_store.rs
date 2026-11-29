@@ -161,11 +161,11 @@ use worktree::File;
 use worktree::ProjectEntryId;
 use worktree::Worktree;
 
+use self::capabilities::DynamicRegistrations;
 use self::code_lens::CodeLensData;
 use self::document_colors::DocumentColorData;
 use self::document_links::DocumentLinksData;
 use self::document_symbols::DocumentSymbolsData;
-use self::dynamic_registration::DynamicRegistrations;
 use self::inlay_hints::BufferInlayHints;
 use crate::Hover;
 use crate::InlayHint;

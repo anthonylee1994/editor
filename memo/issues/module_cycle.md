@@ -1,13 +1,12 @@
 # Module cycles
 
 `cargo lint` rule `module_cycle`: sibling modules must not use each other in a circle. The sets below still do; each
-was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 904 lines in total. To work on
+was silenced by marking the cheapest uses to cut with `// lint: expect(module_cycle)`, 841 lines in total. To work on
 one, remove its markers and run `cargo lint`, which then prints the shortest circle.
 
-Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `LspStore`,
-`MultiBuffer`, `Workspace`), or core types that are mutually recursive (`App`, `Window`, `Context`,
-`Entity`). Each table lists the uses that were marked: fixing a set means removing those uses, not necessarily all of
-the set's uses.
+Most are one type whose `impl` is split across files that call each other (`Editor`, `GitPanel`, `Workspace`), or core
+types that are mutually recursive (`App`, `Window`, `Context`, `Entity`). Each table lists the uses that were marked:
+fixing a set means removing those uses, not necessarily all of the set's uses.
 
 ## `editor`
 
@@ -148,64 +147,33 @@ Modules: `async_context`, `context`, `entity_map`.
 | `context` | `async_context` | 4 | `AsyncWindowContext`, `AsyncApp` |
 | `entity_map` | `context` | 6 | `Context`, `notify` |
 
-## `multi_buffer`
-
-4 modules, 4 uses marked on 8 lines.
-
-Modules: `anchor`, `anchor_resolve`, `path_key`, `transaction`.
-
-| From | To | Lines | Items |
-| --- | --- | --- | --- |
-| `anchor` | `anchor_resolve` | 3 | `summary_for_anchor`, `anchor_before`, `anchor_after` |
-| `anchor` | `path_key` | 3 | `PathKey` |
-| `path_key` | `anchor_resolve` | 1 | `excerpts_for_buffer` |
-| `transaction` | `anchor_resolve` | 1 | `summaries_for_anchors` |
-
-## `project::lsp_store`
-
-5 modules, 4 uses marked on 10 lines.
-
-Modules: `capabilities`, `diagnostics`, `dynamic_registration`, `file_watchers`, `semantic_tokens`.
-
-| From | To | Lines | Items |
-| --- | --- | --- | --- |
-| `dynamic_registration` | `capabilities` | 2 | `completion_trigger_characters_for_buffer` |
-| `dynamic_registration` | `diagnostics` | 4 | `pull_document_diagnostics_for_server`, `clear_unregistered_diagnostics`, `lsp_workspace_diagnostics_refresh` |
-| `dynamic_registration` | `semantic_tokens` | 2 | `refresh_semantic_tokens` |
-| `file_watchers` | `dynamic_registration` | 2 | `did_change_watched_files` |
-
 ## `workspace`
 
-19 modules, 27 uses marked on 101 lines.
+18 modules, 18 uses marked on 58 lines.
 
-Modules: `dock`, `docks`, `invalid_item_view`, `item`, `item_registry`, `mode`, `navigation_history`, `notifications`, `open`, `pane`, `pane_group`, `pane_management`, `persistence`, `preview`, `searchable`, `serialization`, `status_bar`, `toolbar`, `window_header`.
+Modules: `dock`, `docks`, `invalid_item_view`, `item`, `item_registry`, `mode`, `navigation_history`, `notifications`, `open`, `pane`, `pane_group`, `pane_management`, `persistence`, `preview`, `searchable`, `status_bar`, `toolbar`, `window_header`.
+
+`Item` and `Pane` name each other in their interfaces, and `Pane` calls `Workspace` methods that live in sibling
+files (`split_pane`, `go_back`, `load_path`, preview). Cutting those needs pane events or actions in place of the
+direct calls. Shared `Workspace` entry points that lower modules call belong in `workspace.rs`.
 
 | From | To | Lines | Items |
 | --- | --- | --- | --- |
-| `dock` | `docks` | 3 | `dismiss_zoomed_items_to_reveal`, `DraggedDock`, `0` |
+| `dock` | `docks` | 1 | `dismiss_zoomed_items_to_reveal` |
 | `invalid_item_view` | `item` | 2 | `Item` |
 | `item` | `item_registry` | 2 | `SerializableItemRegistry`, `view_to_serializable_item_handle` |
-| `item` | `pane` | 15 | `Pane`, `SaveIntent`, `Event`, `active_item`, `close_item_by_id`, `Close` and 4 more |
-| `item` | `pane_management` | 1 | `active_pane` |
+| `item` | `pane` | 15 | `active_item`, `close_item_by_id`, `SaveIntent`, `Close`, `Event`, `ChangeItemTitle` and 5 more |
 | `item` | `searchable` | 4 | `SearchableItemHandle` |
-| `item` | `serialization` | 3 | `serialize_workspace` |
 | `mode` | `navigation_history` | 1 | `content_pane_focused` |
-| `mode` | `window_header` | 7 | `render_sidebar_header`, `window_header_in_tab_bar`, `render_sidebar_header_overlay`, `assign_tab_bar_chrome`, `render_zoomed_dock_header` |
+| `mode` | `window_header` | 7 | `window_header_in_tab_bar`, `render_sidebar_header`, `render_sidebar_header_overlay`, `assign_tab_bar_chrome`, `render_zoomed_dock_header` |
 | `notifications` | `open` | 1 | `open_url_or_file` |
 | `pane` | `item_registry` | 2 | `WorkspaceItemBuilder` |
 | `pane` | `navigation_history` | 4 | `navigate_tag_history`, `go_back`, `go_forward` |
 | `pane` | `open` | 2 | `load_path`, `prompt_for_new_path` |
-| `pane` | `pane_group` | 21 | `SplitDirection`, `Down`, `Right`, `Up`, `Left`, `panes` |
-| `pane` | `pane_management` | 5 | `split_pane`, `move_item` |
-| `pane` | `preview` | 8 | `OpenPreview`, `has_preview`, `OpenPreviewToTheSide`, `open_preview`, `render_tab_bar_preview_button` |
+| `pane` | `pane_group` | 1 | `panes` |
+| `pane` | `pane_management` | 2 | `split_pane` |
+| `pane` | `preview` | 8 | `OpenPreview`, `OpenPreviewToTheSide`, `has_preview`, `open_preview`, `render_tab_bar_preview_button`, `preview` |
 | `pane` | `status_bar` | 1 | `set_active_pane` |
-| `pane_group` | `serialization` | 2 | `serialize_workspace` |
 | `pane_management` | `navigation_history` | 2 | `is_deleted_history_path`, `content_pane_focused` |
 | `persistence` | `pane_management` | 2 | `add_pane`, `force_remove_pane` |
-| `persistence` | `serialization` | 1 | `project_location` |
-| `serialization` | `dock` | 1 | `restore_serialized_state` |
-| `serialization` | `docks` | 1 | `capture_dock_state` |
-| `serialization` | `mode` | 4 | `TerminalLayout`, `Pending`, `terminal_layout_to_save` |
-| `serialization` | `open` | 2 | `open_path`, `window` |
-| `serialization` | `pane_management` | 3 | `set_active_pane`, `remove_panes` |
 | `toolbar` | `pane` | 1 | `Pane` |
