@@ -18,6 +18,12 @@ source of ideas and fixes, not something to stay in sync with.
   bumps and churn that only make sense for upstream's direction.
 - If the fork already solves a problem another way, port only the
   user-visible behaviour, not upstream's structure.
+- Often only the idea is worth taking. Treat an upstream change as a pointer:
+  if the idea is good, implement it the fork's way across the fork's code,
+  which may reach well beyond upstream's diff (e.g. #67612's "don't take a
+  second snapshot" became a sweep of the whole editor crate). Such a commit
+  is the fork's own: its own subject, with "Idea from upstream #12345" in the
+  body and no cherry-pick trailer.
 - A noisy diff is fine. Reformatting, lint fixes and cleanups in passing are
   welcome. Warning cleanup must preserve runtime behaviour (truncation,
   overflow, branch order, rendering) and must not add clamping, panics or
@@ -58,8 +64,9 @@ Directions the fork deliberately doesn't follow, even in kept crates:
 
 1. Each port is its own commit: the upstream subject with the `(#12345)` PR
    number, a short body saying what was adapted or dropped, and a
-   `(cherry picked from commit <full hash>)` trailer. Search the fork's log by
-   PR number to see if something was already ported.
+   `(cherry picked from commit <full hash>)` trailer. Idea-only commits follow
+   the rule above instead. Search the fork's log by PR number to see if
+   something was already ported or reused.
 2. Drop changes to deleted files, removed-platform code, tests and
    test-support helpers. Add unit tests for the fork's changed functions.
    A commit that mostly touches removed crates is still checked file by
@@ -73,8 +80,8 @@ Directions the fork deliberately doesn't follow, even in kept crates:
 
 ## Status
 
-- Last reviewed upstream commit: `9fa23a0c` (2026-11-29). The next pass
-  starts at `git log --reverse 9fa23a0c..upstream/main`.
+- Last reviewed upstream commit: `a36d4850` (2026-11-29). The next pass
+  starts at `git log --reverse a36d4850..upstream/main`.
 - Renderer series, partly taken: #66806 and #66807 are ported. Still open:
   #66809 (path rendering without MSAA or an intermediate texture) with
   #66811 (depth buffer to cut overdraw), the main Metal win; they trade
