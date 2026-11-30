@@ -113,7 +113,7 @@ impl Editor {
     ) -> (NeedsHorizontalAutoscroll, WasScrolled) {
         let viewport_height = bounds.size.height;
         let visible_lines = ScrollOffset::from(viewport_height / line_height);
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let mut scroll_position = self.scroll_manager.scroll_position(&display_map, cx);
         let original_y = scroll_position.y;
         if let Some(last_bounds) = self.expect_bounds_change.take()
@@ -289,7 +289,7 @@ impl Editor {
         let viewport_width = ScrollOffset::from(viewport_width);
         let scroll_width = ScrollOffset::from(scroll_width);
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         // Horizontal autoscroll only needs selections whose head is visible.
         let visible_end_row = DisplayRow(start_row.0 + layouts.len() as u32);
         let visible_range = display_map

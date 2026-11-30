@@ -384,8 +384,9 @@ impl Editor {
             return;
         }
         let mut buffer_ids = FxHashSet::default();
-        let snapshot = self.buffer().read(cx).snapshot(cx);
-        for selection in self.selections.all::<MultiBufferOffset>(&self.display_snapshot(cx)) {
+        let display_snapshot = self.display_snapshot(cx);
+        let snapshot = display_snapshot.buffer_snapshot();
+        for selection in self.selections.all::<MultiBufferOffset>(&display_snapshot) {
             buffer_ids.extend(snapshot.buffer_ids_for_range(selection.range()));
         }
 

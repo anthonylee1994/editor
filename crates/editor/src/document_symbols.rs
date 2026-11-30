@@ -126,7 +126,7 @@ impl Editor {
                     editor
                         .update(cx, |editor, cx| {
                             let syntax = theme::theme().syntax();
-                            let display_snapshot = editor.display_map.update(cx, |map, cx| map.snapshot(cx));
+                            let display_snapshot = editor.display_snapshot(cx);
                             let language = buffer.read(cx).language().cloned();
                             for item in &mut items {
                                 if let Some(highlights) = highlights_from_buffer(&display_snapshot, item, syntax) {

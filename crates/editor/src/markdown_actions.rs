@@ -46,8 +46,8 @@ impl Editor {
     }
 
     fn is_in_markdown_language(&self, cx: &mut App) -> bool {
-        let snapshot = self.buffer.read(cx).snapshot(cx);
-        let head = self.selections.newest::<MultiBufferOffset>(&self.display_snapshot(cx)).head();
-        snapshot.language_at(head).is_some_and(|language| language.name() == "Markdown")
+        let snapshot = self.display_snapshot(cx);
+        let head = self.selections.newest::<MultiBufferOffset>(&snapshot).head();
+        snapshot.buffer_snapshot().language_at(head).is_some_and(|language| language.name() == "Markdown")
     }
 }

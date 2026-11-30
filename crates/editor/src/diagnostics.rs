@@ -163,11 +163,12 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let buffer = self.buffer.read(cx).snapshot(cx);
-        let selection = self.selections.newest::<MultiBufferOffset>(&self.display_snapshot(cx));
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
+        let selection = self.selections.newest::<MultiBufferOffset>(&snapshot);
 
-        let before = Self::diagnostics_before_cursor(&buffer, selection.start, severity);
-        let after = Self::diagnostics_after_cursor(&buffer, selection.start, severity);
+        let before = Self::diagnostics_before_cursor(buffer, selection.start, severity);
+        let after = Self::diagnostics_after_cursor(buffer, selection.start, severity);
         let active_group_id = match &self.active_diagnostics {
             ActiveDiagnostic::Group(group) => Some(group.group_id),
             ActiveDiagnostic::None | ActiveDiagnostic::All => None,
@@ -192,8 +193,8 @@ impl Editor {
         }
 
         match (target, cursor_on_active) {
-            (Some(diagnostic), false) => self.activate_diagnostic(&buffer, diagnostic, window, cx),
-            _ => self.go_to_diagnostic_in_direction(&buffer, &selection, direction, severity, window, cx),
+            (Some(diagnostic), false) => self.activate_diagnostic(buffer, diagnostic, window, cx),
+            _ => self.go_to_diagnostic_in_direction(buffer, &selection, direction, severity, window, cx),
         }
     }
 

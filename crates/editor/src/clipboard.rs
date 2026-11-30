@@ -324,8 +324,9 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> ClipboardItem {
         let mut text = String::new();
-        let buffer = self.buffer.read(cx).snapshot(cx);
-        let mut selections = self.selections.all::<Point>(&self.display_snapshot(cx));
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
+        let mut selections = self.selections.all::<Point>(&snapshot);
         let mut clipboard_selections = Vec::with_capacity(selections.len());
         {
             let max_point = buffer.max_point();
@@ -358,7 +359,7 @@ impl Editor {
                     len,
                     is_entire_line,
                     selection.range(),
-                    &buffer,
+                    buffer,
                     self.project.as_ref(),
                     cx,
                 ));
@@ -472,8 +473,9 @@ impl Editor {
     }
 
     pub(super) fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        let selections = self.selections.all::<Point>(&self.display_snapshot(cx));
-        let buffer = self.buffer.read(cx).read(cx);
+        let snapshot = self.display_snapshot(cx);
+        let selections = self.selections.all::<Point>(&snapshot);
+        let buffer = snapshot.buffer_snapshot();
         let mut text = String::new();
         let mut clipboard_selections = Vec::with_capacity(selections.len());
 
@@ -518,7 +520,7 @@ impl Editor {
                 selection_len,
                 is_entire_line,
                 start..end,
-                &buffer,
+                buffer,
                 self.project.as_ref(),
                 cx,
             ));

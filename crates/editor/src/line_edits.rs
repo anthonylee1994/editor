@@ -80,7 +80,7 @@ impl Editor {
 
             let linked_edits = this.linked_edits_for_selections(Arc::from(""), cx);
 
-            let display_map = this.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = this.display_snapshot(cx);
             let mut selections = this.selections.all::<MultiBufferPoint>(&display_map);
             for selection in &mut selections {
                 if selection.is_empty() {
@@ -382,7 +382,7 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let selections = self.selections.all::<Point>(&display_map);
         let mut deletion_ranges = Vec::new();
         let mut last_outdent = None;
@@ -456,7 +456,7 @@ impl Editor {
         if self.read_only(cx) {
             return;
         }
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let selections = self.selections.all::<Point>(&display_map);
 
         let mut new_cursors = Vec::new();
@@ -526,8 +526,9 @@ impl Editor {
         if self.read_only(cx) {
             return;
         }
+        let display_snapshot = self.display_snapshot(cx);
         let mut row_ranges = Vec::<Range<MultiBufferRow>>::new();
-        for selection in self.selections.all::<Point>(&self.display_snapshot(cx)) {
+        for selection in self.selections.all::<Point>(&display_snapshot) {
             let start = MultiBufferRow(selection.start.row);
             // Treat single line selections as if they include the next line. Otherwise this action
             // would do nothing for single line selections individual cursors.
@@ -555,7 +556,7 @@ impl Editor {
             row_ranges.push(start..end);
         }
 
-        let snapshot = self.buffer.read(cx).snapshot(cx);
+        let snapshot = display_snapshot.buffer_snapshot();
         let mut cursor_positions = Vec::new();
         for row_range in &row_ranges {
             let anchor = snapshot.anchor_before(Point::new(
@@ -698,8 +699,8 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
 
         let mut edits = Vec::new();
 
@@ -922,7 +923,7 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let buffer = display_map.buffer_snapshot();
         let selections = self.selections.all::<Point>(&display_map);
 
@@ -985,7 +986,7 @@ impl Editor {
 
             // When duplicating upward with whole lines, move the cursor to the duplicated line
             if upwards && whole_lines {
-                let display_map = this.display_map.update(cx, |map, cx| map.snapshot(cx));
+                let display_map = this.display_snapshot(cx);
 
                 this.change_selections(SelectionEffects::no_scroll(), window, cx, |s| {
                     let mut new_ranges = Vec::new();
@@ -1049,8 +1050,8 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
 
         let mut edits = Vec::new();
         let mut unfold_ranges = Vec::new();
@@ -1102,8 +1103,8 @@ impl Editor {
                     for fold in display_map.folds_in_range(
                         buffer.anchor_before(range_to_move.start)..buffer.anchor_after(range_to_move.end),
                     ) {
-                        let mut start = fold.range.start.to_point(&buffer);
-                        let mut end = fold.range.end.to_point(&buffer);
+                        let mut start = fold.range.start.to_point(buffer);
+                        let mut end = fold.range.end.to_point(buffer);
                         start.row -= row_delta;
                         end.row -= row_delta;
                         refold_creases.push(Crease::simple(start..end, fold.placeholder.clone()));
@@ -1138,8 +1139,8 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
 
         let mut edits = Vec::new();
         let mut unfold_ranges = Vec::new();
@@ -1186,8 +1187,8 @@ impl Editor {
                     for fold in display_map.folds_in_range(
                         buffer.anchor_before(range_to_move.start)..buffer.anchor_after(range_to_move.end),
                     ) {
-                        let mut start = fold.range.start.to_point(&buffer);
-                        let mut end = fold.range.end.to_point(&buffer);
+                        let mut start = fold.range.start.to_point(buffer);
+                        let mut end = fold.range.end.to_point(buffer);
                         start.row += row_delta;
                         end.row += row_delta;
                         refold_creases.push(Crease::simple(start..end, fold.placeholder.clone()));

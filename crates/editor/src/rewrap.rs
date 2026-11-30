@@ -26,8 +26,9 @@ impl Editor {
         if self.read_only(cx) || self.mode.is_single_line() {
             return;
         }
-        let buffer = self.buffer.read(cx).snapshot(cx);
-        let selections = self.selections.all::<Point>(&self.display_snapshot(cx));
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
+        let selections = self.selections.all::<Point>(&snapshot);
 
         #[derive(Clone, Debug, PartialEq)]
         enum CommentFormat {
@@ -256,7 +257,7 @@ impl Editor {
             }
 
             let start = Point::new(start_row, 0);
-            let start_offset = ToOffset::to_offset(&start, &buffer);
+            let start_offset = ToOffset::to_offset(&start, buffer);
             let end = Point::new(end_row, buffer.line_len(MultiBufferRow(end_row)));
             let selection_text = buffer.text_for_range(start..end).collect::<String>();
             let mut first_line_delimiter = None;

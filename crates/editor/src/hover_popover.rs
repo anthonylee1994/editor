@@ -236,7 +236,7 @@ fn show_hover(
 
     let snapshot = editor.snapshot(window, cx);
 
-    let (buffer_position, _) = editor.buffer.read(cx).snapshot(cx).anchor_to_buffer_anchor(anchor)?;
+    let (buffer_position, _) = snapshot.buffer_snapshot().anchor_to_buffer_anchor(anchor)?;
     let buffer = editor.buffer.read(cx).buffer(buffer_position.buffer_id)?;
 
     let language_registry = editor.project().map(|project| Arc::clone(project.read(cx).languages()));

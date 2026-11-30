@@ -130,10 +130,11 @@ impl Item for Editor {
 
     fn navigate(&mut self, data: Arc<dyn Any + Send>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if let Some(data) = data.downcast_ref::<NavigationData>() {
-            let newest_selection = self.selections.newest::<Point>(&self.display_snapshot(cx));
-            let buffer = self.buffer.read(cx).read(cx);
+            let snapshot = self.display_snapshot(cx);
+            let newest_selection = self.selections.newest::<Point>(&snapshot);
+            let buffer = snapshot.buffer_snapshot();
             let offset = if buffer.can_resolve(&data.cursor_anchor) {
-                data.cursor_anchor.to_point(&buffer)
+                data.cursor_anchor.to_point(buffer)
             } else {
                 buffer.clip_point(data.cursor_position, Bias::Left)
             };
@@ -145,14 +146,11 @@ impl Item for Editor {
                     buffer.anchor_before(buffer.clip_point(Point::new(data.scroll_top_row, 0), Bias::Left));
             }
 
-            drop(buffer);
-
-            let was_folded =
-                |cx: &mut Context<Self>| self.display_snapshot(cx).folds_in_range(offset..offset).next().is_some();
+            let was_folded = || snapshot.folds_in_range(offset..offset).next().is_some();
             let buffer_was_folded = |cx: &Context<Self>| {
                 destination_anchor.buffer_id().is_some_and(|buffer_id| self.is_buffer_folded(buffer_id, cx))
             };
-            if newest_selection.head() == offset && !was_folded(cx) && !buffer_was_folded(cx) {
+            if newest_selection.head() == offset && !was_folded() && !buffer_was_folded(cx) {
                 false
             } else {
                 self.set_scroll_anchor(scroll_anchor, window, cx);

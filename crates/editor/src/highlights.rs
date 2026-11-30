@@ -306,8 +306,8 @@ impl Editor {
             self.debounced_selection_highlight_complete = false;
             return;
         };
-        let display_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let multi_buffer_snapshot = self.buffer().read(cx).snapshot(cx);
+        let display_snapshot = self.display_snapshot(cx);
+        let multi_buffer_snapshot = display_snapshot.buffer_snapshot();
         let query_changed = self
             .quick_selection_highlight_task
             .as_ref()
@@ -336,9 +336,9 @@ impl Editor {
                 .is_none_or(|(prev_anchor_range, _)| prev_anchor_range != &query_range)
         {
             let multi_buffer_start =
-                multi_buffer_snapshot.anchor_before(MultiBufferOffset(0)).to_point(&multi_buffer_snapshot);
+                multi_buffer_snapshot.anchor_before(MultiBufferOffset(0)).to_point(multi_buffer_snapshot);
             let multi_buffer_end =
-                multi_buffer_snapshot.anchor_after(multi_buffer_snapshot.len()).to_point(&multi_buffer_snapshot);
+                multi_buffer_snapshot.anchor_after(multi_buffer_snapshot.len()).to_point(multi_buffer_snapshot);
             let multi_buffer_full_range = multi_buffer_start..multi_buffer_end;
             self.debounced_selection_highlight_task = Some((
                 query_range.clone(),

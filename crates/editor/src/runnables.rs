@@ -204,7 +204,7 @@ impl Editor {
             // only runs over the rows around the viewport.
             let Some((multi_buffer_snapshot, multi_buffer_query_range, queried_rows)) = editor
                 .update(cx, |editor, cx| {
-                    let display_snapshot = editor.display_map.update(cx, |map, cx| map.snapshot(cx));
+                    let display_snapshot = editor.display_snapshot(cx);
                     let visible_range = editor.multi_buffer_visible_range(&display_snapshot, cx);
                     let multi_buffer_snapshot = display_snapshot.buffer().clone();
                     let Some(buffer_snapshot) = multi_buffer_snapshot.as_singleton() else {
@@ -293,7 +293,7 @@ impl Editor {
 
     /// The buffer rows on screen, for a singleton editor.
     fn visible_buffer_rows(&self, cx: &mut Context<Self>) -> Range<BufferRow> {
-        let display_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
         let visible_range = self.multi_buffer_visible_range(&display_snapshot, cx);
         visible_range.start.row..visible_range.end.row
     }

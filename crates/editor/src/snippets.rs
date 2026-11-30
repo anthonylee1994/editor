@@ -166,8 +166,9 @@ impl Editor {
 
             // Check whether the just-entered snippet ends with an auto-closable bracket.
             if self.autoclose_regions.is_empty() {
-                let snapshot = self.buffer.read(cx).snapshot(cx);
-                for selection in &mut self.selections.all::<Point>(&self.display_snapshot(cx)) {
+                let display_snapshot = self.display_snapshot(cx);
+                let snapshot = display_snapshot.buffer_snapshot();
+                for selection in &mut self.selections.all::<Point>(&display_snapshot) {
                     let selection_head = selection.head();
                     let Some(scope) = snapshot.language_scope_at(selection_head) else {
                         continue;

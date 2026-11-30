@@ -48,12 +48,13 @@ impl Editor {
             return;
         }
 
-        let snapshot = self.buffer.read(cx).snapshot(cx);
+        let display_snapshot = self.display_snapshot(cx);
+        let snapshot = display_snapshot.buffer_snapshot();
 
         let mut edits = Vec::new();
         let mut boundaries = Vec::new();
 
-        for selection in &self.selections.all_adjusted(&self.display_snapshot(cx)) {
+        for selection in &self.selections.all_adjusted(&display_snapshot) {
             let Some(wrap_config) =
                 snapshot.language_at(selection.start).and_then(|lang| lang.config().wrap_characters.clone())
             else {
@@ -367,10 +368,11 @@ impl Editor {
         if self.read_only(cx) {
             return;
         }
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
 
         let mut selections = Vec::new();
-        for selection in self.selections.all_adjusted(&self.display_snapshot(cx)) {
+        for selection in self.selections.all_adjusted(&snapshot) {
             let (start, end) = if selection.is_empty() {
                 let (word_range, _) = buffer.surrounding_word(selection.start, None);
                 (word_range.start, word_range.end)

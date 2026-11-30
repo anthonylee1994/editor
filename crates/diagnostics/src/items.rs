@@ -179,12 +179,13 @@ impl DiagnosticIndicator {
     }
 
     fn update(&mut self, editor: Entity<Editor>, window: &mut Window, cx: &mut Context<Self>) {
-        let (buffer, cursor_position) = editor.update(cx, |editor, cx| {
-            let buffer = editor.buffer().read(cx).snapshot(cx);
-            let cursor_position = editor.selections.newest::<MultiBufferOffset>(&editor.display_snapshot(cx)).head();
-            (buffer, cursor_position)
+        let (snapshot, cursor_position) = editor.update(cx, |editor, cx| {
+            let snapshot = editor.display_snapshot(cx);
+            let cursor_position = editor.selections.newest::<MultiBufferOffset>(&snapshot).head();
+            (snapshot, cursor_position)
         });
-        let new_diagnostic = buffer
+        let new_diagnostic = snapshot
+            .buffer_snapshot()
             .diagnostics_in_range::<MultiBufferOffset>(cursor_position..cursor_position)
             .filter(|entry| !entry.range.is_empty())
             .min_by_key(|entry| (entry.diagnostic.severity, entry.range.end - entry.range.start))

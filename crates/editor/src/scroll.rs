@@ -605,7 +605,7 @@ impl Editor {
         if self.scroll_manager.forbid_vertical_scroll {
             delta.y = 0.0;
         }
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let position = self.scroll_manager.scroll_position(&display_map, cx) + delta.map(f64::from);
         self.set_scroll_position_taking_display_map(position, true, false, display_map, window, cx);
     }
@@ -642,7 +642,7 @@ impl Editor {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> WasScrolled {
-        let map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let map = self.display_snapshot(cx);
 
         self.set_scroll_position_taking_display_map(scroll_position, local, autoscroll, map, window, cx)
     }
@@ -676,13 +676,13 @@ impl Editor {
     }
 
     pub fn scroll_position(&self, cx: &mut Context<Self>) -> gpui::Point<ScrollOffset> {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         self.scroll_manager.scroll_position(&display_map, cx)
     }
 
     pub fn set_scroll_anchor(&mut self, scroll_anchor: ScrollAnchor, window: &mut Window, cx: &mut Context<Self>) {
         hide_hover(self, cx);
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         self.scroll_manager.set_anchor(scroll_anchor, &display_map, true, false, window, cx);
     }
 
@@ -719,7 +719,7 @@ impl Editor {
         let new_position =
             current_position + point(amount.columns(visible_column_count), amount.lines(visible_line_count));
         if self.set_scroll_position(new_position, window, cx).0 {
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
             self.scroll_manager.animate_jump(current_position.y, &display_map, cx);
         }
     }
@@ -735,7 +735,7 @@ impl Editor {
         let Some(visible_line_count) = self.visible_line_count() else {
             return;
         };
-        let display_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
         let top = self.scroll_manager.scroll_top_display_point(&display_snapshot, cx);
         let vertical_scroll_margin = (self.vertical_scroll_margin() as u32).min(visible_line_count as u32 / 2);
 

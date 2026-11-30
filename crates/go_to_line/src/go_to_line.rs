@@ -98,16 +98,15 @@ impl GoToLine {
         cx: &mut Context<Self>,
     ) -> Self {
         let (user_caret, last_line, scroll_position) = active_editor.update(cx, |editor, cx| {
+            let display_snapshot = editor.display_snapshot(cx);
             let user_caret = UserCaretPosition::at_selection_end(
-                &editor.selections.last::<Point>(&editor.display_snapshot(cx)),
-                &editor.buffer().read(cx).snapshot(cx),
+                &editor.selections.last::<Point>(&display_snapshot),
+                display_snapshot.buffer_snapshot(),
             );
 
             let snapshot = active_buffer.read(cx).snapshot();
-            let last_line = editor
-                .buffer()
-                .read(cx)
-                .snapshot(cx)
+            let last_line = display_snapshot
+                .buffer_snapshot()
                 .excerpts_for_buffer(snapshot.buffer_id())
                 .map(move |range| text::ToPoint::to_point(&range.context.end, &snapshot).row)
                 .max()

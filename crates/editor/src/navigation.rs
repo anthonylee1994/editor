@@ -1944,12 +1944,11 @@ impl Editor {
     }
 
     fn navigation_data(&self, cursor_anchor: Anchor, cx: &mut Context<Self>) -> NavigationData {
-        let display_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).read(cx);
-        let cursor_position = cursor_anchor.to_point(&buffer);
+        let display_snapshot = self.display_snapshot(cx);
+        let buffer = display_snapshot.buffer_snapshot();
+        let cursor_position = cursor_anchor.to_point(buffer);
         let scroll_anchor = self.scroll_manager.native_anchor(&display_snapshot, cx);
-        let scroll_top_row = scroll_anchor.top_row(&buffer);
-        drop(buffer);
+        let scroll_top_row = scroll_anchor.top_row(buffer);
 
         NavigationData { cursor_anchor, cursor_position, scroll_anchor, scroll_top_row }
     }

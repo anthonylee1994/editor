@@ -2719,8 +2719,7 @@ impl OutlinePanel {
         cx: &mut Context<Self>,
     ) -> Option<PanelEntry> {
         let editor_snapshot = editor.update(cx, |editor, cx| editor.snapshot(window, cx));
-        let multi_buffer = editor.read(cx).buffer();
-        let multi_buffer_snapshot = multi_buffer.read(cx).snapshot(cx);
+        let multi_buffer_snapshot = editor_snapshot.buffer_snapshot();
         let anchor = editor.update(cx, |editor, _| editor.selections.newest_anchor().head());
         let selection_display_point = anchor.to_display_point(&editor_snapshot);
         let (anchor, _) = multi_buffer_snapshot.anchor_to_buffer_anchor(anchor)?;
@@ -2764,20 +2763,18 @@ impl OutlinePanel {
                     }
                 })
             }
-            ItemsDisplayMode::Outline => {
-                self.outline_location(anchor, multi_buffer_snapshot, editor_snapshot, selection_display_point, cx)
-            }
+            ItemsDisplayMode::Outline => self.outline_location(anchor, editor_snapshot, selection_display_point, cx),
         }
     }
 
     fn outline_location(
         &self,
         selection_anchor: Anchor,
-        multi_buffer_snapshot: MultiBufferSnapshot,
         editor_snapshot: editor::EditorSnapshot,
         selection_display_point: DisplayPoint,
         cx: &App,
     ) -> Option<PanelEntry> {
+        let multi_buffer_snapshot = editor_snapshot.buffer_snapshot();
         let buffer_snapshot = multi_buffer_snapshot.buffer_for_id(selection_anchor.buffer_id);
         let mut excerpt_ranges = multi_buffer_snapshot
             .excerpts_for_buffer(selection_anchor.buffer_id)

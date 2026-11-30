@@ -176,9 +176,9 @@ impl Editor {
     }
 
     pub(crate) fn select_to_end(&mut self, _: &SelectToEnd, window: &mut Window, cx: &mut Context<Self>) {
-        let buffer = self.buffer.read(cx).snapshot(cx);
-        let mut selection = self.selections.first::<MultiBufferOffset>(&self.display_snapshot(cx));
-        selection.set_head(buffer.len(), SelectionGoal::None);
+        let snapshot = self.display_snapshot(cx);
+        let mut selection = self.selections.first::<MultiBufferOffset>(&snapshot);
+        selection.set_head(snapshot.buffer_snapshot().len(), SelectionGoal::None);
         self.change_selections(SelectionEffects::default(), window, cx, |s| {
             s.select(vec![selection]);
         });
@@ -191,7 +191,7 @@ impl Editor {
     }
 
     pub(crate) fn select_line(&mut self, _: &SelectLine, window: &mut Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let mut selections = self.selections.all::<Point>(&display_map);
         let max_point = display_map.buffer_snapshot().max_point();
         for selection in &mut selections {
@@ -284,7 +284,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
 
         self.select_next_match_internal(&display_map, false, None, window, cx)?;
         let Some(select_next_state) = self.select_next_state.as_mut().filter(|state| !state.done) else {
@@ -345,7 +345,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         self.select_next_match_internal(&display_map, action.replace_newest, Some(Autoscroll::newest()), window, cx)
     }
 
@@ -355,7 +355,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let buffer = display_map.buffer_snapshot();
         let mut selections = self.selections.all::<MultiBufferOffset>(&display_map);
         if let Some(mut select_prev_state) = self.select_prev_state.take() {
@@ -517,8 +517,9 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let buffer = self.buffer.read(cx).snapshot(cx);
-        let old_selections = self.selections.all::<MultiBufferOffset>(&self.display_snapshot(cx)).into_boxed_slice();
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
+        let old_selections = self.selections.all::<MultiBufferOffset>(&snapshot).into_boxed_slice();
 
         fn update_selection(
             selection: &Selection<MultiBufferOffset>,
@@ -546,7 +547,7 @@ impl Editor {
         let mut selected_larger_symbol = false;
         let new_selections = old_selections
             .iter()
-            .map(|selection| match update_selection(selection, &buffer) {
+            .map(|selection| match update_selection(selection, buffer) {
                 Some(new_selection) => {
                     if new_selection.range() != selection.range() {
                         selected_larger_symbol = true;
@@ -578,8 +579,8 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
 
         let mut selected_larger_node = false;
         let mut new_selections = old_selections
@@ -716,18 +717,19 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let old_selections = self.selections.all_anchors(&self.display_snapshot(cx));
+        let snapshot = self.display_snapshot(cx);
+        let old_selections = self.selections.all_anchors(&snapshot);
         if old_selections.is_empty() {
             return;
         }
 
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
         let mut selected_sibling = false;
 
         let new_selections = old_selections
             .iter()
             .map(|selection| {
-                let old_range = selection.start.to_offset(&buffer)..selection.end.to_offset(&buffer);
+                let old_range = selection.start.to_offset(buffer)..selection.end.to_offset(buffer);
                 if let Some(results) =
                     buffer.map_excerpt_ranges(old_range, |buf, _excerpt_range, input_buffer_range| {
                         let Some(node) = buf.syntax_next_sibling(input_buffer_range) else {
@@ -765,16 +767,17 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let old_selections: Arc<[_]> = self.selections.all_anchors(&self.display_snapshot(cx));
+        let snapshot = self.display_snapshot(cx);
+        let old_selections: Arc<[_]> = self.selections.all_anchors(&snapshot);
 
-        let multibuffer_snapshot = self.buffer.read(cx).snapshot(cx);
+        let multibuffer_snapshot = snapshot.buffer_snapshot();
         let mut selected_sibling = false;
 
         let new_selections = old_selections
             .iter()
             .map(|selection| {
                 let old_range =
-                    selection.start.to_offset(&multibuffer_snapshot)..selection.end.to_offset(&multibuffer_snapshot);
+                    selection.start.to_offset(multibuffer_snapshot)..selection.end.to_offset(multibuffer_snapshot);
                 if let Some(results) =
                     multibuffer_snapshot.map_excerpt_ranges(old_range, |buf, _excerpt_range, input_buffer_range| {
                         let Some(node) = buf.syntax_prev_sibling(input_buffer_range) else {
@@ -1008,7 +1011,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let tail = self.selections.newest::<MultiBufferOffset>(&display_map).tail();
         let click_count = click_count.max(match self.selections.select_mode() {
             SelectMode::Character => 1,
@@ -1064,7 +1067,7 @@ impl Editor {
             window.focus(&self.focus_handle, cx);
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let buffer = display_map.buffer_snapshot();
         let position = display_map.clip_point(position, Bias::Left);
 
@@ -1143,7 +1146,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
 
         if self.columnar_selection_state.is_some() {
             self.select_columns(position, goal_column, &display_map, window, cx);
@@ -1254,7 +1257,7 @@ impl Editor {
             window.focus(&self.focus_handle, cx);
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
 
         if reset {
             let pointer_position = display_map.buffer_snapshot().anchor_before(position.to_point(&display_map));
@@ -1304,7 +1307,7 @@ impl Editor {
 
         let selection_anchors = self.selections.disjoint_anchors_arc();
 
-        let display_map = self.display_map.update(cx, |display_map, cx| display_map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let buffer = display_map.buffer_snapshot();
         self.select_next_state = None;
         self.select_prev_state = None;
@@ -1750,7 +1753,7 @@ impl Editor {
     }
 
     fn add_selection(&mut self, above: bool, skip_soft_wrap: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let text_layout_details = self.text_layout_details(window, cx);
         let buffer = display_map.buffer_snapshot();
         let all_selections = self.selections.all_unexpanded::<Point>(&display_map);
@@ -2239,8 +2242,8 @@ impl Editor {
             return;
         }
 
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
 
         let new_selections = old_selections
             .iter()
@@ -2250,7 +2253,7 @@ impl Editor {
                 }
 
                 let selection_pos = selection.head();
-                let new_pos = self.find_syntax_node_boundary(selection_pos, move_to_end, &display_map, &buffer);
+                let new_pos = self.find_syntax_node_boundary(selection_pos, move_to_end, &display_map, buffer);
 
                 Selection { id: selection.id, start: new_pos, end: new_pos, goal: SelectionGoal::None, reversed: false }
             })
@@ -2263,14 +2266,14 @@ impl Editor {
     }
 
     fn select_to_syntax_nodes(&mut self, window: &mut Window, cx: &mut Context<Self>, move_to_end: bool) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let display_map = self.display_snapshot(cx);
+        let buffer = display_map.buffer_snapshot();
         let old_selections = self.selections.all::<MultiBufferOffset>(&display_map);
 
         let new_selections = old_selections
             .iter()
             .map(|selection| {
-                let new_pos = self.find_syntax_node_boundary(selection.head(), move_to_end, &display_map, &buffer);
+                let new_pos = self.find_syntax_node_boundary(selection.head(), move_to_end, &display_map, buffer);
 
                 let mut new_selection = *selection;
                 new_selection.set_head(new_pos, SelectionGoal::None);

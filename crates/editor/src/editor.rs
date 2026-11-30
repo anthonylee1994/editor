@@ -3164,11 +3164,11 @@ impl Editor {
     }
 
     pub fn longest_row(&self, cx: &mut App) -> DisplayRow {
-        self.display_map.update(cx, |map, cx| map.snapshot(cx)).longest_row()
+        self.display_snapshot(cx).longest_row()
     }
 
     pub fn max_point(&self, cx: &mut App) -> DisplayPoint {
-        self.display_map.update(cx, |map, cx| map.snapshot(cx)).max_point()
+        self.display_snapshot(cx).max_point()
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -3190,7 +3190,7 @@ impl Editor {
     }
 
     pub fn display_text(&self, cx: &mut App) -> String {
-        self.display_map.update(cx, |map, cx| map.snapshot(cx)).text()
+        self.display_snapshot(cx).text()
     }
 
     fn create_minimap(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<Self>> {
@@ -3208,7 +3208,7 @@ impl Editor {
             window,
             cx,
         );
-        let my_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let my_snapshot = self.display_snapshot(cx);
         let minimap_snapshot = minimap.display_map.update(cx, |map, cx| map.snapshot(cx));
         minimap.scroll_manager.clone_state(&self.scroll_manager, &my_snapshot, &minimap_snapshot, cx);
         minimap.set_text_style_refinement(TextStyleRefinement {
@@ -3280,12 +3280,13 @@ impl Editor {
         range: Range<MultiBufferOffsetUtf16>,
         cx: &mut App,
     ) -> Vec<Range<MultiBufferOffsetUtf16>> {
-        let selections = self.selections.all::<MultiBufferOffsetUtf16>(&self.display_snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
+        let selections = self.selections.all::<MultiBufferOffsetUtf16>(&display_snapshot);
         let newest_selection =
             selections.iter().max_by_key(|selection| selection.id).expect("selections are never empty");
         let start_delta = range.start.0.0.cast_signed() - newest_selection.start.0.0.cast_signed();
         let end_delta = range.end.0.0.cast_signed() - newest_selection.end.0.0.cast_signed();
-        let snapshot = self.buffer.read(cx).read(cx);
+        let snapshot = display_snapshot.buffer_snapshot();
         selections
             .into_iter()
             .map(|mut selection| {
@@ -3306,8 +3307,9 @@ impl Editor {
             highlight: Option<&'a str>,
         }
 
-        let snapshot = self.buffer.read(cx).snapshot(cx);
-        let mut selection = self.selections.newest::<Point>(&self.display_snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
+        let snapshot = display_snapshot.buffer_snapshot();
+        let mut selection = self.selections.newest::<Point>(&display_snapshot);
         let max_point = snapshot.max_point();
 
         let range = if self.selections.line_mode() {

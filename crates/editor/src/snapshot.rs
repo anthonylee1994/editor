@@ -39,7 +39,7 @@ impl Editor {
             })
             .flatten();
 
-        let display_snapshot = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
 
         EditorSnapshot {
             mode: self.mode.clone(),

@@ -123,7 +123,7 @@ fn shows_default_crease_toggle(folded: bool, active_or_hovered: bool, is_foldabl
 impl Editor {
     pub(crate) fn toggle_fold(&mut self, _: &actions::ToggleFold, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer_kind(cx) == ItemBufferKind::Singleton {
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
             let selection = self.selections.newest::<Point>(&display_map);
 
             let range = if selection.is_empty() {
@@ -165,9 +165,8 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selection = self.selections.newest::<Point>(&self.display_snapshot(cx));
-
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
+        let selection = self.selections.newest::<Point>(&display_map);
         let range = if selection.is_empty() {
             let point = selection.head().to_display_point(&display_map);
             let start = DisplayPoint::new(point.row(), 0).to_point(&display_map);
@@ -186,7 +185,7 @@ impl Editor {
     pub(crate) fn fold(&mut self, _: &actions::Fold, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer_kind(cx) == ItemBufferKind::Singleton {
             let mut to_fold = Vec::new();
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
             let selections = self.selections.all_adjusted(&display_map);
 
             for selection in selections {
@@ -238,7 +237,7 @@ impl Editor {
 
     pub(crate) fn toggle_fold_all(&mut self, _: &actions::ToggleFoldAll, window: &mut Window, cx: &mut Context<Self>) {
         let has_folds = if self.buffer.read(cx).is_singleton() {
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
 
             display_map.folds_in_range(MultiBufferOffset(0)..display_map.buffer_snapshot().len()).next().is_some()
         } else {
@@ -255,10 +254,10 @@ impl Editor {
     pub fn fold_all(&mut self, _: &actions::FoldAll, window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer.read(cx).is_singleton() {
             let mut fold_ranges = Vec::new();
-            let snapshot = self.buffer.read(cx).snapshot(cx);
+            let snapshot = self.display_snapshot(cx);
 
-            for row in 0..snapshot.max_row().0 {
-                if let Some(foldable_range) = self.snapshot(window, cx).crease_for_buffer_row(MultiBufferRow(row)) {
+            for row in 0..snapshot.buffer_snapshot().max_row().0 {
+                if let Some(foldable_range) = snapshot.crease_for_buffer_row(MultiBufferRow(row)) {
                     fold_ranges.push(foldable_range);
                 }
             }
@@ -297,7 +296,7 @@ impl Editor {
 
     pub(crate) fn fold_recursive(&mut self, _: &FoldRecursive, window: &mut Window, cx: &mut Context<Self>) {
         let mut to_fold = Vec::new();
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let selections = self.selections.all_adjusted(&display_map);
 
         for selection in selections {
@@ -332,7 +331,7 @@ impl Editor {
     }
 
     fn fold_at(&mut self, buffer_row: MultiBufferRow, window: &Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
 
         if let Some(crease) = display_map.crease_for_buffer_row(buffer_row) {
             let autoscroll = self
@@ -347,7 +346,7 @@ impl Editor {
 
     pub(crate) fn unfold_lines(&mut self, _: &UnfoldLines, _window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer_kind(cx) == ItemBufferKind::Singleton {
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
             let buffer = display_map.buffer_snapshot();
             let selections = self.selections.all::<Point>(&display_map);
             let ranges = selections
@@ -377,7 +376,7 @@ impl Editor {
     }
 
     pub(crate) fn unfold_recursive(&mut self, _: &UnfoldRecursive, _window: &mut Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let selections = self.selections.all::<Point>(&display_map);
         let ranges = selections
             .iter()
@@ -395,7 +394,7 @@ impl Editor {
     }
 
     fn unfold_at(&mut self, buffer_row: MultiBufferRow, _window: &mut Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
 
         let intersection_range =
             Point::new(buffer_row.0, 0)..Point::new(buffer_row.0, display_map.buffer_snapshot().line_len(buffer_row));
@@ -411,7 +410,7 @@ impl Editor {
 
     pub fn unfold_all(&mut self, _: &actions::UnfoldAll, _window: &mut Window, cx: &mut Context<Self>) {
         if self.buffer.read(cx).is_singleton() {
-            let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let display_map = self.display_snapshot(cx);
             self.unfold_ranges(&[MultiBufferOffset(0)..display_map.buffer_snapshot().len()], true, true, cx);
         } else {
             self.toggle_fold_multiple_buffers = cx.spawn(async move |editor, cx| {
@@ -428,7 +427,7 @@ impl Editor {
     }
 
     pub(crate) fn fold_selected_ranges(&mut self, _: &FoldSelectedRanges, window: &mut Window, cx: &mut Context<Self>) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let selections = self.selections.all_adjusted(&display_map);
         let ranges = selections
             .into_iter()
@@ -444,7 +443,7 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let display_map = self.display_map.update(cx, |map, cx| map.snapshot(cx));
+        let display_map = self.display_snapshot(cx);
         let ranges =
             ranges.into_iter().map(|r| Crease::simple(r, display_map.fold_placeholder.clone())).collect::<Vec<_>>();
         self.fold_creases(ranges, auto_scroll, window, cx);
@@ -583,7 +582,7 @@ impl Editor {
             return;
         }
 
-        let display_snapshot = self.display_map.update(cx, |display_map, cx| display_map.snapshot(cx));
+        let display_snapshot = self.display_snapshot(cx);
         let Some(buffer_snapshot) = display_snapshot.buffer_snapshot().as_singleton() else {
             return;
         };

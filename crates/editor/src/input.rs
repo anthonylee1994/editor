@@ -400,7 +400,7 @@ impl Editor {
             linked_edits.apply(cx);
             let new_anchor_selections = new_selections.iter().map(|e| &e.0);
             let new_selection_deltas = new_selections.iter().map(|e| e.1);
-            let map = this.display_map.update(cx, |map, cx| map.snapshot(cx));
+            let map = this.display_snapshot(cx);
             let new_selections =
                 resolve_selections_wrapping_blocks::<MultiBufferOffset, _>(new_anchor_selections, &map)
                     .zip(new_selection_deltas)
@@ -1419,10 +1419,11 @@ impl Editor {
             return;
         }
 
-        let buffer = self.buffer.read(cx).snapshot(cx);
+        let snapshot = self.display_snapshot(cx);
+        let buffer = snapshot.buffer_snapshot();
         let selections = self
             .selections
-            .all::<MultiBufferOffset>(&self.display_snapshot(cx))
+            .all::<MultiBufferOffset>(&snapshot)
             .into_iter()
             // subtracting the offset requires sorting
             .sorted_by_key(|i| i.start);
@@ -1498,8 +1499,9 @@ impl Editor {
         }
         let mut inserted_ranges = Vec::new();
         let transaction = self.transact(window, cx, |this, window, cx| {
-            let selections = this.selections.all::<MultiBufferOffset>(&this.display_snapshot(cx));
-            let buffer = this.buffer.read(cx).snapshot(cx);
+            let snapshot = this.display_snapshot(cx);
+            let selections = this.selections.all::<MultiBufferOffset>(&snapshot);
+            let buffer = snapshot.buffer_snapshot();
             let selection_ranges = selections
                 .iter()
                 .map(|selection| buffer.anchor_before(selection.start)..buffer.anchor_before(selection.end))
@@ -1682,17 +1684,18 @@ impl Editor {
     /// If any empty selections is touching the start of its innermost containing autoclose
     /// region, expand it to select the brackets.
     pub(super) fn select_autoclose_pair(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let selections = self.selections.all::<MultiBufferOffset>(&self.display_snapshot(cx));
-        let buffer = self.buffer.read(cx).read(cx);
+        let snapshot = self.display_snapshot(cx);
+        let selections = self.selections.all::<MultiBufferOffset>(&snapshot);
+        let buffer = snapshot.buffer_snapshot();
         let new_selections = self
-            .selections_with_autoclose_regions(selections, &buffer)
+            .selections_with_autoclose_regions(selections, buffer)
             .map(|(mut selection, region)| {
                 if !selection.is_empty() {
                     return selection;
                 }
 
                 if let Some(region) = region {
-                    let mut range = region.range.to_offset(&buffer);
+                    let mut range = region.range.to_offset(buffer);
                     if selection.start == range.start && range.start.0 >= region.pair.start.len() {
                         range.start -= region.pair.start.len();
                         if buffer.contains_str_at(range.start, &region.pair.start)
@@ -1711,7 +1714,6 @@ impl Editor {
             })
             .collect();
 
-        drop(buffer);
         self.change_selections(SelectionEffects::no_scroll(), window, cx, |selections| {
             selections.select(new_selections);
         });
