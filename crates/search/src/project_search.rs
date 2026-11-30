@@ -68,7 +68,6 @@ use gpui::Window;
 use gpui::actions;
 use gpui::div;
 use gpui_shared_string::SharedString;
-use gpui_util::ResultExt as _;
 use icons::IconName;
 use itertools::Itertools as _;
 use language::Buffer;
@@ -348,11 +347,18 @@ enum EnterAction {
     Search,
     /// Results came in while typing: confirm them and scroll to the selected match.
     Reveal,
+    /// The search for these inputs is still running with the previous results on screen:
+    /// confirm it, and its first match is revealed when it arrives.
+    Confirm,
     Next,
 }
 
-/// `searched` is whether the current inputs are the ones the results on screen were searched with.
-const fn enter_action(searched: bool, has_matches: bool, phase: SearchPhase) -> EnterAction {
+/// `searched` is whether the current inputs are the ones the last search ran with, `stale` whether
+/// that search has yet to replace the previous results.
+const fn enter_action(searched: bool, stale: bool, has_matches: bool, phase: SearchPhase) -> EnterAction {
+    if searched && stale {
+        return EnterAction::Confirm;
+    }
     match phase {
         SearchPhase::Typing if searched && has_matches => EnterAction::Reveal,
         SearchPhase::Confirmed if searched && has_matches => EnterAction::Next,
@@ -1621,7 +1627,13 @@ impl ProjectSearchView {
         });
     }
 
-    fn prompt_to_save_if_dirty_then_search(&self, window: &Window, cx: &Context<Self>) -> Task<anyhow::Result<()>> {
+    /// A failed save keeps the results, and the edits in them, as they are.
+    fn prompt_to_save_if_dirty_then_search(
+        &self,
+        mode: SearchMode,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Task<anyhow::Result<()>> {
         let project = self.entity.read(cx).project.clone();
 
         let will_autosave = self.results_editor.can_autosave(cx);
@@ -1655,8 +1667,7 @@ impl ProjectSearchView {
                     this.update_in(cx, |this, window, cx| {
                         this.save(SaveOptions { format: true, autosave: false }, project, window, cx)
                     })?
-                    .await
-                    .log_err();
+                    .await?;
                 }
 
                 result != 2
@@ -1665,7 +1676,7 @@ impl ProjectSearchView {
             };
             if should_search {
                 this.update(cx, |this, cx| {
-                    this.search(SearchMode::Manual, cx);
+                    this.search(mode, cx);
                 })?;
             }
             anyhow::Ok(())
@@ -1677,7 +1688,9 @@ impl ProjectSearchView {
     fn refresh(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Task<anyhow::Result<()>>> {
         match refresh_action(self.entity.read(cx).active_query.is_some(), self.is_dirty(cx)) {
             RefreshAction::Nothing => None,
-            RefreshAction::PromptToSave => Some(self.prompt_to_save_if_dirty_then_search(window, cx)),
+            RefreshAction::PromptToSave => {
+                Some(self.prompt_to_save_if_dirty_then_search(SearchMode::Refresh, window, cx))
+            }
             RefreshAction::Search => {
                 self.search(SearchMode::Refresh, cx);
                 None
@@ -1965,14 +1978,25 @@ impl ProjectSearchView {
     fn confirm_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.debounced_search = None;
         if self.is_dirty(cx) {
-            self.prompt_to_save_if_dirty_then_search(window, cx).detach_and_log_err(cx);
+            self.prompt_to_save_if_dirty_then_search(SearchMode::Manual, window, cx).detach_and_log_err(cx);
             return;
         }
         let model = self.entity.read(cx);
         let searched =
             model.active_query.is_some() && self.last_search_signature.as_ref() == Some(&self.search_signature(cx));
-        match enter_action(searched, !model.match_ranges.is_empty(), model.phase) {
+        let stale = model.pending_search.is_some() && !model.results_refreshed;
+        match enter_action(searched, stale, !model.match_ranges.is_empty(), model.phase) {
             EnterAction::Search => self.search(SearchMode::Manual, cx),
+            // The view's `search_id` stays behind, so the arriving results select their first match.
+            EnterAction::Confirm => {
+                self.entity.update(cx, |model, cx| {
+                    if model.phase == SearchPhase::Typing {
+                        model.phase = SearchPhase::Confirmed;
+                        model.record_search_history(cx);
+                    }
+                });
+                self.sync_search_results_status(cx);
+            }
             EnterAction::Reveal => {
                 self.confirm_active_search(cx);
                 if let Some(index) = self.active_match_index {
@@ -2979,13 +3003,22 @@ mod tests {
     #[test]
     fn enter_searches_then_reveals_then_steps() {
         // Nothing searched yet, or the inputs changed since.
-        assert_eq!(enter_action(false, false, SearchPhase::Idle), EnterAction::Search);
-        assert_eq!(enter_action(false, true, SearchPhase::Typing), EnterAction::Search);
-        assert_eq!(enter_action(false, true, SearchPhase::Confirmed), EnterAction::Search);
+        assert_eq!(enter_action(false, false, false, SearchPhase::Idle), EnterAction::Search);
+        assert_eq!(enter_action(false, false, true, SearchPhase::Typing), EnterAction::Search);
+        assert_eq!(enter_action(false, false, true, SearchPhase::Confirmed), EnterAction::Search);
+        assert_eq!(enter_action(false, true, true, SearchPhase::Typing), EnterAction::Search);
         // Nothing to step through: search again.
-        assert_eq!(enter_action(true, false, SearchPhase::Typing), EnterAction::Search);
-        assert_eq!(enter_action(true, false, SearchPhase::Confirmed), EnterAction::Search);
-        assert_eq!(enter_action(true, true, SearchPhase::Typing), EnterAction::Reveal);
-        assert_eq!(enter_action(true, true, SearchPhase::Confirmed), EnterAction::Next);
+        assert_eq!(enter_action(true, false, false, SearchPhase::Typing), EnterAction::Search);
+        assert_eq!(enter_action(true, false, false, SearchPhase::Confirmed), EnterAction::Search);
+        assert_eq!(enter_action(true, false, true, SearchPhase::Typing), EnterAction::Reveal);
+        assert_eq!(enter_action(true, false, true, SearchPhase::Confirmed), EnterAction::Next);
+    }
+
+    #[test]
+    fn enter_on_a_running_search_confirms_it_without_touching_the_previous_results() {
+        assert_eq!(enter_action(true, true, true, SearchPhase::Typing), EnterAction::Confirm);
+        assert_eq!(enter_action(true, true, false, SearchPhase::Typing), EnterAction::Confirm);
+        assert_eq!(enter_action(true, true, true, SearchPhase::Confirmed), EnterAction::Confirm);
+        assert_eq!(enter_action(true, true, false, SearchPhase::Confirmed), EnterAction::Confirm);
     }
 }

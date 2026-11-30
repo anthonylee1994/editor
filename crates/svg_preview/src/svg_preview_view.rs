@@ -11,6 +11,7 @@ use gpui::EventEmitter;
 use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
+use gpui::Hsla;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
@@ -21,8 +22,10 @@ use gpui::StyledImage as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::Window;
+use gpui::checkerboard;
 use gpui::div;
 use gpui::img;
+use gpui::rgb;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::Buffer;
@@ -37,6 +40,14 @@ use workspace::Workspace;
 use workspace::item::Item;
 use workspace::item::ItemEvent;
 use workspace::notifications::NotifyResultExt as _;
+
+/// SVGs keep their authored colours, so the background must suit both black and
+/// white strokes in any theme: a fixed mid-grey checkerboard does.
+const CHECKER_SIZE: f32 = 16.0;
+
+fn checker_colors() -> (Hsla, Hsla) {
+    (rgb(0x9a9a9a).into(), rgb(0x6b6b6b).into())
+}
 
 pub struct SvgPreviewView {
     focus_handle: FocusHandle,
@@ -196,16 +207,15 @@ impl SvgPreviewView {
 
 impl Render for SvgPreviewView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (base, check) = checker_colors();
+        let content = v_flex().size_full().bg(checkerboard(check, CHECKER_SIZE)).justify_center().items_center();
         v_flex()
             .id("SvgPreview")
             .key_context("SvgPreview")
             .track_focus(&self.focus_handle(cx))
             .size_full()
-            .bg(theme::theme().colors().editor_background)
-            .flex()
-            .justify_center()
-            .items_center()
-            .map(|this| match self.current_svg.clone() {
+            .bg(base)
+            .child(content.map(|this| match self.current_svg.clone() {
                 Some(Ok(image)) => this.child(img(image).max_w_full().max_h_full().with_fallback(|| {
                     h_flex()
                         .p_4()
@@ -216,7 +226,7 @@ impl Render for SvgPreviewView {
                 })),
                 Some(Err(e)) => this.child(div().p_4().child(e).into_any_element()),
                 None => this.child(div().p_4().child("No SVG file selected")),
-            })
+            }))
     }
 }
 
@@ -248,4 +258,23 @@ impl Item for SvgPreviewView {
     }
 
     fn to_item_events(_event: &Self::Event, _f: &mut dyn FnMut(ItemEvent)) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::black;
+    use gpui::white;
+    use theme::contrast::apca_contrast;
+
+    use super::checker_colors;
+
+    #[test]
+    fn checker_colors_contrast_with_black_and_white() {
+        let (base, check) = checker_colors();
+        for background in [base, check] {
+            let on_black = apca_contrast(black(), background).abs();
+            let on_white = apca_contrast(white(), background).abs();
+            assert!(on_black >= 15.0 && on_white >= 15.0, "{background:?}: black {on_black}, white {on_white}");
+        }
+    }
 }

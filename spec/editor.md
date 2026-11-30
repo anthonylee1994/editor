@@ -274,12 +274,18 @@
     query; match across lines with a regex (`\n`). The project search
     query and replace inputs are single-line too.
   - Terminal search is literal only: query, count, previous / next, close.
+    The regex toggle is a preference kept across items; it only applies
+    where the item supports it, so a query carried into a terminal is
+    searched literally.
   - While there are matches, the text outside them is dimmed
     (`ui::utils::SPOTLIGHT_DIM`) so they stand out. Every match is the same
     rounded box, kept 1px inside its line so boxes on neighbouring lines
     don't touch: outlined with plain text colour inside (a transparent
     background highlight is painted as an outline), and solid yellow for the
     active one (theme.md), which is not also painted as a selection.
+  - Word diffs are not drawn while the text is dimmed: any background
+    highlight keeps its text bright, so they would read as matches. The
+    added / removed line backgrounds stay.
   - "Find in results" dims project search results the same way; the project
     matches lose their fill while it shows matches.
   - Project search inputs are pills of the same shape, docked in the toolbar
@@ -292,14 +298,17 @@
   - `enter` in a search input always means "next match", and focus stays in
     the input. Project search (which searches as you type) first searches if
     the inputs changed or found nothing, then reveals the first match, then
-    steps; `shift-enter` steps back. Trade-off: `enter` no longer re-runs an
+    steps; `shift-enter` steps back. While the search for the current inputs
+    is still running over the previous results, `enter` only confirms it:
+    its first match is revealed when it arrives. Trade-off: `enter` no longer re-runs an
     unchanged project search that has matches, and no longer moves focus to
     the results (`escape` does).
   - Project search results do not follow the disk: excerpt text reloads with
     its buffer and deleted files drop out, but the match set is only as fresh
     as the last run. The refresh button in the query pill (`cmd-r`) re-runs
     the unchanged search in place; the spinner takes its place while a search
-    runs. Unsaved edits in the results are offered for saving first.
+    runs. Unsaved edits in the results are offered for saving first; a
+    failed save leaves the results in place.
     Trade-off: no re-run on file change, which would cost a full project
     search per burst of writes and move results under the reader.
   - The pill is drawn on the editor background with a strong border, so it
@@ -308,7 +317,8 @@
     item's right border (`SearchableItem::search_bar_right_inset`).
   - In a split diff the search covers one side: the focused one when the
     pill opens, and it follows focus after that (clicking into the other
-    side re-runs the query there and clears the first side's matches).
+    side re-runs the query there and clears the first side's matches). A
+    search on the left moves to the right when the diff goes unified.
   - Multi-buffer views keep their toolbar row for their own controls; the
     pill floats below that row. In project search results the same pill is
     "Find in results".
@@ -346,6 +356,8 @@
   rather than disabled since they can never apply there. Buffer search offers no
   replace (no toggle, row, or `ToggleReplace`/replace-deploy) on any search
   item that is not editable.
+  The cursor and selection keep the editor's colours: the lock icon is the
+  read-only cue.
 - Read-only is a property of the file, never a user toggle. A worktree
   buffer is `Capability::ReadOnly` when the file isn't writable or is a
   library source (there is no `read_only_files` setting); this is re-derived on

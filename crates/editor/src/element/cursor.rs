@@ -144,7 +144,7 @@ impl EditorElement {
             return (selections, active_rows, newest_selection_head);
         };
 
-        editor_with_selections.update(cx, |editor, cx| {
+        editor_with_selections.update(cx, |editor, _| {
             if editor.show_local_selections {
                 let mut layouts = Vec::new();
                 let newest_id = editor.selections.newest_anchor().id;
@@ -174,7 +174,7 @@ impl EditorElement {
                     layouts.push(layout);
                 }
 
-                let mut colors = editor.current_cursor_colors(cx);
+                let mut colors = self.style.cursor_colors;
                 if !editor.is_focused(window) {
                     const UNFOCUS_EDITOR_SELECTION_OPACITY: f32 = 0.5;
                     colors.selection = colors.selection.opacity(UNFOCUS_EDITOR_SELECTION_OPACITY);

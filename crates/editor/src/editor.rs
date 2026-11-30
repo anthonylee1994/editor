@@ -2860,14 +2860,6 @@ impl Editor {
         self.context_menu.borrow().as_ref().map(|menu| menu.origin())
     }
 
-    fn current_cursor_colors(&self, cx: &App) -> CursorColors {
-        if self.read_only(cx) {
-            theme::theme().cursor_colors().read_only()
-        } else {
-            self.style.as_ref().expect("style is set before rendering").cursor_colors
-        }
-    }
-
     fn render_context_menu(
         &self,
         max_height_in_lines: u32,

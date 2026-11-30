@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use anyhow::Result;
 use buffer_diff::BufferDiff;
-use editor::DiffStyleControls;
 use editor::DiffViewStyle;
 use editor::Editor;
 use editor::EditorEvent;
@@ -21,15 +20,12 @@ use gpui::App;
 use gpui::AppContext as _;
 use gpui::AsyncApp;
 use gpui::Context;
-use gpui::Empty;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::IntoElement;
-use gpui::ParentElement as _;
 use gpui::Render;
-use gpui::Styled as _;
 use gpui::Task;
 use gpui::WeakEntity;
 use gpui::Window;
@@ -42,14 +38,10 @@ use project::ProjectPath;
 use rope::Point;
 use ui::Color;
 use ui::Icon;
-use ui::h_flex;
 use util::paths::PathExt as _;
 use workspace::Item;
-use workspace::ItemHandle;
+use workspace::ItemHandle as _;
 use workspace::ItemNavHistory;
-use workspace::ToolbarItemEvent;
-use workspace::ToolbarItemLocation;
-use workspace::ToolbarItemView;
 use workspace::Workspace;
 use workspace::item::ItemEvent;
 use workspace::item::SaveOptions;
@@ -347,47 +339,5 @@ impl Item for FileDiffView {
 impl Render for FileDiffView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         self.editor.clone()
-    }
-}
-
-pub struct FileDiffStyleToolbar {
-    file_diff: Option<WeakEntity<FileDiffView>>,
-}
-
-impl FileDiffStyleToolbar {
-    pub const fn new(_: &mut Context<Self>) -> Self {
-        Self { file_diff: None }
-    }
-
-    fn file_diff(&self) -> Option<Entity<FileDiffView>> {
-        self.file_diff.as_ref()?.upgrade()
-    }
-}
-
-impl EventEmitter<ToolbarItemEvent> for FileDiffStyleToolbar {}
-
-impl ToolbarItemView for FileDiffStyleToolbar {
-    fn set_active_pane_item(
-        &mut self,
-        active_pane_item: Option<&dyn ItemHandle>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> ToolbarItemLocation {
-        self.file_diff =
-            active_pane_item.and_then(|item| item.act_as::<FileDiffView>(cx)).map(|entity| entity.downgrade());
-
-        if self.file_diff.is_some() { ToolbarItemLocation::PrimaryLeft } else { ToolbarItemLocation::Hidden }
-    }
-}
-
-impl Render for FileDiffStyleToolbar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(file_diff) = self.file_diff() else {
-            return Empty.into_any_element();
-        };
-
-        let editor = file_diff.read(cx).editor.clone();
-
-        h_flex().pl_0p5().gap_1().child(DiffStyleControls::new(editor)).into_any_element()
     }
 }

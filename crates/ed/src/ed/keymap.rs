@@ -214,9 +214,6 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("up", search::PreviousHistoryQuery);
     k.bind("down", search::NextHistoryQuery);
 
-    k.group(Some("BufferSearchBar || ProjectSearchBar"));
-    k.bind("ctrl-enter", editor::actions::Newline);
-
     k.group(Some("ProjectSearchBar"));
     k.bind("escape", search::project_search::ToggleFocus);
     k.bind("cmd-shift-j", search::project_search::ToggleFilters);

@@ -394,7 +394,9 @@ See `theme.md`.
   tab bar behaves the same. There is no search button: search is opened with
   `cmd-f`, the menu or the action. Left of Zoom, an eye button opens the Markdown or SVG
   preview of the active file (Option-click opens it in a split),
-  shown only for files that have one. Center (editor) panes and the terminal
+  shown only for files that have one. The SVG preview keeps the file's own
+  colours on a fixed mid-grey checkerboard, so black and white strokes stay
+  visible in any theme. Center (editor) panes and the terminal
   panel put a "+" before them: `workspace::NewFile` (an untitled file) and
   `NewTerminal`. A top-row tab bar's empty space is a titlebar, so its double
   click can't create one.

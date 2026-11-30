@@ -1010,14 +1010,16 @@ impl EditorElement {
 
             let corner_radius = 0.15 * layout.position_map.line_height;
 
+            // Activating a match selects it; its own fill already marks it.
+            let active_match = layout
+                .highlighted_ranges
+                .iter()
+                .find(|(_, color)| *color == active_match_color)
+                .map(|(range, _)| range);
+
             for (cursor_colors, selections) in &layout.selections {
                 for selection in selections {
-                    // Activating a match selects it; its own fill already marks it.
-                    let is_active_match = layout
-                        .highlighted_ranges
-                        .iter()
-                        .any(|(range, color)| *color == active_match_color && *range == selection.range);
-                    if !is_active_match {
+                    if active_match != Some(&selection.range) {
                         self.paint_highlighted_range(
                             selection.range.clone(),
                             true,
@@ -1754,13 +1756,17 @@ impl Element for EditorElement {
                             .collect()
                     };
 
-                    Self::layout_word_diff_highlights(
-                        &display_hunks,
-                        &row_infos,
-                        start_row,
-                        &snapshot,
-                        &mut highlighted_ranges,
-                    );
+                    // A search spotlights its matches: word diffs would read as matches too.
+                    let spotlight = self.editor.read(cx).spotlights_search_matches();
+                    if !spotlight {
+                        Self::layout_word_diff_highlights(
+                            &display_hunks,
+                            &row_infos,
+                            start_row,
+                            &snapshot,
+                            &mut highlighted_ranges,
+                        );
+                    }
 
                     let bg_segments_per_row = Self::bg_segments_per_row(
                         start_row..end_row,
@@ -1778,7 +1784,7 @@ impl Element for EditorElement {
                             &self.style,
                             is_row_soft_wrapped,
                             &bg_segments_per_row,
-                            self.editor.read(cx).spotlights_search_matches().then_some(self.style.text.color),
+                            spotlight.then_some(self.style.text.color),
                             window,
                             cx,
                         )

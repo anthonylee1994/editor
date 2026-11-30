@@ -754,7 +754,7 @@ impl BufferSearchBar {
         cx: &mut Context<Self>,
     ) {
         let search = self.query_suggestion(seed_query_override, window, cx).map(|suggestion| {
-            let suggestion = if self.default_options.contains(SearchOptions::REGEX) {
+            let suggestion = if query_is_regex(self.default_options, self.supported_options(cx)) {
                 regex::escape(&suggestion)
             } else {
                 suggestion
@@ -1041,7 +1041,7 @@ impl BufferSearchBar {
                 } else {
                     // Value doesn't matter, we only construct empty matchers with it
 
-                    if self.search_options.contains(SearchOptions::REGEX) {
+                    if query_is_regex(self.search_options, self.supported_options(cx)) {
                         match SearchQuery::regex(
                             query,
                             self.search_options.contains(SearchOptions::WHOLE_WORD),
@@ -1264,7 +1264,8 @@ impl BufferSearchBar {
     }
 
     fn adjust_query_regex_language(&self, cx: &mut App) {
-        highlight_query_as_regex(&self.query_editor, self.search_options.contains(SearchOptions::REGEX), cx);
+        let is_regex = query_is_regex(self.search_options, self.supported_options(cx));
+        highlight_query_as_regex(&self.query_editor, is_regex, cx);
     }
 
     /// Updates the searchable item's search options to match the
@@ -1290,13 +1291,30 @@ impl BufferSearchBar {
     }
 }
 
+/// The regex option is a preference kept across items: it only applies where the item supports it.
+const fn query_is_regex(options: SearchOptions, supported: searchable::SearchOptions) -> bool {
+    options.contains(SearchOptions::REGEX) && supported.regex
+}
+
 #[cfg(test)]
 mod tests {
     use workspace::ToolbarItemLocation;
 
     use super::DockedDismiss;
+    use super::SearchOptions;
     use super::docked_dismiss;
+    use super::query_is_regex;
+    use super::searchable;
     use super::shown_location;
+
+    #[test]
+    fn regex_only_applies_where_the_item_supports_it() {
+        let literal_only = searchable::SearchOptions::default();
+        let regex = searchable::SearchOptions { regex: true, ..literal_only };
+        assert!(query_is_regex(SearchOptions::REGEX, regex));
+        assert!(!query_is_regex(SearchOptions::REGEX, literal_only));
+        assert!(!query_is_regex(SearchOptions::NONE, regex));
+    }
 
     #[test]
     fn docked_bar_sits_in_the_toolbar_row() {

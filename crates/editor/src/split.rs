@@ -772,6 +772,11 @@ impl SplittableEditor {
         let Some(lhs) = self.lhs.take() else {
             return;
         };
+        // A search on the side going away moves to the one that stays.
+        if self.searched_side == Some(SplitSide::Left) {
+            self.searched_side = Some(SplitSide::Right);
+            cx.emit(SearchEvent::MatchesInvalidated);
+        }
 
         // Detach the stale lhs editor from the shared scroll anchor while the split companion still exists,
         // so its anchor can be converted to lhs native before rhs tears down split specific state.
