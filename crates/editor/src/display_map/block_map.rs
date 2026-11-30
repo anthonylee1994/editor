@@ -1139,6 +1139,9 @@ impl BlockMap {
                 };
 
                 let mut height = 0;
+                // All but the last header row are blank rows that set a file apart from the one
+                // above it, so the first file has none.
+                let buffer_header_height = if excerpt_boundary.prev.is_some() { self.buffer_header_height } else { 1 };
 
                 if let Some(new_buffer_id) = new_buffer_id {
                     let first_excerpt = excerpt_boundary.next.clone();
@@ -1164,14 +1167,14 @@ impl BlockMap {
 
                         return Some((
                             BlockPlacement::Replace(wrap_row..=wrap_end_row),
-                            Block::FoldedBuffer { height: height + self.buffer_header_height, first_excerpt },
+                            Block::FoldedBuffer { height: height + buffer_header_height, first_excerpt },
                         ));
                     }
                 }
 
                 let starts_new_buffer = new_buffer_id.is_some();
                 let block = if starts_new_buffer && buffer.show_headers() {
-                    height += self.buffer_header_height;
+                    height += buffer_header_height;
                     Block::BufferHeader { excerpt: excerpt_boundary.next, height }
                 } else if excerpt_boundary.prev.is_some() {
                     height += self.excerpt_header_height;

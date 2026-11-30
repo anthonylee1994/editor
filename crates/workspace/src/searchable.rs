@@ -128,6 +128,12 @@ pub trait SearchableItem: Item + EventEmitter<SearchEvent> {
         Pixels::ZERO
     }
 
+    /// Whether the search bar is always shown, docked in the toolbar row, instead of floating
+    /// over the item on demand.
+    fn search_bar_docked(&self, _cx: &App) -> bool {
+        false
+    }
+
     fn get_matches(&self, _window: &mut Window, _: &mut App) -> (Vec<Self::Match>, SearchToken) {
         (Vec::new(), SearchToken::default())
     }
@@ -294,6 +300,7 @@ pub trait SearchableItemHandle: ItemHandle {
     ) -> Option<usize>;
     fn search_bar_visibility_changed(&self, visible: bool, window: &mut Window, cx: &mut App);
     fn search_bar_right_inset(&self, cx: &App) -> Pixels;
+    fn search_bar_docked(&self, cx: &App) -> bool;
 
     fn set_select_search_options(&self, search_options: Option<SelectSearchOptions>, cx: &mut App);
 }
@@ -430,6 +437,10 @@ impl<T: SearchableItem> SearchableItemHandle for Entity<T> {
 
     fn search_bar_right_inset(&self, cx: &App) -> Pixels {
         self.read(cx).search_bar_right_inset(cx)
+    }
+
+    fn search_bar_docked(&self, cx: &App) -> bool {
+        self.read(cx).search_bar_docked(cx)
     }
 
     fn set_select_search_options(&self, search_options: Option<SelectSearchOptions>, cx: &mut App) {

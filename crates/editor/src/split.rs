@@ -12,6 +12,7 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::FluentBuilder as _;
 use gpui::Focusable;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement as _;
@@ -45,7 +46,12 @@ use text::OffsetRangeExt as _;
 use text::ToPoint as _;
 use ui::ButtonCommon as _;
 use ui::Clickable as _;
+use ui::Color;
+use ui::DiffStat;
 use ui::IconButton;
+use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
 use ui::Toggleable as _;
 use ui::Tooltip;
 use ui::h_flex;
@@ -233,11 +239,18 @@ impl DiffStyleControls {
     }
 }
 
-/// Toolbar row holding [`DiffStyleControls`] for any pane item that acts as a [`SplittableEditor`].
+/// The left of the toolbar row of any pane item that acts as a [`SplittableEditor`]: what the
+/// diff shows ([`DiffStyleControls`], then the file count and changed lines). What can be done
+/// with it is the item's own toolbar, on the right.
 #[derive(Default)]
 pub struct DiffStyleToolbar {
     splittable_editor: Option<WeakEntity<SplittableEditor>>,
-    _subscription: Option<Subscription>,
+    /// The editor, and its multibuffer so the counts follow files loading in.
+    _subscriptions: Option<[Subscription; 2]>,
+}
+
+fn files_label(count: usize) -> String {
+    if count == 1 { "1 file".to_owned() } else { format!("{count} files") }
 }
 
 impl EventEmitter<workspace::ToolbarItemEvent> for DiffStyleToolbar {}
@@ -252,7 +265,10 @@ impl workspace::ToolbarItemView for DiffStyleToolbar {
         let splittable_editor = active_pane_item
             .and_then(|item| item.act_as_type(TypeId::of::<SplittableEditor>(), cx))
             .and_then(|entity| entity.downcast::<SplittableEditor>().ok());
-        self._subscription = splittable_editor.as_ref().map(|editor| cx.observe(editor, |_, _, cx| cx.notify()));
+        self._subscriptions = splittable_editor.as_ref().map(|editor| {
+            let multibuffer = editor.read(cx).rhs_multibuffer.clone();
+            [cx.observe(editor, |_, _, cx| cx.notify()), cx.observe(&multibuffer, |_, _, cx| cx.notify())]
+        });
         self.splittable_editor = splittable_editor.as_ref().map(Entity::downgrade);
         cx.notify();
         if splittable_editor.is_some() {
@@ -264,11 +280,25 @@ impl workspace::ToolbarItemView for DiffStyleToolbar {
 }
 
 impl Render for DiffStyleToolbar {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
-        h_flex()
-            .pl_0p5()
-            .gap_1()
-            .children(self.splittable_editor.as_ref().and_then(WeakEntity::upgrade).map(DiffStyleControls::new))
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        let splittable_editor = self.splittable_editor.as_ref().and_then(WeakEntity::upgrade);
+        let stat = splittable_editor.as_ref().and_then(|editor| {
+            let snapshot = editor.read(cx).rhs_multibuffer.read(cx).snapshot(cx);
+            let files = snapshot.all_buffer_ids().count();
+            (files > 0).then(|| (files, snapshot.total_changed_lines()))
+        });
+        h_flex().pl_0p5().gap_1().children(splittable_editor.map(DiffStyleControls::new)).when_some(
+            stat,
+            |this, (files, (additions, deletions))| {
+                this.child(
+                    h_flex()
+                        .pl_2()
+                        .gap_2()
+                        .child(Label::new(files_label(files)).size(LabelSize::Small).color(Color::Muted))
+                        .child(DiffStat::new("diff-stat", additions as usize, deletions as usize)),
+                )
+            },
+        )
     }
 }
 
@@ -326,6 +356,8 @@ pub struct SplittableEditor {
     // lint: expect(module_cycle)
     split_state: Entity<SplitEditorState>,
     searched_side: Option<SplitSide>,
+    /// Read-only views keep the search bar docked in the toolbar row.
+    search_docked: bool,
     /// The preferred diff style.
     diff_view_style: DiffViewStyle,
     /// True when the current width is below the minimum threshold for split
@@ -362,6 +394,10 @@ impl SplittableEditor {
 
     const fn is_split(&self) -> bool {
         self.lhs.is_some()
+    }
+
+    pub const fn set_search_docked(&mut self, docked: bool) {
+        self.search_docked = docked;
     }
 
     pub fn set_diff_hunk_renderer(&self, renderer: Option<Arc<dyn DiffHunkRenderer>>, cx: &mut Context<Self>) {
@@ -462,6 +498,7 @@ impl SplittableEditor {
             workspace: workspace.downgrade(),
             split_state,
             searched_side: None,
+            search_docked: false,
             too_narrow_for_split: false,
             last_width: None,
             _subscriptions: subscriptions,
@@ -1157,6 +1194,10 @@ impl SearchableItem for SplittableEditor {
         self.rhs_editor.read(cx).search_bar_right_inset(cx)
     }
 
+    fn search_bar_docked(&self, _: &App) -> bool {
+        self.search_docked
+    }
+
     fn search_bar_visibility_changed(&mut self, visible: bool, window: &mut Window, cx: &mut Context<Self>) {
         if visible {
             let side = self.focused_side();
@@ -1336,7 +1377,15 @@ impl Render for SplittableEditor {
 #[cfg(test)]
 mod tests {
     use super::SplitSide;
+    use super::files_label;
     use super::search_retarget;
+
+    #[test]
+    fn files_label_is_singular_for_one_file() {
+        assert_eq!(files_label(1), "1 file");
+        assert_eq!(files_label(2), "2 files");
+        assert_eq!(files_label(12), "12 files");
+    }
 
     #[test]
     fn search_retargets_only_when_open_on_the_other_side() {

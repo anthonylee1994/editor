@@ -68,6 +68,8 @@ use gutter::Gutter;
 use gutter::mark_active_rows;
 pub(crate) use header::header_jump_data;
 pub(crate) use header::render_buffer_header;
+pub(crate) use header::sticky_header_neighbours;
+pub(crate) use header::sticky_header_top;
 use language::IndentGuideSettings;
 use language::LanguageAwareStyling;
 use language::language_settings::WHITESPACE_SPACE;
@@ -111,7 +113,6 @@ use crate::Editor;
 use crate::EditorMode;
 use crate::EditorSnapshot;
 use crate::EditorStyle;
-use crate::FILE_HEADER_HEIGHT;
 use crate::GutterDimensions;
 use crate::LineHighlight;
 use crate::MAX_LINE_LEN;
@@ -2269,24 +2270,12 @@ impl Element for EditorElement {
 
                     let has_sticky_buffer_header = sticky_buffer_header.is_some() || sticky_header_excerpt_id.is_some();
                     let sticky_header_height = if has_sticky_buffer_header {
-                        let full_height = FILE_HEADER_HEIGHT as f32 * line_height;
-                        let display_row = blocks
-                            .iter()
-                            .filter(|block| block.is_buffer_header)
-                            .find_map(|block| block.row.filter(|row| row.0 > scroll_position.y as u32));
-                        let offset = match display_row {
-                            Some(display_row) => {
-                                let max_row = display_row.0.saturating_sub(FILE_HEADER_HEIGHT);
-                                let offset = (scroll_position.y - max_row as f64).max(0.0);
-                                let slide_up = Pixels::from(offset * ScrollPixelOffset::from(line_height));
-
-                                (full_height - slide_up).max(Pixels::ZERO)
-                            }
-                            None => full_height,
-                        };
-                        let card_height = header::buffer_header_card_height(line_height, window.rem_size());
-                        let header_bottom_padding = (full_height - card_height) / 2.;
-                        offset - header_bottom_padding
+                        let (own_line, next_header_row) = sticky_header_neighbours(
+                            blocks.iter().filter_map(|block| Some((block.row?.0, block.header_line?.0))),
+                            scroll_position.y,
+                        );
+                        (sticky_header_top(scroll_position.y, line_height, own_line, next_header_row) + line_height)
+                            .max(Pixels::ZERO)
                     } else {
                         Pixels::ZERO
                     };
@@ -2936,7 +2925,8 @@ pub(crate) struct BlockLayout {
     available_space: Size<AvailableSpace>,
     style: BlockStyle,
     overlaps_gutter: bool,
-    is_buffer_header: bool,
+    /// The row a buffer header block draws its header on (its last one).
+    header_line: Option<DisplayRow>,
 }
 
 #[cfg(test)]

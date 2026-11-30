@@ -36,7 +36,6 @@ use crate::BlockId;
 use crate::CustomBlockId;
 use crate::DisplayRow;
 use crate::EditorSnapshot;
-use crate::FILE_HEADER_HEIGHT;
 use crate::FocusedBlock;
 use crate::RowExt as _;
 use crate::display_map::Block;
@@ -139,13 +138,13 @@ impl EditorElement {
                         first_excerpt,
                         true,
                         selected,
-                        false,
+                        *height,
                         jump_data,
                         window,
                         cx,
                     ));
                 } else {
-                    result = result.child(div().h(FILE_HEADER_HEIGHT as f32 * window.line_height()));
+                    result = result.child(div().h(*height as f32 * window.line_height()));
                 }
 
                 result.into_any_element()
@@ -172,7 +171,7 @@ impl EditorElement {
                         header::header_jump_data(snapshot, block_row_start, *height, excerpt, latest_selection_anchors);
 
                     if sticky_header_excerpt_id == Some(excerpt.buffer_id()) {
-                        result = result.child(div().h(FILE_HEADER_HEIGHT as f32 * window.line_height()));
+                        result = result.child(div().h(*height as f32 * window.line_height()));
                     } else {
                         let selected = selected_buffer_ids.contains(&excerpt.buffer_id());
 
@@ -181,14 +180,14 @@ impl EditorElement {
                             excerpt,
                             false,
                             selected,
-                            false,
+                            *height,
                             jump_data,
                             window,
                             cx,
                         )));
                     }
                 } else {
-                    result = result.child(div().h(FILE_HEADER_HEIGHT as f32 * window.line_height()));
+                    result = result.child(div().h(*height as f32 * window.line_height()));
                 }
 
                 result.into_any()
@@ -324,7 +323,7 @@ impl EditorElement {
                     available_space: size(AvailableSpace::MinContent, element_size.height.into()),
                     style: BlockStyle::Fixed,
                     overlaps_gutter: true,
-                    is_buffer_header: block.is_buffer_header(),
+                    header_line: block.is_buffer_header().then(|| DisplayRow(row.0 + block.height().saturating_sub(1))),
                 });
             }
         }
@@ -386,7 +385,7 @@ impl EditorElement {
                     available_space: size(width, element_size.height.into()),
                     style,
                     overlaps_gutter: !block.place_near() && style != BlockStyle::Spacer,
-                    is_buffer_header: block.is_buffer_header(),
+                    header_line: block.is_buffer_header().then(|| DisplayRow(row.0 + block.height().saturating_sub(1))),
                 };
                 if style == BlockStyle::Spacer {
                     spacer_blocks.push(layout);
@@ -449,7 +448,7 @@ impl EditorElement {
                     available_space: size(width, element_size.height.into()),
                     style,
                     overlaps_gutter: true,
-                    is_buffer_header: block.is_buffer_header(),
+                    header_line: None,
                 });
             }
         }

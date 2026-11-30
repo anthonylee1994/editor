@@ -213,7 +213,8 @@ blobs with no language server, so they are not mixed into editor panes.
   close button, no Pin/Unpin entries, and every close path (Close, Close All,
   middle click, max tabs) skips it, so Git History mode is left through the
   window header switch. File history graphs close as usual.
-- "Open Revision" (the buffer header button, "Open File" elsewhere) on a
+- "Open Revision" (the buffer header's filename click and first menu entry,
+  "Open File" elsewhere) on a
   commit diff excerpt opens that revision as a read-only tab in the active
   history pane, since it can't use workspace features. Buffers that are
   project files still open in the editor. The revision tab keeps its commit's
@@ -261,10 +262,17 @@ blobs with no language server, so they are not mixed into editor panes.
 ## Commit view
 
 - The diff card has no header of its own; commit details are in the history
-  sidebar. The toolbar has the multibuffer diff controls (collapse/expand all
-  files, unified/split diff) on the left and the commit's +/- line counts and
-  "Show in Git History" on the right. Hunk navigation and
-  staging buttons are left out: the diff is read-only.
+  sidebar. The toolbar row follows the diff views' shared layout
+  (`editor.md`): what the diff shows on the left (unified/split, file count,
+  +/- line counts), what can be done on the right: the search field,
+  previous / next hunk, then "Show in Git History". Staging buttons are left
+  out: the diff is read-only. Hunk navigation stays, since stepping between
+  hunks is reading.
+- The search field is always visible, like the graph's (history is for
+  reading): the buffer search pill docked in the toolbar row instead of
+  floating (`editor.md`), searching as you type. `cmd-f` focuses it;
+  `escape` clears the query and its highlights, and on an empty field hands
+  focus back to the diff. The stash diff does the same.
 - "Show in Git History" opens the graph of the commit's own repository, not
   the active one, so it works in multi-root projects.
 - Clicking a changed file in the sidebar scrolls the diff to it, bringing the
@@ -297,8 +305,8 @@ view) offers:
 - "Open File in Project": opens the file from the project in Editor mode. If
   the path is no longer a file in the project (moved or deleted since the
   commit), a toast says so instead. The commit diff's buffer header menu has
-  the same entry (same label, same behaviour), shown only while the file is in
-  the project.
+  the same entry (same label, same behaviour) right after "Open Revision",
+  shown only while the file is in the project.
 - The commit diff's buffer header menu leaves out "Reveal In Project Panel"
   and "Open in Terminal": the excerpt is a revision, not the project file.
 - Changed file rows have no hover tooltip, so it doesn't compete with the
@@ -310,14 +318,17 @@ view) offers:
   selected commit, so controls that change what the graph shows live here):
   the branch filter on the left (it scopes the graph under it), the search
   field and then the Refresh icon button on the right. It uses the pane
-  toolbar metrics (`ui-layout.md`). A file history has no branch filter and no
+  toolbar metrics (`ui-layout.md`) and, like pane toolbars, has no bottom
+  line: the column headers' line under it is the only rule. A file history has no branch filter and no
   Refresh button (`cmd-r` still works; pull or refresh from the Git panel or
   Git History), so its toolbar row holds just the search field.
 - Branch filter (repository graph only, not file history): "All Branches" by
   default; it opens the branch picker in select mode (local and remote
   branches, "Select a branch…") and limits the graph to that branch's history
-  (`LogSource::Branch` with the full ref). While filtered the button shows the
-  branch name in the accent colour with a clear button next to it. The tab
+  (`LogSource::Branch` with the full ref). It is a bordered pill like the
+  search field (a bare button's label read as a second header, misaligned
+  over "Graph"). While filtered it shows the branch name in the accent colour
+  with a clear button inside the pill. The tab
   stays the same permanent repository graph; search follows the filter. The
   filter is session-only, is dropped when its branch disappears, and is
   cleared when opening the graph at a specific commit (e.g. "Show in Git
@@ -343,9 +354,12 @@ view) offers:
   successful one is silent. Trade-off: the reload waits for the fetch, so
   Refresh is as slow as the network.
 - The search field is always visible (history is for reading, so search is
-  never a mode to enter): the find-in-file pill's shape, width and controls
-  (`editor.md`), docked at the right of the toolbar row with a quiet border
-  instead of floating. Idle it shows only the placeholder; the match count
+  never a mode to enter): the find-in-file pill's shape, width, text and
+  controls (`editor.md`), docked at the right of the toolbar row with a quiet
+  border instead of floating, so it and the commit view's pill look the same.
+  Idle it shows only the placeholder, "Find in commits" ("Find" like every
+  `cmd-f` field that steps through matches in view, plus what it matches;
+  "Search" is for fields that build a result list); the match count
   and previous / next appear while there are matches, and a query with no
   match turns red. There is no case toggle: search ignores case.
   - `cmd-f` focuses the field and selects the query. `enter` searches a new

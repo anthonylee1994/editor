@@ -253,10 +253,6 @@ impl DiffMultibuffer {
         });
     }
 
-    pub(crate) fn calculate_changed_lines(&self, cx: &App) -> (u32, u32) {
-        self.multibuffer.read(cx).snapshot(cx).total_changed_lines()
-    }
-
     /// Returns a reference to the splittable editor.
     pub(crate) const fn editor(&self) -> &Entity<SplittableEditor> {
         &self.editor

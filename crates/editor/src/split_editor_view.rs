@@ -26,8 +26,6 @@ use gpui::Styled as _;
 use gpui::TextStyleRefinement;
 use gpui::Window;
 use gpui::div;
-use gpui::linear_color_stop;
-use gpui::linear_gradient;
 use gpui::point;
 use gpui::px;
 use gpui::size;
@@ -38,7 +36,6 @@ use rustc_hash::FxHashSet;
 use smallvec::smallvec;
 use text::BufferId;
 use ui::h_flex;
-use ui::v_flex;
 
 use crate::DisplayRow;
 use crate::Editor;
@@ -53,6 +50,8 @@ use crate::element::EditorElement;
 use crate::element::SplitSide;
 use crate::element::header_jump_data;
 use crate::element::render_buffer_header;
+use crate::element::sticky_header_neighbours;
+use crate::element::sticky_header_top;
 use crate::scroll::ScrollOffset;
 use crate::split::SplittableEditor;
 
@@ -403,50 +402,23 @@ impl SplitBufferHeadersElement {
             latest_selection_anchors,
         );
 
-        let editor_bg_color = theme::theme().colors().editor_background;
         let selected = selected_buffer_ids.contains(&excerpt.buffer_id());
 
-        let mut header = v_flex()
+        let mut header = div()
             .id("sticky-buffer-header")
             .w(available_width)
-            .relative()
-            .child(
-                div()
-                    .w(available_width)
-                    .h(FILE_HEADER_HEIGHT as f32 * line_height)
-                    .bg(linear_gradient(
-                        0.,
-                        linear_color_stop(editor_bg_color.opacity(0.), 0.),
-                        linear_color_stop(editor_bg_color, 0.6),
-                    ))
-                    .absolute()
-                    .top_0(),
-            )
-            .child(
-                render_buffer_header(&self.rhs_editor, excerpt, false, selected, true, jump_data, window, cx)
-                    .into_any_element(),
-            )
+            .child(render_buffer_header(&self.rhs_editor, excerpt, false, selected, 1, jump_data, window, cx))
             .into_any_element();
 
+        let (own_line, next_header_row) = sticky_header_neighbours(
+            snapshot
+                .blocks_in_range(start_row..end_row)
+                .filter(|(_, block)| block.is_buffer_header())
+                .map(|(row, block)| (row.0, row.0 + block.height().saturating_sub(1))),
+            scroll_position.y,
+        );
         let mut origin = bounds.origin;
-
-        for (block_row, block) in snapshot.blocks_in_range(start_row..end_row) {
-            if !block.is_buffer_header() {
-                continue;
-            }
-
-            if block_row.0 <= scroll_position.y as u32 {
-                continue;
-            }
-
-            let max_row = block_row.0.saturating_sub(FILE_HEADER_HEIGHT);
-            let offset = scroll_position.y - max_row as f64;
-
-            if offset > 0.0 {
-                origin.y -= Pixels::from(offset * f64::from(line_height));
-            }
-            break;
-        }
+        origin.y += sticky_header_top(scroll_position.y, line_height, own_line, next_header_row);
 
         let available_size = size(AvailableSpace::Definite(available_width), AvailableSpace::MinContent);
 
@@ -488,9 +460,17 @@ impl SplitBufferHeadersElement {
             let selected = selected_buffer_ids.contains(&excerpt.buffer_id());
             let jump_data = header_jump_data(snapshot, block_row, block.height(), excerpt, latest_selection_anchors);
 
-            let mut header =
-                render_buffer_header(&self.rhs_editor, excerpt, is_folded, selected, false, jump_data, window, cx)
-                    .into_any_element();
+            let mut header = render_buffer_header(
+                &self.rhs_editor,
+                excerpt,
+                is_folded,
+                selected,
+                block.height(),
+                jump_data,
+                window,
+                cx,
+            )
+            .into_any_element();
 
             let y_offset = (block_row.0 as f64 - scroll_position.y) * f64::from(line_height);
             let origin = point(bounds.origin.x, bounds.origin.y + Pixels::from(y_offset));

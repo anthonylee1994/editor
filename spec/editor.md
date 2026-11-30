@@ -152,19 +152,38 @@
 - No sticky scroll: enclosing outline items are never pinned to the top of
   the editor (removed with its `sticky_scroll` setting). Multibuffer sticky
   buffer headers are a separate feature and remain.
-- A multibuffer header block is 2 editor rows, but its card is a fixed 28px
-  (UI rems, `buffer_header_card_height`) centred in it, so it stays lighter
-  than the 36px tab row and separates files with whitespace. It follows the
-  UI font, not the buffer font, and is clamped to the block.
+- A multibuffer header is a flat row, not a card: one editor line on the
+  editor background, with a 1px `border` rule under it across the gutter and
+  text. A filled card was a third surface inside the pane's card. The fold
+  chevron sits in the gutter column and the file icon starts at the code's
+  text column. The row takes the hover tint; a folded, selected header in a
+  focused editor draws its rule in `border_focused`. Trade-off: the row
+  follows the buffer line height, not the UI font, so a buffer font much
+  smaller than the UI font crowds its 20px buttons.
+- A header block is 2 rows, a blank row then the header line, so files are
+  set apart by one blank line and the rule ties the header to its own code.
+  The first file's block is the header line alone (`block_map`): nothing is
+  above it, and the blank row read as a gap under the toolbar.
+- The header block is opaque, so the sticky header masks the code scrolling
+  under it (no gradient or shadow) and the split divider stops at each
+  header. The sticky header is the header line only: it stays on its own
+  line until that reaches the top, pins flush there, and the next header
+  block pushes it out (`sticky_header_top`).
 - Gutter expand-excerpt buttons are line-number dim at rest and take the
   default text colour on hover.
-- A multibuffer header's "Open File" button (or its addon label, e.g. "Open
-  Revision") only shows while the header is hovered, on every header alike,
-  with no key binding. Opening from a multibuffer is mouse-only (header
-  button/filename, gutter line number, double-click): there is no
+- A multibuffer header shows one hover control, the "⋮" menu button (it also
+  stays while its menu is open). There is no "Open File" button: clicking
+  the filename opens the file, and the menu's first entry does the same
+  under the addon's label ("Open File", or e.g. "Open Revision"), followed
+  by the addon's own entries. A labelled button duplicated the filename
+  click and a second one (commit view) made the row wordy. The diff stat
+  follows the path on the left, where it gets read (at the right edge it
+  went unnoticed). Opening from a multibuffer is mouse-only (header
+  filename/menu, gutter line number, double-click): there is no
   `OpenExcerpts` action, and it always opens one buffer with one cursor at
   the clicked spot, never the multibuffer's selections.
-- A multibuffer header's context menu ends with a "Fold All" / "Unfold All"
+- A multibuffer header's menu (right click anywhere on the header, or its
+  "⋮" button) ends with a "Fold All" / "Unfold All"
   group (every file in the multibuffer). Addons can drop its project-tree
   entries (Reveal In Project Panel, Open in Terminal) via
   `shows_project_file_actions`.
@@ -290,15 +309,30 @@
   - In a split diff the search covers one side: the focused one when the
     pill opens, and it follows focus after that (clicking into the other
     side re-runs the query there and clears the first side's matches).
-  - Multi-buffer views keep their toolbar row for their own controls
-    (unified/split via `editor::DiffStyleToolbar`, staging); the pill floats
-    below that row. In project search results the same pill is "Find in
-    results".
+  - Multi-buffer views keep their toolbar row for their own controls; the
+    pill floats below that row. In project search results the same pill is
+    "Find in results".
+  - Diff views share one toolbar layout: the left says what the diff shows
+    (`editor::DiffStyleToolbar`: unified/split, then the file count and +/-
+    line counts), the right holds what can be done with it (hunk navigation,
+    staging, commit; each view's own toolbar item). The stat sits with the
+    view controls so the left reads the same in every diff view and the
+    right is only actions.
+  - A read-only view can dock the pill (`SearchableItem::search_bar_docked`,
+    used by the commit view): it is always shown, at the head of the
+    toolbar's right group, flat with a quiet border and a search icon, like
+    the project search and git graph fields, and 32px high border included
+    like them, so it fits the toolbar row. It has no close button and one
+    row only (a bad regex just turns the query red); the count and previous
+    / next show only while there are matches. `escape` clears the query,
+    then on an empty field returns focus to the item, and otherwise is left
+    to the item. Moving to a docked item from a tab whose bar was closed
+    clears the old query, and the find pasteboard is not searched on focus
+    (only on next / previous match), so a diff is never dimmed by a search
+    nobody typed there. Leaving it closes the bar for the next tab.
 - Block rows (buffer headers, split-diff spacers) never get the current-line
   highlight: the split's left side draws no header of its own, so a cursor in
-  a folded file would otherwise leave a stray band beside the header. A
-  hovered buffer header stays opaque (hover tint flattened onto the header
-  background) so the split divider doesn't show through it.
+  a folded file would otherwise leave a stray band beside the header.
 - Diagnostics views (project and current file) have no toolbar: they always
   show errors and warnings (no warnings toggle, `include_warnings` setting or
   `ToggleWarnings`), and update live from language server events, so there is

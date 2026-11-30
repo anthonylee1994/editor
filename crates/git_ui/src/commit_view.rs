@@ -16,6 +16,8 @@ use editor::EditorEvent;
 use editor::HiddenDiffHunkRenderer;
 use editor::SelectionEffects;
 use editor::SplittableEditor;
+use editor::actions::GoToHunk;
+use editor::actions::GoToPreviousHunk;
 use editor::scroll::Autoscroll;
 use editor::scroll::ScrollAnchor;
 use editor::scroll::ScrollOffset;
@@ -84,7 +86,6 @@ use ui::ButtonStyle;
 use ui::Clickable as _;
 use ui::Color;
 use ui::ContextMenu;
-use ui::DiffStat;
 use ui::Disableable as _;
 use ui::Divider;
 use ui::Icon;
@@ -349,7 +350,7 @@ impl Addon for CommitDiffAddon {
 
         menu.when_some(file_to_open, |menu, file| {
             let commit_view = self.commit_view.clone();
-            menu.separator().entry("Open File in Project", Some(Box::new(OpenFileAtHead)), move |window, cx| {
+            menu.entry("Open File in Project", Some(Box::new(OpenFileAtHead)), move |window, cx| {
                 commit_view.update(cx, |view, cx| view.open_file_at_head(&file, window, cx)).log_err();
             })
         })
@@ -593,7 +594,7 @@ impl CommitView {
         let semantics_provider = Rc::new(RevisionSemanticsProvider::new(project.downgrade(), repository.downgrade()));
         let commit_view = cx.weak_entity();
         let editor = cx.new(|cx| {
-            let editor = SplittableEditor::new(
+            let mut editor = SplittableEditor::new(
                 DiffViewStyle::global(cx),
                 multibuffer.clone(),
                 project.clone(),
@@ -601,6 +602,7 @@ impl CommitView {
                 window,
                 cx,
             );
+            editor.set_search_docked(true);
             editor.set_diff_hunk_renderer(Some(Arc::new(HiddenDiffHunkRenderer)), cx);
             editor.rhs_editor().update(cx, |editor, _cx| {
                 editor.register_addon(CommitDiffAddon { file_statuses: FxHashMap::default(), commit_view });
@@ -1421,13 +1423,11 @@ impl Render for CommitView {
 
 pub struct CommitViewToolbar {
     commit_view: Option<WeakEntity<CommitView>>,
-    /// Re-renders the diff stat as the commit's files load in.
-    _multibuffer_subscription: Option<Subscription>,
 }
 
 impl CommitViewToolbar {
     pub const fn new() -> Self {
-        Self { commit_view: None, _multibuffer_subscription: None }
+        Self { commit_view: None }
     }
 }
 
@@ -1449,18 +1449,25 @@ impl Render for CommitViewToolbar {
         let is_stash = commit_view_ref.stash.is_some();
         let sha_for_graph = commit_view_ref.commit.sha.to_string();
         let repo_id_for_graph = commit_view_ref.repository.read(cx).id.0;
-        let multibuffer = commit_view_ref.multibuffer.read(cx);
-        let (additions, deletions) = multibuffer.snapshot(cx).total_changed_lines();
-        let is_multibuffer_empty = multibuffer.is_empty();
+        let focus_handle = commit_view_ref.editor.focus_handle(cx);
+        let hunk_button = |id: &'static str, icon, title: &'static str, action: &'static dyn gpui::Action| {
+            let focus_handle = focus_handle.clone();
+            IconButton::new(id, icon)
+                .icon_size(IconSize::Small)
+                .tooltip(Tooltip::for_action_title_in(title, action, &focus_handle))
+                .on_click(move |_, window, cx| {
+                    focus_handle.focus(window, cx);
+                    focus_handle.dispatch_action(action, window, cx);
+                })
+        };
 
+        // Stepping between hunks is reading, so it stays although staging is left out.
         h_flex()
             .gap_1()
-            .when(!is_multibuffer_empty, |this| {
-                this.child(DiffStat::new("commit-view-diff-stat", additions as usize, deletions as usize))
-                    .child(Divider::vertical().mx_1())
-            })
+            .child(hunk_button("up", IconName::ArrowUp, "Go to Previous Hunk", &GoToPreviousHunk))
+            .child(hunk_button("down", IconName::ArrowDown, "Go to Next Hunk", &GoToHunk))
             .when(!is_stash, |this| {
-                this.child(
+                this.child(Divider::vertical().mx_1()).child(
                     IconButton::new("show-in-git-history", IconName::GitGraph)
                         .shape(ui::IconButtonShape::Square)
                         .tooltip(Tooltip::text("Show in Git History"))
@@ -1484,12 +1491,9 @@ impl ToolbarItemView for CommitViewToolbar {
     ) -> ToolbarItemLocation {
         if let Some(entity) = active_pane_item.and_then(|i| i.act_as::<CommitView>(cx)) {
             self.commit_view = Some(entity.downgrade());
-            let multibuffer = entity.read(cx).multibuffer.clone();
-            self._multibuffer_subscription = Some(cx.observe(&multibuffer, |_, _, cx| cx.notify()));
             return ToolbarItemLocation::PrimaryRight;
         }
         self.commit_view = None;
-        self._multibuffer_subscription = None;
         ToolbarItemLocation::Hidden
     }
 }

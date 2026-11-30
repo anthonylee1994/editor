@@ -17,7 +17,6 @@ use gpui::AppContext as _;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
-use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
 use gpui::IntoElement;
@@ -40,8 +39,6 @@ use project::git_store::diff_buffer_list::DiffBase;
 use text::BufferId;
 use ui::Button;
 use ui::Color;
-use ui::DiffStat;
-use ui::Divider;
 use ui::Icon;
 use ui::IconSize;
 use ui::PopoverMenu;
@@ -483,7 +480,6 @@ impl Render for BranchDiffToolbar {
         let Some(branch_diff) = self.branch_diff(cx) else {
             return div();
         };
-        let (additions, deletions) = branch_diff.read(cx).diff.read(cx).calculate_changed_lines(cx);
         let diff_base = branch_diff.read(cx).diff_base(cx).clone();
         let DiffBase::Merge { base_ref } = diff_base else {
             return div();
@@ -494,46 +490,34 @@ impl Render for BranchDiffToolbar {
         let workspace = branch_diff.read(cx).workspace.clone();
         let view_for_picker = branch_diff.downgrade();
 
-        let is_multibuffer_empty = branch_diff.read(cx).diff.read(cx).multibuffer().read(cx).is_empty();
+        h_flex().my_neg_1().py_1().gap_1p5().flex_wrap().justify_between().child(
+            PopoverMenu::new("branch-diff-base-branch-picker")
+                .menu(move |window, cx| {
+                    let view_for_picker = view_for_picker.clone();
+                    let on_select = Arc::new(move |branch: Branch, _window: &mut Window, cx: &mut App| {
+                        let base_ref: SharedString = branch.name().to_owned().into();
+                        view_for_picker
+                            .update(cx, |branch_diff, cx| {
+                                branch_diff.set_merge_base(base_ref, cx);
+                                cx.notify();
+                            })
+                            .ok();
+                    });
 
-        h_flex()
-            .my_neg_1()
-            .py_1()
-            .gap_1p5()
-            .flex_wrap()
-            .justify_between()
-            .when(!is_multibuffer_empty, |this| {
-                this.child(DiffStat::new("branch-diff-stat", additions as usize, deletions as usize))
-            })
-            .child(Divider::vertical().ml_1())
-            .child(
-                PopoverMenu::new("branch-diff-base-branch-picker")
-                    .menu(move |window, cx| {
-                        let view_for_picker = view_for_picker.clone();
-                        let on_select = Arc::new(move |branch: Branch, _window: &mut Window, cx: &mut App| {
-                            let base_ref: SharedString = branch.name().to_owned().into();
-                            view_for_picker
-                                .update(cx, |branch_diff, cx| {
-                                    branch_diff.set_merge_base(base_ref, cx);
-                                    cx.notify();
-                                })
-                                .ok();
-                        });
-
-                        Some(branch_picker::select_popover(
-                            workspace.clone(),
-                            repository.clone(),
-                            Some(selected_base_ref.clone()),
-                            on_select,
-                            window,
-                            cx,
-                        ))
-                    })
-                    .trigger_with_tooltip(
-                        Button::new("branch-diff-base-branch", base_ref_label)
-                            .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::XSmall).color(Color::Muted)),
-                        Tooltip::text("Select Base Branch"),
-                    ),
-            )
+                    Some(branch_picker::select_popover(
+                        workspace.clone(),
+                        repository.clone(),
+                        Some(selected_base_ref.clone()),
+                        on_select,
+                        window,
+                        cx,
+                    ))
+                })
+                .trigger_with_tooltip(
+                    Button::new("branch-diff-base-branch", base_ref_label)
+                        .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::XSmall).color(Color::Muted)),
+                    Tooltip::text("Select Base Branch"),
+                ),
+        )
     }
 }

@@ -279,6 +279,20 @@ impl QueryState {
 /// The find-in-file pill's width on a read-only item.
 const SEARCH_BAR_WIDTH: f32 = 320.;
 
+/// The find-in-file pill's query text (`search::search_bar::render_text_input`), so the two
+/// docked pills read the same.
+fn search_text_style(color: Option<Hsla>) -> TextStyleRefinement {
+    let font = ui::font::buffer_font();
+    TextStyleRefinement {
+        color,
+        font_family: Some(font.family.clone()),
+        font_features: Some(font.features.clone()),
+        font_weight: Some(font.weight),
+        line_height: Some(relative(1.3)),
+        ..Default::default()
+    }
+}
+
 struct SearchState {
     editor: Entity<Editor>,
     state: QueryState,
@@ -1366,7 +1380,8 @@ impl GitGraph {
 
         let search_editor = cx.new(|cx| {
             let mut editor = Editor::single_line(window, cx);
-            editor.set_placeholder_text("Search commits…", window, cx);
+            editor.set_placeholder_text("Find in commits", window, cx);
+            editor.set_text_style_refinement(search_text_style(None));
             editor
         });
         cx.subscribe(&search_editor, |this, _, event: &EditorEvent, cx| {
@@ -1854,7 +1869,7 @@ impl GitGraph {
         self.search_state.matches.clear();
         self.search_state.selected_index = None;
         self.search_state.editor.update(cx, |editor, cx| {
-            editor.set_text_style_refinement(TextStyleRefinement::default());
+            editor.set_text_style_refinement(search_text_style(None));
             cx.notify();
         });
 
@@ -1893,10 +1908,7 @@ impl GitGraph {
             this.update(cx, |this, cx| {
                 if this.search_state.matches.is_empty() {
                     this.search_state.editor.update(cx, |editor, cx| {
-                        editor.set_text_style_refinement(TextStyleRefinement {
-                            color: Some(Color::Error.color()),
-                            ..Default::default()
-                        });
+                        editor.set_text_style_refinement(search_text_style(Some(Color::Error.color())));
                         cx.notify();
                     });
                 }
@@ -1938,7 +1950,7 @@ impl GitGraph {
     /// The red "no match" query goes back to normal once edited, and an emptied query drops its matches.
     fn search_query_edited(&mut self, cx: &mut Context<Self>) {
         self.search_state.editor.update(cx, |editor, _| {
-            editor.set_text_style_refinement(TextStyleRefinement::default());
+            editor.set_text_style_refinement(search_text_style(None));
         });
         if self.search_state.editor.read(cx).is_empty(cx) && !matches!(self.search_state.state, QueryState::Empty) {
             self.search(SharedString::default(), cx);
@@ -2316,23 +2328,25 @@ impl GitGraph {
             .w(rems_from_px(SEARCH_BAR_WIDTH))
             .pl_2p5()
             .pr_1p5()
-            .gap_1()
+            .gap_0p5()
             .track_focus(&query_focus_handle)
             .border_1()
             .border_color(color.border_variant)
             .rounded_full()
             .action_table(&cx.entity(), &GIT_GRAPH_RENAME_ACTIONS)
             .child(Icon::new(IconName::MagnifyingGlass).size(IconSize::Small).color(Color::Muted))
-            .child(div().flex_1().min_w_0().child(search.editor.clone()))
+            .child(div().flex_1().min_w_0().pl_1p5().child(search.editor.clone()))
             .when(has_matches, |this| {
                 this.child(
-                    Label::new(format!(
-                        "{}/{}",
-                        search.selected_index.map_or(0, |index| index + 1),
-                        search.matches.len()
-                    ))
-                    .size(LabelSize::Small)
-                    .color(Color::Muted),
+                    div().flex_none().px_1().child(
+                        Label::new(format!(
+                            "{}/{}",
+                            search.selected_index.map_or(0, |index| index + 1),
+                            search.matches.len()
+                        ))
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                    ),
                 )
             })
             .when(searching, |this| {
@@ -2407,8 +2421,6 @@ impl GitGraph {
             .py(DynamicSpacing::Base06.rems())
             .px(DynamicSpacing::Base08.rems())
             .bg(theme::theme().colors().toolbar_background)
-            .border_b_1()
-            .border_color(theme::theme().colors().border_variant)
             .child(row)
     }
 
@@ -2423,8 +2435,18 @@ impl GitGraph {
             .as_deref()
             .map_or_else(|| "All Branches".into(), |ref_name| branch_filter_label(ref_name).to_owned().into());
 
+        // The search field's pill, so both ends of the row are bounded controls: a bare
+        // button's label read as a second, misaligned header over "Graph".
+        let colors = theme::theme().colors();
         h_flex()
+            .flex_none()
+            .h_8()
+            .px_1p5()
             .gap_0p5()
+            .border_1()
+            .border_color(colors.border_variant)
+            .rounded_full()
+            .hover(|style| style.bg(colors.ghost_element_hover))
             .child(
                 PopoverMenu::new("git-graph-branch-filter-menu")
                     .menu({
@@ -2448,6 +2470,7 @@ impl GitGraph {
                     })
                     .trigger_with_tooltip(
                         Button::new("git-graph-branch-filter", label)
+                            .style(ButtonStyle::Transparent)
                             .when(branch_filter.is_some(), |this| this.color(Color::Accent))
                             .start_icon(
                                 Icon::new(IconName::GitBranch)
@@ -3471,7 +3494,20 @@ mod tests {
     use super::loaded_index;
     use super::new_commits_label;
     use super::newest_commit_to_select;
+    use super::search_text_style;
     use super::step_match_index;
+
+    #[test]
+    fn search_text_style_is_the_buffer_font_in_the_given_color() {
+        let font = ui::font::buffer_font();
+        let red = gpui::red();
+        let style = search_text_style(Some(red));
+        assert_eq!(style.color, Some(red));
+        assert_eq!(style.font_family.as_ref(), Some(&font.family));
+        assert_eq!(style.font_weight, Some(font.weight));
+        assert_eq!(style.font_size, None);
+        assert_eq!(search_text_style(None).color, None);
+    }
 
     #[test]
     fn step_match_index_wraps_both_ways() {

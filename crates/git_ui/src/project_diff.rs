@@ -41,7 +41,6 @@ use gpui::rems;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::Capability;
-use multi_buffer::MultiBuffer;
 use project::Project;
 use project::ProjectPath;
 use project::git_store::Repository;
@@ -51,7 +50,6 @@ use ui::Button;
 use ui::ButtonCommon as _;
 use ui::Clickable as _;
 use ui::Color;
-use ui::DiffStat;
 use ui::Disableable as _;
 use ui::Divider;
 use ui::FixedWidth as _;
@@ -242,15 +240,6 @@ impl ProjectDiff {
 
     fn move_to_beginning(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.diff.update(cx, |diff, cx| diff.move_to_beginning(window, cx));
-    }
-
-    fn calculate_changed_lines(&self, cx: &App) -> (u32, u32) {
-        self.diff.read(cx).calculate_changed_lines(cx)
-    }
-
-    /// Returns the multibuffer of the currently-shown diff view.
-    fn multibuffer(&self, cx: &App) -> Entity<MultiBuffer> {
-        self.diff.read(cx).multibuffer().clone()
     }
 
     fn button_states(&self, cx: &App) -> ButtonStates {
@@ -530,9 +519,6 @@ impl Render for ProjectDiffToolbar {
         let focus_handle = project_diff.focus_handle(cx);
         let button_states = project_diff.read(cx).button_states(cx);
 
-        let (additions, deletions) = project_diff.read(cx).calculate_changed_lines(cx);
-        let is_multibuffer_empty = project_diff.read(cx).multibuffer(cx).read(cx).is_empty();
-
         let stage_all_button_width = rems(5.);
 
         h_flex()
@@ -541,10 +527,6 @@ impl Render for ProjectDiffToolbar {
             .gap_1p5()
             .flex_wrap()
             .justify_between()
-            .when(!is_multibuffer_empty, |this| {
-                this.child(DiffStat::new("project-diff-stat", additions as usize, deletions as usize))
-                    .child(Divider::vertical().ml_1())
-            })
             // n.b. the only reason these arrows are here is because we don't
             // support "undo" for staging so we need a way to go back.
             .child(

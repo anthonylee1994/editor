@@ -164,7 +164,6 @@ pub struct ThemeColors {
     pub editor_code_lens_foreground: Option<Hsla>,
     pub editor_background: Hsla,
     pub editor_gutter_background: Hsla,
-    pub editor_subheader_background: Hsla,
     pub editor_active_line_background: Hsla,
     pub editor_highlighted_line_background: Hsla,
     /// Text Color. Used for the text of the line number in the editor gutter.

@@ -308,7 +308,6 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         editor_code_lens_foreground: None,
         editor_background: color(p.card),
         editor_gutter_background: color(p.card),
-        editor_subheader_background: color(mix(p.border, p.chrome, 60)),
         editor_active_line_background: color(p.border).alpha(0.5),
         editor_highlighted_line_background: color(p.highlight),
         editor_line_number: color(p.faint),

@@ -3380,8 +3380,9 @@ impl Editor {
         mouse_context_menu::deploy_context_menu(self, None, position, window, cx);
     }
 
+    /// Rows a multibuffer file header itself takes, without the blank rows above it.
     pub const fn file_header_size(&self) -> u32 {
-        FILE_HEADER_HEIGHT
+        1
     }
 
     pub fn restore(

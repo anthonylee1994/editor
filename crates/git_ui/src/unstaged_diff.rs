@@ -47,7 +47,6 @@ use ui::Button;
 use ui::ButtonCommon as _;
 use ui::Clickable as _;
 use ui::Color;
-use ui::DiffStat;
 use ui::Disableable as _;
 use ui::Divider;
 use ui::FixedWidth as _;
@@ -516,20 +515,12 @@ impl Render for UnstagedDiffToolbar {
         let focus_handle = unstaged_diff.focus_handle(cx);
         let button_states = unstaged_diff.read(cx).button_states(cx);
 
-        let diff = unstaged_diff.read(cx).diff.read(cx);
-        let (additions, deletions) = diff.calculate_changed_lines(cx);
-        let is_multibuffer_empty = diff.multibuffer().read(cx).is_empty();
-
         h_flex()
             .my_neg_1()
             .py_1()
             .gap_1p5()
             .flex_wrap()
             .justify_between()
-            .when(!is_multibuffer_empty, |this| {
-                this.child(DiffStat::new("unstaged-diff-stat", additions as usize, deletions as usize))
-                    .child(Divider::vertical().ml_1())
-            })
             // n.b. the only reason these arrows are here is because we don't
             // support "undo" for staging so we need a way to go back.
             .child(

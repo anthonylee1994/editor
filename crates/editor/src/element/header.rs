@@ -1,4 +1,6 @@
 use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use file_icons::FileIcons;
 use git::status::FileStatus;
@@ -10,6 +12,7 @@ use gpui::ClickEvent;
 use gpui::ClipboardItem;
 use gpui::Entity;
 use gpui::FluentBuilder as _;
+use gpui::FocusHandle;
 use gpui::Focusable as _;
 use gpui::Hitbox;
 use gpui::InteractiveElement as _;
@@ -21,19 +24,17 @@ use gpui::Pixels;
 use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
 use gpui::Window;
-use gpui::WindowBackgroundAppearance;
 use gpui::div;
-use gpui::linear_color_stop;
-use gpui::linear_gradient;
 use gpui::size;
 use gpui_shared_string::SharedString;
 use icons::IconName;
+use language::BufferSnapshot;
+use language::File;
 use multi_buffer::Anchor;
 use multi_buffer::ExcerptBoundaryInfo;
 use multi_buffer::MultiBuffer;
 use rustc_hash::FxHashMap;
 use text::BufferId;
-use ui::Button;
 use ui::ButtonCommon as _;
 use ui::ButtonLike;
 use ui::ButtonStyle;
@@ -43,9 +44,13 @@ use ui::ContextMenu;
 use ui::DiffStat;
 use ui::FixedWidth as _;
 use ui::Icon;
+use ui::IconButton;
+use ui::IconSize;
 use ui::Indicator;
 use ui::Label;
 use ui::LabelCommon as _;
+use ui::PopoverMenu;
+use ui::PopoverMenuHandle;
 use ui::Tooltip;
 use ui::font;
 use ui::h_flex;
@@ -106,52 +111,21 @@ impl EditorElement {
             latest_selection_anchors,
         );
 
-        let editor_bg_color = theme::theme().colors().editor_background;
-
         let selected = selected_buffer_ids.contains(&excerpt.buffer_id());
 
         let available_width = hitbox.bounds.size.width - right_margin;
 
-        let mut header = v_flex()
+        let mut header = div()
             .w_full()
-            .relative()
-            .child(
-                div()
-                    .w(available_width)
-                    .h(FILE_HEADER_HEIGHT as f32 * line_height)
-                    .bg(linear_gradient(
-                        0.,
-                        linear_color_stop(editor_bg_color.opacity(0.), 0.),
-                        linear_color_stop(editor_bg_color, 0.6),
-                    ))
-                    .absolute()
-                    .top_0(),
-            )
-            .child(
-                render_buffer_header(&self.editor, excerpt, false, selected, true, jump_data, window, cx)
-                    .into_any_element(),
-            )
+            .child(render_buffer_header(&self.editor, excerpt, false, selected, 1, jump_data, window, cx))
             .into_any_element();
 
+        let (own_line, next_header_row) = sticky_header_neighbours(
+            blocks.iter().filter_map(|block| Some((block.row?.0, block.header_line?.0))),
+            scroll_position.y,
+        );
         let mut origin = hitbox.origin;
-        // Move floating header up to avoid colliding with the next buffer header.
-        for block in blocks {
-            if !block.is_buffer_header {
-                continue;
-            }
-
-            let Some(display_row) = block.row.filter(|row| row.0 > scroll_position.y as u32) else {
-                continue;
-            };
-
-            let max_row = display_row.0.saturating_sub(FILE_HEADER_HEIGHT);
-            let offset = scroll_position.y - max_row as f64;
-
-            if offset > 0.0 {
-                origin.y -= Pixels::from(offset * ScrollPixelOffset::from(line_height));
-            }
-            break;
-        }
+        origin.y += sticky_header_top(scroll_position.y, line_height, own_line, next_header_row);
 
         let size = size(AvailableSpace::Definite(available_width), AvailableSpace::MinContent);
 
@@ -201,13 +175,37 @@ pub(crate) fn header_jump_data(
     JumpData::MultiBufferPoint { anchor: jump_anchor, position: jump_position, line_offset_from_top }
 }
 
-/// Height of the header's card, centred in the header block's `FILE_HEADER_HEIGHT` rows.
-/// Sized in UI rems so it stays in the tab pills' family rather than growing with the buffer
-/// font, and clamped so it never outgrows the block.
-pub(crate) fn buffer_header_card_height(line_height: Pixels, rem_size: Pixels) -> Pixels {
-    let block_height = FILE_HEADER_HEIGHT as f32 * line_height;
-    let min_padding = BUFFER_HEADER_PADDING.to_pixels(rem_size);
-    rems_from_px(28_f32).to_pixels(rem_size).min(block_height - min_padding * 2.)
+/// From the buffer header blocks on screen, as `(first row, header line)`: the header line of the
+/// block at the top edge (the sticky header's own, while it is still on screen) and the first row
+/// of the next header block below it.
+pub(crate) fn sticky_header_neighbours(
+    header_blocks: impl Iterator<Item = (u32, u32)>,
+    scroll_y: ScrollOffset,
+) -> (Option<u32>, Option<u32>) {
+    let top_row = scroll_y as u32;
+    let mut own_line = None;
+    for (row, header_line) in header_blocks {
+        if row > top_row {
+            return (own_line, Some(row));
+        }
+        own_line = Some(header_line);
+    }
+    (own_line, None)
+}
+
+/// Where the one-line sticky header sits, from the editor's top. It stays on its own header line
+/// until that reaches the top, pins there, and is pushed out by the next header block.
+pub(crate) fn sticky_header_top(
+    scroll_y: ScrollOffset,
+    line_height: Pixels,
+    own_line: Option<u32>,
+    next_header_row: Option<u32>,
+) -> Pixels {
+    let mut rows = own_line.map_or(0., |line| (f64::from(line) - scroll_y).max(0.));
+    if let Some(next) = next_header_row {
+        rows = rows.min(f64::from(next) - scroll_y - 1.);
+    }
+    Pixels::from(rows * ScrollPixelOffset::from(line_height))
 }
 
 pub(crate) fn render_buffer_header(
@@ -215,7 +213,7 @@ pub(crate) fn render_buffer_header(
     for_excerpt: &ExcerptBoundaryInfo,
     is_folded: bool,
     is_selected: bool,
-    is_sticky: bool,
+    block_rows: u32,
     jump_data: JumpData,
     window: &mut Window,
     cx: &mut App,
@@ -223,6 +221,12 @@ pub(crate) fn render_buffer_header(
     let buffer_id = for_excerpt.buffer_id();
     let header_hovered_state = window.use_keyed_state(("buffer-header-hovered", buffer_id.as_u64()), cx, |_, _| false);
     let header_hovered = *header_hovered_state.read(cx);
+    let menu_handle = window
+        .use_keyed_state(("buffer-header-menu", buffer_id.as_u64()), cx, |_, _| {
+            PopoverMenuHandle::<ContextMenu>::default()
+        })
+        .read(cx)
+        .clone();
     let editor_read = editor.read(cx);
     let multi_buffer = editor_read.buffer.read(cx);
     let is_read_only = editor_read.read_only(cx);
@@ -264,19 +268,80 @@ pub(crate) fn render_buffer_header(
     };
     let focus_handle = editor_read.focus_handle(cx);
     let colors = theme::theme().colors();
-    // On transparent windows, only render an opaque `editor_subheader_background` so it masks
-    // the editor content beneath it without creating a darker bar. Sticky shadows still require
-    // an opaque window to avoid rendering as a halo.
-    let opaque_window = theme::theme().window_background_appearance() == WindowBackgroundAppearance::Opaque;
-    let show_header_background = opaque_window || colors.editor_subheader_background.is_opaque();
-
     // Only on hover, so the header holding the cursor doesn't look different from the rest.
-    let show_open_file_button = can_open_excerpts && relative_path.is_some() && header_hovered;
+    // The menu button also stays while its menu is open, or the menu would go with it.
+    let show_actions = header_hovered || menu_handle.is_deployed();
     let open_file_label = editor_read.addons.values().find_map(|addon| addon.open_file_label()).unwrap_or("Open File");
 
-    let card_height = buffer_header_card_height(window.line_height(), window.rem_size());
+    let rule_color = if is_selected && is_folded && focus_handle.contains_focused(window, cx) {
+        colors.border_focused
+    } else {
+        colors.border
+    };
+    // Lines the file icon up with the code's text column.
+    let rem_size = window.rem_size();
+    let leading_width = (editor_read.gutter_dimensions.full_width()
+        - BUFFER_HEADER_PADDING.to_pixels(rem_size)
+        - rems_from_px(6_f32).to_pixels(rem_size))
+    .max(Pixels::ZERO);
 
-    let header = h_flex()
+    let build_menu = {
+        let editor = editor.clone();
+        let file = buffer.file().cloned();
+        let buffer_snapshot = buffer.clone();
+        let focus_handle = focus_handle.clone();
+        let open = (can_open_excerpts && relative_path.is_some()).then(|| (open_file_label, jump_data.clone()));
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            build_header_menu(
+                &editor,
+                file.clone(),
+                buffer_snapshot.clone(),
+                open.clone(),
+                focus_handle.clone(),
+                window,
+                cx,
+            )
+        })
+    };
+
+    let toggle_fold = {
+        let editor = editor.clone();
+        let toggle_chevron_icon = FileIcons::get_chevron_icon(!is_folded, cx).map(Icon::from_path);
+        let button_size = rems_from_px(20_f32);
+
+        div().hover(|style| style.bg(colors.element_selected)).rounded_xs().child(
+            ButtonLike::new("toggle-buffer-fold")
+                .style(ButtonStyle::Transparent)
+                .height(button_size.into())
+                .width(button_size)
+                .children(toggle_chevron_icon)
+                .tooltip(move |_window, cx| {
+                    Tooltip::with_meta_in(
+                        if is_folded { "Unfold Excerpt" } else { "Fold Excerpt" },
+                        Some(&ToggleFold),
+                        format!("{} to toggle all", text_for_keystroke(&Modifiers::alt(), "click", cx)),
+                        &focus_handle,
+                        cx,
+                    )
+                })
+                .on_click(move |event, window, cx| {
+                    editor.update(cx, |editor, cx| {
+                        if event.modifiers().alt {
+                            editor.toggle_fold_all(&ToggleFoldAll, window, cx);
+                        } else if is_folded {
+                            editor.unfold_buffer(buffer_id, cx);
+                        } else {
+                            editor.fold_buffer(buffer_id, cx);
+                        }
+                    });
+                }),
+        )
+    };
+
+    // No card: one editor line on the editor background with a rule under it, on the block's last
+    // row; the rows above it are blank. The block is opaque so a sticky header masks the code
+    // under it and the split divider stops at it.
+    let header = v_flex()
         .id(("buffer-header", buffer_id.as_u64()))
         .on_hover(move |hovered, _window, cx| {
             header_hovered_state.update(cx, |state, cx| {
@@ -286,95 +351,39 @@ pub(crate) fn render_buffer_header(
                 }
             });
         })
-        .px(BUFFER_HEADER_PADDING)
         .w_full()
-        .h(FILE_HEADER_HEIGHT as f32 * window.line_height())
+        .h(block_rows as f32 * window.line_height())
+        .justify_end()
+        .bg(colors.editor_background)
+        .border_b_1()
+        .border_color(rule_color)
         .child(
             h_flex()
                 .group("buffer-header-group")
                 .w_full()
-                .h(card_height)
-                .pl_1()
+                .h(window.line_height())
+                .pl(BUFFER_HEADER_PADDING)
                 .pr_2()
-                .rounded_sm()
-                .gap_1p5()
-                .border_1()
-                .map(|border| {
-                    let border_color = if is_selected && is_folded && focus_handle.contains_focused(window, cx) {
-                        colors.border_focused
-                    } else {
-                        colors.border
-                    };
-                    border.border_color(border_color)
-                })
-                .when(is_sticky && opaque_window, |s| s.shadow_md())
-                .when(show_header_background, |s| s.bg(colors.editor_subheader_background))
-                // Flatten the hover tint onto the header so it stays opaque and the
-                // split divider underneath doesn't show through.
-                .hover(|s| {
-                    s.bg(if show_header_background {
-                        colors.editor_subheader_background.blend(colors.element_hover)
-                    } else {
-                        colors.element_hover
-                    })
-                })
-                .map(|header| {
-                    let editor = editor.clone();
-                    let buffer_id = for_excerpt.buffer_id();
-                    let toggle_chevron_icon = FileIcons::get_chevron_icon(!is_folded, cx).map(Icon::from_path);
-                    let button_size = rems_from_px(20_f32);
-
-                    header.child(
-                        div().hover(|style| style.bg(colors.element_selected)).rounded_xs().child(
-                            ButtonLike::new("toggle-buffer-fold")
-                                .style(ButtonStyle::Transparent)
-                                .height(button_size.into())
-                                .width(button_size)
-                                .children(toggle_chevron_icon)
-                                .tooltip({
-                                    let focus_handle = focus_handle.clone();
-                                    let is_folded_for_tooltip = is_folded;
-                                    move |_window, cx| {
-                                        Tooltip::with_meta_in(
-                                            if is_folded_for_tooltip { "Unfold Excerpt" } else { "Fold Excerpt" },
-                                            Some(&ToggleFold),
-                                            format!(
-                                                "{} to toggle all",
-                                                text_for_keystroke(&Modifiers::alt(), "click", cx)
-                                            ),
-                                            &focus_handle,
-                                            cx,
-                                        )
-                                    }
+                .hover(|s| s.bg(colors.element_hover))
+                .child(
+                    h_flex()
+                        .flex_none()
+                        .min_w(leading_width)
+                        .gap_1p5()
+                        .child(toggle_fold)
+                        .children(
+                            editor_read
+                                .addons
+                                .values()
+                                .filter_map(|addon| {
+                                    addon.render_buffer_header_controls(for_excerpt, buffer, window, cx)
                                 })
-                                .on_click(move |event, window, cx| {
-                                    if event.modifiers().alt {
-                                        editor.update(cx, |editor, cx| {
-                                            editor.toggle_fold_all(&ToggleFoldAll, window, cx);
-                                        });
-                                    } else if is_folded {
-                                        editor.update(cx, |editor, cx| {
-                                            editor.unfold_buffer(buffer_id, cx);
-                                        });
-                                    } else {
-                                        editor.update(cx, |editor, cx| {
-                                            editor.fold_buffer(buffer_id, cx);
-                                        });
-                                    }
-                                }),
-                        ),
-                    )
-                })
-                .children(
-                    editor_read
-                        .addons
-                        .values()
-                        .filter_map(|addon| addon.render_buffer_header_controls(for_excerpt, buffer, window, cx))
-                        .take(1),
+                                .take(1),
+                        )
+                        .when(!is_read_only, |this| {
+                            this.child(h_flex().size_3().justify_center().flex_shrink_0().children(indicator))
+                        }),
                 )
-                .when(!is_read_only, |this| {
-                    this.child(h_flex().size_3().justify_center().flex_shrink_0().children(indicator))
-                })
                 .child(
                     h_flex()
                         .cursor_pointer()
@@ -438,39 +447,32 @@ pub(crate) fn render_buffer_header(
                                         },
                                     ))
                                 })
-                        }))
-                        .child(
-                            h_flex()
-                                .gap_2()
+                                // Next to the name, where it gets read; at the far edge it went unnoticed.
                                 .when_some(diff_stat, |this, (added, removed)| {
                                     let ui_font_size = font::ui_font_size(cx);
-                                    this.child(WithRemSize::new(ui_font_size).child(DiffStat::new(
-                                        ("buffer-header-diff-stat", buffer_id.as_u64()),
-                                        added as usize,
-                                        removed as usize,
+                                    this.child(div().flex_none().ml_1p5().child(WithRemSize::new(ui_font_size).child(
+                                        DiffStat::new(
+                                            ("buffer-header-diff-stat", buffer_id.as_u64()),
+                                            added as usize,
+                                            removed as usize,
+                                        ),
                                     )))
                                 })
-                                .when(show_open_file_button, |this| {
-                                    this.child(
-                                        Button::new("open-file-button", open_file_label)
-                                            .style(ButtonStyle::OutlinedCustom(
-                                                theme::theme().colors().border.opacity(0.6),
-                                            ))
-                                            .layer(ui::ElevationIndex::ElevatedSurface)
-                                            .on_click(window.listener_for(editor, {
-                                                let jump_data = jump_data.clone();
-                                                move |editor, e: &ClickEvent, window, cx| {
-                                                    editor.open_excerpts_common(
-                                                        jump_data.clone(),
-                                                        e.modifiers().secondary(),
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }
-                                            })),
+                        }))
+                        .child(h_flex().gap_2().when(show_actions, |this| {
+                            let build_menu = Rc::clone(&build_menu);
+                            this.child(
+                                PopoverMenu::new(("buffer-header-menu", buffer_id.as_u64()))
+                                    .with_handle(menu_handle)
+                                    .trigger(
+                                        IconButton::new("buffer-header-menu-button", IconName::EllipsisVertical)
+                                            .icon_size(IconSize::Small)
+                                            .icon_color(Color::Muted),
                                     )
-                                }),
-                        )
+                                    .anchor(gpui::Anchor::TopRight)
+                                    .menu(move |window, cx| Some(build_menu(window, cx))),
+                            )
+                        }))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(window.listener_for(editor, {
                             let buffer_id = for_excerpt.buffer_id();
@@ -495,114 +497,126 @@ pub(crate) fn render_buffer_header(
                 ),
         );
 
-    let file = buffer.file().cloned();
+    right_click_menu(("buffer-header-context-menu", buffer_id.as_u64()))
+        .trigger(move |_, _, _| header)
+        .menu(move |window, cx| build_menu(window, cx))
+}
+
+/// The header's menu, behind both a right click and its menu button: opening the file (`open`
+/// is its label and where to land, addons add their own ways after it), the file's other
+/// entries, then the ones for the whole multibuffer.
+fn build_header_menu(
+    editor: &Entity<Editor>,
+    file: Option<Arc<dyn File>>,
+    buffer_snapshot: BufferSnapshot,
+    open: Option<(&'static str, JumpData)>,
+    menu_context: FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<ContextMenu> {
     let editor = editor.clone();
-    let buffer_snapshot = buffer.clone();
+    ContextMenu::build(window, cx, move |mut menu, window, cx| {
+        let has_open_entry = open.is_some();
+        if let Some((label, jump_data)) = open {
+            menu = menu.entry(
+                label,
+                None,
+                window.handler_for(&editor, move |editor, window, cx| {
+                    editor.open_excerpts_common(jump_data.clone(), false, window, cx);
+                }),
+            );
+        }
+        menu = editor.update(cx, |editor, cx| {
+            let mut menu = menu;
+            for addon in editor.addons.values() {
+                menu = addon.extend_buffer_header_context_menu(menu, &buffer_snapshot, window, cx);
+            }
+            menu
+        });
+        if has_open_entry {
+            menu = menu.separator();
+        }
 
-    right_click_menu(("buffer-header-context-menu", buffer_id.as_u64())).trigger(move |_, _, _| header).menu(
-        move |window, cx| {
-            let menu_context = focus_handle.clone();
-            let editor = editor.clone();
-            let file = file.clone();
-            let buffer_snapshot = buffer_snapshot.clone();
-            ContextMenu::build(window, cx, move |mut menu, window, cx| {
-                let shows_project_file_actions =
-                    editor.read(cx).addons.values().all(|addon| addon.shows_project_file_actions());
-                let mut has_file_entries = false;
-                if let Some(file) = file
-                    && let Some(project) = editor.read(cx).project()
-                    && let Some(worktree) = project.read(cx).worktree_for_id(file.worktree_id(cx), cx)
-                {
-                    has_file_entries = true;
-                    let worktree = worktree.read(cx);
-                    let relative_path = file.path();
-                    let entry_for_path = worktree.entry_for_path(relative_path);
-                    let abs_path = entry_for_path.map(|e| {
-                        e.canonical_path
-                            .as_deref()
-                            .map_or_else(|| worktree.absolutize(relative_path), Path::to_path_buf)
-                    });
-                    let has_relative_path = worktree.root_entry().is_some_and(Entry::is_dir);
+        let shows_project_file_actions =
+            editor.read(cx).addons.values().all(|addon| addon.shows_project_file_actions());
+        let mut has_file_entries = false;
+        if let Some(file) = file
+            && let Some(project) = editor.read(cx).project()
+            && let Some(worktree) = project.read(cx).worktree_for_id(file.worktree_id(cx), cx)
+        {
+            has_file_entries = true;
+            let worktree = worktree.read(cx);
+            let relative_path = file.path();
+            let entry_for_path = worktree.entry_for_path(relative_path);
+            let abs_path = entry_for_path.map(|e| {
+                e.canonical_path.as_deref().map_or_else(|| worktree.absolutize(relative_path), Path::to_path_buf)
+            });
+            let has_relative_path = worktree.root_entry().is_some_and(Entry::is_dir);
 
-                    let parent_abs_path = abs_path.as_ref().and_then(|abs_path| Some(abs_path.parent()?.to_path_buf()));
-                    let relative_path = has_relative_path.then_some(relative_path).map(ToOwned::to_owned);
+            let parent_abs_path = abs_path.as_ref().and_then(|abs_path| Some(abs_path.parent()?.to_path_buf()));
+            let relative_path = has_relative_path.then_some(relative_path).map(ToOwned::to_owned);
 
-                    let visible_in_project_panel =
-                        shows_project_file_actions && relative_path.is_some() && worktree.is_visible();
-                    let reveal_in_project_panel =
-                        entry_for_path.filter(|_| visible_in_project_panel).map(|entry| entry.id);
-                    let parent_abs_path = parent_abs_path.filter(|_| shows_project_file_actions);
-                    menu = menu
-                        .when_some(abs_path, |menu, abs_path| {
-                            menu.entry(
-                                "Copy Path",
-                                Some(Box::new(CopyPath)),
-                                window.handler_for(&editor, move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        abs_path.to_string_lossy().into_owned(),
-                                    ));
-                                }),
-                            )
-                        })
-                        .when_some(relative_path, |menu, relative_path| {
-                            menu.entry(
-                                "Copy Relative Path",
-                                Some(Box::new(CopyRelativePath)),
-                                window.handler_for(&editor, move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        relative_path.display().to_owned(),
-                                    ));
-                                }),
-                            )
-                        })
-                        .when(reveal_in_project_panel.is_some() || parent_abs_path.is_some(), |menu| menu.separator())
-                        .when_some(reveal_in_project_panel, |menu, entry_id| {
-                            menu.entry(
-                                "Reveal In Project Panel",
-                                Some(Box::new(RevealInProjectPanel::default())),
-                                window.handler_for(&editor, move |editor, _, cx| {
-                                    if let Some(project) = &mut editor.project {
-                                        project.update(cx, |_, cx| {
-                                            cx.emit(project::Event::RevealInProjectPanel(entry_id));
-                                        });
-                                    }
-                                }),
-                            )
-                        })
-                        .when_some(parent_abs_path, |menu, parent_abs_path| {
-                            menu.entry(
-                                "Open in Terminal",
-                                Some(Box::new(OpenInTerminal)),
-                                window.handler_for(&editor, move |_, window, cx| {
-                                    window.dispatch_action(
-                                        OpenTerminal { working_directory: parent_abs_path.clone() }.boxed_clone(),
-                                        cx,
-                                    );
-                                }),
-                            )
-                        });
-                }
-
-                menu = editor.update(cx, |editor, cx| {
-                    let mut menu = menu;
-                    for addon in editor.addons.values() {
-                        menu = addon.extend_buffer_header_context_menu(menu, &buffer_snapshot, window, cx);
-                    }
-                    menu
+            let visible_in_project_panel =
+                shows_project_file_actions && relative_path.is_some() && worktree.is_visible();
+            let reveal_in_project_panel = entry_for_path.filter(|_| visible_in_project_panel).map(|entry| entry.id);
+            let parent_abs_path = parent_abs_path.filter(|_| shows_project_file_actions);
+            menu = menu
+                .when_some(abs_path, |menu, abs_path| {
+                    menu.entry(
+                        "Copy Path",
+                        Some(Box::new(CopyPath)),
+                        window.handler_for(&editor, move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(abs_path.to_string_lossy().into_owned()));
+                        }),
+                    )
+                })
+                .when_some(relative_path, |menu, relative_path| {
+                    menu.entry(
+                        "Copy Relative Path",
+                        Some(Box::new(CopyRelativePath)),
+                        window.handler_for(&editor, move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(relative_path.display().to_owned()));
+                        }),
+                    )
+                })
+                .when(reveal_in_project_panel.is_some() || parent_abs_path.is_some(), |menu| menu.separator())
+                .when_some(reveal_in_project_panel, |menu, entry_id| {
+                    menu.entry(
+                        "Reveal In Project Panel",
+                        Some(Box::new(RevealInProjectPanel::default())),
+                        window.handler_for(&editor, move |editor, _, cx| {
+                            if let Some(project) = &mut editor.project {
+                                project.update(cx, |_, cx| {
+                                    cx.emit(project::Event::RevealInProjectPanel(entry_id));
+                                });
+                            }
+                        }),
+                    )
+                })
+                .when_some(parent_abs_path, |menu, parent_abs_path| {
+                    menu.entry(
+                        "Open in Terminal",
+                        Some(Box::new(OpenInTerminal)),
+                        window.handler_for(&editor, move |_, window, cx| {
+                            window.dispatch_action(
+                                OpenTerminal { working_directory: parent_abs_path.clone() }.boxed_clone(),
+                                cx,
+                            );
+                        }),
+                    )
                 });
+        }
 
-                // `None` unless the editor shows find-references results.
-                let hides_tests = editor.read(cx).hides_test_references();
-                menu.when(has_file_entries, |menu| menu.separator())
-                    .action("Fold All", Box::new(FoldAll))
-                    .action("Unfold All", Box::new(UnfoldAll))
-                    .when_some(hides_tests, |menu, hidden| {
-                        menu.separator().action(test_references_label(hidden), Box::new(ToggleTestReferences))
-                    })
-                    .context(menu_context)
+        // `None` unless the editor shows find-references results.
+        let hides_tests = editor.read(cx).hides_test_references();
+        menu.when(has_file_entries, |menu| menu.separator())
+            .action("Fold All", Box::new(FoldAll))
+            .action("Unfold All", Box::new(UnfoldAll))
+            .when_some(hides_tests, |menu, hidden| {
+                menu.separator().action(test_references_label(hidden), Box::new(ToggleTestReferences))
             })
-        },
-    )
+            .context(menu_context)
+    })
 }
 
 fn file_status_label_color(file_status: Option<FileStatus>) -> Color {
@@ -639,13 +653,27 @@ mod tests {
     }
 
     #[test]
-    fn card_height_is_fixed_and_clamped() {
-        // Fixed in UI rems, whatever the buffer line height.
-        assert_eq!(buffer_header_card_height(px(24.), px(16.)), px(28.));
-        assert_eq!(buffer_header_card_height(px(40.), px(16.)), px(28.));
-        // Scales with the UI font size.
-        assert_eq!(buffer_header_card_height(px(40.), px(32.)), px(56.));
-        // Clamped to the block, less the minimum padding on each side.
-        assert_eq!(buffer_header_card_height(px(12.), px(16.)), px(16.));
+    fn sticky_neighbours_split_at_the_top_row() {
+        // Header blocks at rows 0 (one row) and 10..12 (header on 11).
+        let blocks = [(0, 0), (10, 11)];
+        assert_eq!(sticky_header_neighbours(blocks.into_iter(), 0.5), (Some(0), Some(10)));
+        assert_eq!(sticky_header_neighbours(blocks.into_iter(), 10.2), (Some(11), None));
+        // The own block has scrolled off.
+        assert_eq!(sticky_header_neighbours([(10, 11)].into_iter(), 3.), (None, Some(10)));
+        assert_eq!(sticky_header_neighbours([].into_iter(), 3.), (None, None));
+    }
+
+    #[test]
+    fn sticky_top_follows_pins_and_is_pushed() {
+        let line = px(20.);
+        // Still on its own header line, one blank row below the top.
+        assert_eq!(sticky_header_top(10., line, Some(11), None), px(20.));
+        assert_eq!(sticky_header_top(10.5, line, Some(11), None), px(10.));
+        // Pinned once that line reaches the top, and after its block scrolled off.
+        assert_eq!(sticky_header_top(11.5, line, Some(11), None), px(0.));
+        assert_eq!(sticky_header_top(30., line, None, Some(40)), px(0.));
+        // Pushed out by the next header block: gone when that block reaches the top.
+        assert_eq!(sticky_header_top(39.5, line, None, Some(40)), px(-10.));
+        assert_eq!(sticky_header_top(40., line, None, Some(40)), px(-20.));
     }
 }

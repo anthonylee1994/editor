@@ -43,6 +43,8 @@ use registrar::SearchActionsRegistrar;
 pub use registrar::register_pane_search_actions;
 use rustc_hash::FxHashMap;
 use ui::Color;
+use ui::Icon;
+use ui::IconSize;
 use ui::Label;
 use ui::LabelCommon as _;
 use ui::LabelSize;
@@ -99,6 +101,30 @@ enum Event {
     Dismissed,
 }
 
+/// Where the bar goes while it is shown.
+const fn shown_location(docked: bool) -> ToolbarItemLocation {
+    if docked { ToolbarItemLocation::PrimaryRight } else { ToolbarItemLocation::Floating }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DockedDismiss {
+    ClearQuery,
+    FocusItem,
+    Propagate,
+}
+
+/// A docked bar has nothing to close: dismissing clears the query (and so the matches), then
+/// hands focus back to the item. With neither to do, the key belongs to the item.
+const fn docked_dismiss(query_empty: bool, query_focused: bool) -> DockedDismiss {
+    if !query_empty {
+        DockedDismiss::ClearQuery
+    } else if query_focused {
+        DockedDismiss::FocusItem
+    } else {
+        DockedDismiss::Propagate
+    }
+}
+
 pub(crate) fn init(workspace_actions: &mut WorkspaceActions) {
     BufferSearchBar::register(workspace_actions);
 }
@@ -121,6 +147,8 @@ pub struct BufferSearchBar {
     default_options: SearchOptions,
     query_error: Option<String>,
     dismissed: bool,
+    /// The active item keeps the bar in its toolbar row: always shown, never dismissed.
+    docked: bool,
     search_history: SearchHistory,
     search_history_cursor: SearchHistoryCursor,
     replace_enabled: bool,
@@ -166,6 +194,7 @@ impl Render for BufferSearchBar {
         let focus_handle = self.focus_handle(cx);
         let searchable::SearchOptions { case, regex, replacement, find_in_results, .. } = self.supported_options(cx);
 
+        let docked = self.docked;
         let placeholder = if find_in_results { "Find in results" } else { "Find" };
         self.query_editor.update(cx, |query_editor, cx| {
             if query_editor.placeholder_text(cx).as_deref() != Some(placeholder) {
@@ -194,16 +223,24 @@ impl Render for BufferSearchBar {
         let theme_colors = theme::theme().colors();
         // The item's own background with a strong edge: it stays apart from whatever it floats
         // over, a multibuffer header included, in both appearances.
-        let background = theme_colors.editor_background;
+        let background = if docked { theme_colors.toolbar_background } else { theme_colors.editor_background };
         let query_focus = self.query_editor.focus_handle(cx);
         let nav_state = || self.active_match_index.is_none().then_some(ActionButtonState::Disabled);
         let divider = || div().flex_none().h_4().w_px().mx_1().bg(theme_colors.border);
 
         let search_line = h_flex()
-            .h_8()
+            // Docked, the pill's border counts towards the 32px toolbar row.
+            .map(|this| if docked { this.h(rems_from_px(30_f32)) } else { this.h_8() })
             .pl_1()
             .pr_1p5()
             .gap_0p5()
+            .when(docked, |this| {
+                this.child(
+                    div()
+                        .pl_1p5()
+                        .child(Icon::new(IconName::MagnifyingGlass).size(IconSize::Small).color(Color::Muted)),
+                )
+            })
             .when(replacement, |this| {
                 this.child(render_local_action_button(
                     "buffer-search-bar-toggle",
@@ -241,37 +278,42 @@ impl Render for BufferSearchBar {
                     div().flex_none().px_1().child(Label::new(match_text).size(LabelSize::Small).color(Color::Muted)),
                 )
             })
-            .child(divider())
-            .child(render_local_action_button(
-                "buffer-search-nav-button",
-                IconName::ChevronUp,
-                nav_state(),
-                "Select Previous Match",
-                &SelectPreviousMatch,
-                query_focus.clone(),
-                cx,
-                Self::select_prev_match,
-            ))
-            .child(render_local_action_button(
-                "buffer-search-nav-button",
-                IconName::ChevronDown,
-                nav_state(),
-                "Select Next Match",
-                &SelectNextMatch,
-                query_focus.clone(),
-                cx,
-                Self::select_next_match,
-            ))
-            .child(render_local_action_button(
-                "buffer-search-close-button",
-                IconName::Close,
-                None,
-                "Close Search",
-                &Dismiss,
-                query_focus,
-                cx,
-                Self::dismiss,
-            ));
+            // Docked, the bar is idle most of the time: the arrows only come with matches.
+            .when(!docked || self.active_match_index.is_some(), |this| {
+                this.child(divider())
+                    .child(render_local_action_button(
+                        "buffer-search-nav-button",
+                        IconName::ChevronUp,
+                        nav_state(),
+                        "Select Previous Match",
+                        &SelectPreviousMatch,
+                        query_focus.clone(),
+                        cx,
+                        Self::select_prev_match,
+                    ))
+                    .child(render_local_action_button(
+                        "buffer-search-nav-button",
+                        IconName::ChevronDown,
+                        nav_state(),
+                        "Select Next Match",
+                        &SelectNextMatch,
+                        query_focus.clone(),
+                        cx,
+                        Self::select_next_match,
+                    ))
+            })
+            .when(!docked, |this| {
+                this.child(render_local_action_button(
+                    "buffer-search-close-button",
+                    IconName::Close,
+                    None,
+                    "Close Search",
+                    &Dismiss,
+                    query_focus,
+                    cx,
+                    Self::dismiss,
+                ))
+            });
 
         let replace_line = show_replace.then(|| {
             let focus_handle = self.replacement_editor.read(cx).focus_handle(cx);
@@ -318,9 +360,11 @@ impl Render for BufferSearchBar {
             key_context.add("in_replace");
         }
 
+        // A docked bar stays one row: the red query is the whole error.
         let query_error_line = self
             .query_error
             .as_ref()
+            .filter(|_| !docked)
             .map(|error| div().px_3().pb_1().child(Label::new(error).size(LabelSize::Small).color(Color::Error)));
 
         let single_row = replace_line.is_none() && query_error_line.is_none();
@@ -328,14 +372,24 @@ impl Render for BufferSearchBar {
         v_flex()
             .id("buffer_search")
             .w(rems_from_px(if replacement { 440_f32 } else { 320_f32 }))
-            // A minimap is the item's right border as far as the pill goes.
-            .mr(self.active_searchable_item.as_ref().map_or(gpui::Pixels::ZERO, |item| item.search_bar_right_inset(cx)))
-            .bg(background)
             .border_1()
-            .border_color(theme_colors.border_disabled)
+            .map(|this| {
+                if docked {
+                    // In the toolbar row: flat, with a quiet border, clear of the buttons after it.
+                    this.flex_none().mr_2().border_color(theme_colors.border_variant)
+                } else {
+                    // A minimap is the item's right border as far as the pill goes.
+                    this.mr(self
+                        .active_searchable_item
+                        .as_ref()
+                        .map_or(gpui::Pixels::ZERO, |item| item.search_bar_right_inset(cx)))
+                        .bg(background)
+                        .border_color(theme_colors.border_disabled)
+                        .shadow_md()
+                }
+            })
             // A pill while it is one row, a card once it grows.
             .map(|this| if single_row { this.rounded_full() } else { this.rounded_xl() })
-            .shadow_md()
             .overflow_hidden()
             .key_context(key_context)
             .action_table(&cx.entity(), &BUFFER_SEARCH_BAR_ACTIONS)
@@ -365,6 +419,11 @@ impl ToolbarItemView for BufferSearchBar {
 
         if let Some(item) = self.active_searchable_item.take() {
             item.set_select_search_options(None, cx);
+        }
+        // Leaving a docked item: the bar must not follow as a floating pill.
+        let was_shown = !self.dismissed;
+        if std::mem::take(&mut self.docked) {
+            self.dismissed = true;
         }
 
         if let Some(searchable_item_handle) = item.and_then(|item| item.to_searchable_item_handle(cx)) {
@@ -409,7 +468,9 @@ impl ToolbarItemView for BufferSearchBar {
                                 .and_then(SearchOptions::from_bits)
                                 .unwrap_or(this.search_options);
 
-                            if this.dismissed {
+                            // Docked, the bar is always up: it only takes the query when asked
+                            // (next / previous match), or every focus would start a search.
+                            if this.dismissed || this.docked {
                                 this.pending_external_query = Some((text, search_options));
                             } else {
                                 drop(this.search(&text, Some(search_options), true, window, cx));
@@ -420,6 +481,15 @@ impl ToolbarItemView for BufferSearchBar {
             }
 
             let is_project_search = searchable_item_handle.supported_options(cx).find_in_results;
+            if searchable_item_handle.search_bar_docked(cx) {
+                // A query left behind by a closed bar would search a view nobody asked to search.
+                if !was_shown {
+                    self.query_editor.update(cx, |editor, cx| editor.clear(window, cx));
+                }
+                self.docked = true;
+                self.dismissed = false;
+                searchable_item_handle.search_bar_visibility_changed(true, window, cx);
+            }
             self.active_searchable_item = Some(searchable_item_handle);
             self.sync_select_search_options(cx);
             drop(self.update_matches(true, false, window, cx));
@@ -427,7 +497,7 @@ impl ToolbarItemView for BufferSearchBar {
                 if is_project_search {
                     self.dismiss(&Dismiss, window, cx);
                 } else {
-                    return ToolbarItemLocation::Floating;
+                    return self.shown_location();
                 }
             }
         }
@@ -548,6 +618,7 @@ impl BufferSearchBar {
             pending_search: None,
             query_error: None,
             dismissed: true,
+            docked: false,
             search_history: SearchHistory::new(
                 Some(MAX_BUFFER_SEARCH_HISTORY_SIZE),
                 QueryInsertionBehavior::ReplacePreviousIfContains,
@@ -564,7 +635,29 @@ impl BufferSearchBar {
         self.dismissed
     }
 
+    const fn shown_location(&self) -> ToolbarItemLocation {
+        shown_location(self.docked)
+    }
+
+    fn dismiss_docked(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let query_focused = self.query_editor.focus_handle(cx).is_focused(window);
+        match docked_dismiss(self.query(cx).is_empty(), query_focused) {
+            DockedDismiss::ClearQuery => self.query_editor.update(cx, |editor, cx| editor.clear(window, cx)),
+            DockedDismiss::FocusItem => {
+                if let Some(item) = self.active_searchable_item.as_ref() {
+                    let handle = item.item_focus_handle(cx);
+                    self.focus(&handle, window, cx);
+                }
+            }
+            DockedDismiss::Propagate => cx.propagate(),
+        }
+    }
+
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
+        if self.docked {
+            self.dismiss_docked(window, cx);
+            return;
+        }
         self.dismissed = true;
         cx.emit(Event::Dismissed);
         self.query_error = None;
@@ -644,7 +737,7 @@ impl BufferSearchBar {
         handle.search_bar_visibility_changed(true, window, cx);
         cx.notify();
         cx.emit(Event::UpdateLocation);
-        cx.emit(ToolbarItemEvent::ChangeLocation(ToolbarItemLocation::Floating));
+        cx.emit(ToolbarItemEvent::ChangeLocation(self.shown_location()));
         true
     }
 
@@ -1194,5 +1287,28 @@ impl BufferSearchBar {
         if let Some(active_searchable_item) = self.active_searchable_item.as_ref() {
             active_searchable_item.set_select_search_options(search_options, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use workspace::ToolbarItemLocation;
+
+    use super::DockedDismiss;
+    use super::docked_dismiss;
+    use super::shown_location;
+
+    #[test]
+    fn docked_bar_sits_in_the_toolbar_row() {
+        assert_eq!(shown_location(true), ToolbarItemLocation::PrimaryRight);
+        assert_eq!(shown_location(false), ToolbarItemLocation::Floating);
+    }
+
+    #[test]
+    fn docked_dismiss_clears_then_returns_focus() {
+        assert_eq!(docked_dismiss(false, true), DockedDismiss::ClearQuery);
+        assert_eq!(docked_dismiss(false, false), DockedDismiss::ClearQuery);
+        assert_eq!(docked_dismiss(true, true), DockedDismiss::FocusItem);
+        assert_eq!(docked_dismiss(true, false), DockedDismiss::Propagate);
     }
 }
