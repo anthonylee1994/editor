@@ -11,29 +11,44 @@ use gpui::EventEmitter;
 use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
-use gpui::Hsla;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::ParentElement as _;
+use gpui::ParsedSvg;
+use gpui::Pixels;
 use gpui::Render;
 use gpui::RenderImage;
+use gpui::Size;
+use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
 use gpui::StyledImage as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::Window;
-use gpui::checkerboard;
 use gpui::div;
 use gpui::img;
-use gpui::rgb;
+use gpui::px;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::Buffer;
 use language::BufferEvent;
 use multi_buffer::MultiBuffer;
 use project::ProjectPath;
+use theme::Appearance;
+use theme::built_in::theme_for;
+use ui::Button;
+use ui::ButtonCommon as _;
+use ui::Clickable as _;
+use ui::Disableable as _;
 use ui::Icon;
+use ui::IconButton;
+use ui::IconButtonShape;
+use ui::Label;
+use ui::LabelCommon as _;
+use ui::LabelSize;
+use ui::Tooltip;
 use ui::h_flex;
+use ui::rems_from_px;
 use ui::v_flex;
 use workspace::Pane;
 use workspace::Workspace;
@@ -41,18 +56,35 @@ use workspace::item::Item;
 use workspace::item::ItemEvent;
 use workspace::notifications::NotifyResultExt as _;
 
-/// SVGs keep their authored colours, so the background must suit both black and
-/// white strokes in any theme: a fixed mid-grey checkerboard does.
-const CHECKER_SIZE: f32 = 16.0;
+const MIN_ZOOM: u16 = 25;
+const MAX_ZOOM: u16 = 1600;
 
-fn checker_colors() -> (Hsla, Hsla) {
-    (rgb(0x9a9a9a).into(), rgb(0x6b6b6b).into())
+struct PreviewImage {
+    raster: Arc<RenderImage>,
+    svg: Arc<ParsedSvg>,
+    version: u32,
+    scale: f32,
+}
+
+fn display_scale(size: Size<Pixels>, viewport: Size<Pixels>, zoom: u16) -> f32 {
+    let fit = (viewport.width / size.width).min(viewport.height / size.height).min(1.);
+    fit * f32::from(zoom) / 100.
+}
+
+// Bound the texture for a zoomed drawing while keeping thin strokes rasterizable.
+fn raster_scale(size: Size<Pixels>, viewport: Size<Pixels>, zoom: u16) -> f32 {
+    display_scale(size, viewport, zoom)
+        .min(px(2048.) / size.width.max(size.height))
+        .max(px(1.) / size.width.min(size.height))
 }
 
 pub struct SvgPreviewView {
     focus_handle: FocusHandle,
     buffer: Option<Entity<Buffer>>,
-    current_svg: Option<Result<Arc<RenderImage>, SharedString>>,
+    current_svg: Option<Result<PreviewImage, SharedString>>,
+    zoom: u16,
+    background: Appearance,
+    viewport: Size<Pixels>,
     _refresh: Task<()>,
     _buffer_subscription: Option<Subscription>,
 }
@@ -64,16 +96,23 @@ impl SvgPreviewView {
 
             let subscription = buffer.as_ref().map(|buffer| Self::create_buffer_subscription(buffer, window, cx));
 
-            let mut this = Self {
+            cx.on_release_in(window, |this: &mut Self, window, _| {
+                if let Some(Ok(image)) = this.current_svg.take() {
+                    window.drop_image(image.raster).ok();
+                }
+            })
+            .detach();
+
+            Self {
                 focus_handle: cx.focus_handle(),
                 buffer,
                 current_svg: None,
+                zoom: 100,
+                background: Appearance::Light,
+                viewport: Size::default(),
                 _buffer_subscription: subscription,
                 _refresh: Task::ready(()),
-            };
-            this.render_image(window, cx);
-
-            this
+            }
         })
     }
 
@@ -81,12 +120,33 @@ impl SvgPreviewView {
         let Some(buffer) = self.buffer.as_ref() else {
             return;
         };
-        const SCALE_FACTOR: f32 = 1.0;
+        let zoom = self.zoom;
+        let viewport = self.viewport;
+        if viewport.width <= px(0.) || viewport.height <= px(0.) {
+            return;
+        }
 
+        let buffer = buffer.read(cx);
+        let version = buffer.version().value();
+        let cached =
+            self.current_svg.as_ref().and_then(|result| result.as_ref().ok()).filter(|image| image.version == version);
+        if let Some(image) = cached
+            && image.scale >= raster_scale(image.svg.size(), viewport, zoom)
+        {
+            return;
+        }
+
+        let svg = cached.map(|image| Arc::clone(&image.svg));
+        let content = buffer.text_snapshot();
         let renderer = cx.svg_renderer();
-        let content = buffer.read(cx).snapshot();
-        let background_task =
-            cx.background_spawn(async move { renderer.render_single_frame(content.text().as_bytes(), SCALE_FACTOR) });
+        let background_task = cx.background_spawn(async move {
+            let svg = match svg {
+                Some(svg) => svg,
+                None => Arc::new(renderer.parse_svg(content.text().as_bytes())?),
+            };
+            let scale = raster_scale(svg.size(), viewport, zoom);
+            renderer.render_parsed(&svg, scale).map(|raster| PreviewImage { raster, svg, version, scale })
+        });
 
         self._refresh = cx.spawn_in(window, async move |this, cx| {
             let result = background_task.await;
@@ -125,12 +185,12 @@ impl SvgPreviewView {
 
     fn set_current(
         &mut self,
-        image: Option<Result<Arc<RenderImage>, SharedString>>,
+        image: Option<Result<PreviewImage, SharedString>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some(Ok(image)) = mem::replace(&mut self.current_svg, image) {
-            window.drop_image(image).ok();
+            window.drop_image(image.raster).ok();
         }
         cx.notify();
     }
@@ -207,26 +267,112 @@ impl SvgPreviewView {
 
 impl Render for SvgPreviewView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (base, check) = checker_colors();
-        let content = v_flex().size_full().bg(checkerboard(check, CHECKER_SIZE)).justify_center().items_center();
+        let colors = theme::theme().colors();
+        let canvas_colors = theme_for(self.background).colors();
+        let viewport = self.viewport;
+        let view = cx.weak_entity();
+        let zoom_button = |id, icon, tooltip, target: u16| {
+            IconButton::new(id, icon)
+                .shape(IconButtonShape::Square)
+                .disabled(!(MIN_ZOOM..=MAX_ZOOM).contains(&target))
+                .tooltip(Tooltip::text(tooltip))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.zoom = target;
+                    this.render_image(window, cx);
+                    cx.notify();
+                }))
+        };
+        let (background_label, next_background) = match self.background {
+            Appearance::Light => ("Light", Appearance::Dark),
+            Appearance::Dark => ("Dark", Appearance::Light),
+        };
+        let controls = h_flex()
+            .absolute()
+            .top_2()
+            .right_2()
+            .h_8()
+            .pl_1p5()
+            .pr(rems_from_px(3_f32))
+            .gap_0p5()
+            .rounded_full()
+            .border_1()
+            .border_color(colors.border_disabled)
+            .bg(colors.editor_background)
+            .shadow_md()
+            .occlude()
+            .child(zoom_button("zoom-out", IconName::Dash, "Zoom Out", self.zoom / 2))
+            .child(Label::new(format!("{}%", self.zoom)).size(LabelSize::Small))
+            .child(zoom_button("zoom-in", IconName::Plus, "Zoom In", self.zoom * 2))
+            .child(div().flex_none().h_4().w_px().mx_1().bg(colors.border))
+            .child(
+                Button::new("svg-background", background_label)
+                    .rounded_full()
+                    .height(rems_from_px(24_f32).into())
+                    .start_slot(
+                        div()
+                            .size_3()
+                            .rounded_full()
+                            .border_1()
+                            .border_color(colors.border)
+                            .bg(canvas_colors.editor_background),
+                    )
+                    .tooltip(Tooltip::text("Switch Background"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.background = next_background;
+                        cx.notify();
+                    })),
+            );
+
         v_flex()
+            .on_children_prepainted(move |children, window, cx| {
+                let canvas_size = children[0].size;
+                if canvas_size != viewport {
+                    let view = view.clone();
+                    window.defer(cx, move |window, cx| {
+                        view.update(cx, |view, cx| {
+                            view.viewport = canvas_size;
+                            view.render_image(window, cx);
+                            cx.notify();
+                        })
+                        .ok();
+                    });
+                }
+            })
             .id("SvgPreview")
             .key_context("SvgPreview")
             .track_focus(&self.focus_handle(cx))
+            .relative()
             .size_full()
-            .bg(base)
-            .child(content.map(|this| match self.current_svg.clone() {
-                Some(Ok(image)) => this.child(img(image).max_w_full().max_h_full().with_fallback(|| {
-                    h_flex()
-                        .p_4()
-                        .gap_2()
-                        .child(Icon::new(IconName::Warning))
-                        .child("Failed to load SVG image")
-                        .into_any_element()
-                })),
-                Some(Err(e)) => this.child(div().p_4().child(e).into_any_element()),
-                None => this.child(div().p_4().child("No SVG file selected")),
-            }))
+            .overflow_hidden()
+            .bg(canvas_colors.editor_background)
+            .child(v_flex().id("svg-canvas").size_full().overflow_scroll().text_color(canvas_colors.text).map(
+                |canvas| match &self.current_svg {
+                    Some(Ok(image)) => {
+                        let intrinsic = image.svg.size();
+                        let scale = display_scale(intrinsic, viewport, self.zoom);
+                        let size = intrinsic.map(|length| length * scale);
+                        canvas.child(
+                            img(Arc::clone(&image.raster))
+                                .flex_none()
+                                .ml((viewport.width - size.width).max(px(0.)) / 2.)
+                                .mt((viewport.height - size.height).max(px(0.)) / 2.)
+                                .w(size.width)
+                                .h(size.height)
+                                .with_fallback(|| {
+                                    h_flex()
+                                        .p_4()
+                                        .gap_2()
+                                        .child(Icon::new(IconName::Warning))
+                                        .child("Failed to load SVG image")
+                                        .into_any_element()
+                                }),
+                        )
+                    }
+                    Some(Err(error)) => canvas.child(div().m_auto().p_4().child(error.clone())),
+                    None => canvas.child(div().m_auto().p_4().child("No SVG file selected")),
+                },
+            ))
+            .child(controls)
     }
 }
 
@@ -262,19 +408,28 @@ impl Item for SvgPreviewView {
 
 #[cfg(test)]
 mod tests {
-    use gpui::black;
-    use gpui::white;
-    use theme::contrast::apca_contrast;
+    use gpui::px;
+    use gpui::size;
 
-    use super::checker_colors;
+    use super::display_scale;
+    use super::raster_scale;
 
     #[test]
-    fn checker_colors_contrast_with_black_and_white() {
-        let (base, check) = checker_colors();
-        for background in [base, check] {
-            let on_black = apca_contrast(black(), background).abs();
-            let on_white = apca_contrast(white(), background).abs();
-            assert!(on_black >= 15.0 && on_white >= 15.0, "{background:?}: black {on_black}, white {on_white}");
-        }
+    fn zoom_is_relative_to_the_smaller_of_authored_size_and_pane_fit() {
+        let pane = size(px(800.), px(600.));
+        let icon = size(px(16.), px(24.));
+        assert_eq!(display_scale(icon, pane, 100), 1.);
+        assert_eq!(display_scale(icon, pane, 1600), 16.);
+        assert_eq!(display_scale(icon, pane, 25), 0.25);
+        assert_eq!(display_scale(size(px(3200.), px(400.)), pane, 200), 0.5);
+        assert_eq!(display_scale(size(px(40.), px(2400.)), pane, 400), 1.);
+    }
+
+    #[test]
+    fn raster_detail_follows_icon_zoom_and_limits_large_drawings() {
+        let pane = size(px(800.), px(600.));
+        assert_eq!(raster_scale(size(px(16.), px(24.)), pane, 1600), 16.);
+        assert_eq!(raster_scale(size(px(1024.), px(400.)), pane, 1600), 2.);
+        assert_eq!(raster_scale(size(px(1.), px(10.)), pane, 25), 1.);
     }
 }

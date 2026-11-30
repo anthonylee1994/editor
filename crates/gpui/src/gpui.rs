@@ -351,6 +351,7 @@ pub use styled::Styled;
 pub(crate) use subscription::SingleSubscriberSet;
 pub(crate) use subscription::SubscriberSet;
 pub use subscription::Subscription;
+pub use svg_renderer::ParsedSvg;
 pub use svg_renderer::RenderSvgParams;
 pub use svg_renderer::SMOOTH_SVG_SCALE_FACTOR;
 pub use svg_renderer::SvgRenderer;

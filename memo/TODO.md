@@ -8,3 +8,6 @@
 
 # git history
 select multiple revision, merge the file change into one?
+
+# svg
+- bind global zoom keybinding, make background just over the image size

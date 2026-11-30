@@ -556,6 +556,11 @@ impl ButtonLike {
         self
     }
 
+    pub(super) fn rounded_full(mut self) -> Self {
+        self.base = self.base.rounded_full();
+        self.rounding(None)
+    }
+
     pub(crate) fn rounding(mut self, rounding: impl Into<Option<ButtonLikeRounding>>) -> Self {
         self.rounding = rounding.into();
         self
@@ -775,5 +780,24 @@ impl RenderOnce for ButtonLike {
                 this.hoverable_tooltip(move |window, cx| tooltip(window, cx))
             })
             .children(self.children)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Styled as _;
+    use gpui::div;
+
+    use super::ButtonLike;
+    use super::ButtonLikeRounding;
+
+    #[test]
+    fn pill_uses_full_radius_instead_of_the_default_corner_override() {
+        let button = ButtonLike::new("background");
+        assert_eq!(button.rounding, Some(ButtonLikeRounding::ALL));
+
+        let mut pill = button.rounded_full();
+        assert!(pill.rounding.is_none());
+        assert_eq!(pill.base.style().corner_radii, div().rounded_full().style().corner_radii);
     }
 }

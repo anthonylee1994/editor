@@ -1022,7 +1022,7 @@ impl ProjectPanel {
                         menu.action(ui_utils::reveal_in_file_manager_label(), Box::new(RevealInFileManager))
                             .action("Open in Terminal", Box::new(OpenInTerminal))
                             .when(is_previewable, |menu| menu.action("Open Preview", Box::new(OpenMarkdownPreview)))
-                            .when(is_svg, |menu| menu.action("Open SVG Preview", Box::new(OpenSvgPreview)))
+                            .when(is_svg, |menu| menu.action("Open Preview", Box::new(OpenSvgPreview)))
                             .when(is_unfoldable, |menu| menu.action("Unfold Directory", Box::new(UnfoldDirectory)))
                             .when(is_foldable, |menu| menu.action("Fold Directory", Box::new(FoldDirectory)))
                             .separator()
@@ -1045,7 +1045,7 @@ impl ProjectPanel {
                             .action("Open in Default App", Box::new(OpenWithSystem))
                             .action("Open in Terminal", Box::new(OpenInTerminal))
                             .when(is_previewable, |menu| menu.action("Open Preview", Box::new(OpenMarkdownPreview)))
-                            .when(is_svg, |menu| menu.action("Open SVG Preview", Box::new(OpenSvgPreview)))
+                            .when(is_svg, |menu| menu.action("Open Preview", Box::new(OpenSvgPreview)))
                             .when(is_dir, |menu| {
                                 menu.separator().action("Find in Folder…", Box::new(NewSearchInDirectory))
                             })

@@ -395,8 +395,14 @@ See `theme.md`.
   `cmd-f`, the menu or the action. Left of Zoom, an eye button opens the Markdown or SVG
   preview of the active file (Option-click opens it in a split),
   shown only for files that have one. The SVG preview keeps the file's own
-  colours on a fixed mid-grey checkerboard, so black and white strokes stay
-  visible in any theme. Center (editor) panes and the terminal
+  colours. Each preview starts on a light canvas at authored size, scaled down
+  to fit the pane when needed. A floating search-style pill switches between
+  light and dark backgrounds and zooms from 25% to 1600% relative to the fit in the current pane.
+  The background switch shows its swatch and label on a transparent surface.
+  Hovering or pressing it fills a smaller pill with an even inset from the outer border.
+  Oversized previews scroll under the pill. Source edits retain both choices.
+  The project panel's context menu calls both Markdown and SVG previews
+  “Open Preview”. Center (editor) panes and the terminal
   panel put a "+" before them: `workspace::NewFile` (an untitled file) and
   `NewTerminal`. A top-row tab bar's empty space is a titlebar, so its double
   click can't create one.

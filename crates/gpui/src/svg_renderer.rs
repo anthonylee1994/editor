@@ -86,6 +86,14 @@ pub struct SvgRenderer {
 /// scales should retain this value to avoid re-paying the parse cost.
 pub struct ParsedSvg(usvg::Tree);
 
+impl ParsedSvg {
+    /// The SVG viewport at its authored size, in logical pixels.
+    pub fn size(&self) -> Size<crate::Pixels> {
+        let size = self.0.size();
+        Size::new(crate::px(size.width()), crate::px(size.height()))
+    }
+}
+
 /// The size in which to rasterize the SVG.
 #[derive(Clone, Copy)]
 pub enum SvgSize {
@@ -172,7 +180,7 @@ impl SvgRenderer {
     }
 
     /// Renders the given bytes into an image buffer.
-    pub fn render_single_frame(&self, bytes: &[u8], scale_factor: f32) -> Result<Arc<RenderImage>, usvg::Error> {
+    pub(crate) fn render_single_frame(&self, bytes: &[u8], scale_factor: f32) -> Result<Arc<RenderImage>, usvg::Error> {
         let svg = self.parse_svg(bytes)?;
         self.render_parsed(&svg, scale_factor)
     }
@@ -252,6 +260,13 @@ mod tests {
     use usvg::fontdb::Query;
 
     use super::font_has_char;
+
+    #[test]
+    fn parsed_size_uses_the_authored_viewport() {
+        let renderer = super::SvgRenderer::new(std::sync::Arc::new(()));
+        let svg = renderer.parse_svg(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"/>"#).unwrap();
+        assert_eq!(svg.size(), crate::size(crate::px(24.), crate::px(12.)));
+    }
 
     #[test]
     fn font_has_char_checks_cmap() {
