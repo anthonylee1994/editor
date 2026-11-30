@@ -276,6 +276,13 @@
     steps; `shift-enter` steps back. Trade-off: `enter` no longer re-runs an
     unchanged project search that has matches, and no longer moves focus to
     the results (`escape` does).
+  - Project search results do not follow the disk: excerpt text reloads with
+    its buffer and deleted files drop out, but the match set is only as fresh
+    as the last run. The refresh button in the query pill (`cmd-r`) re-runs
+    the unchanged search in place; the spinner takes its place while a search
+    runs. Unsaved edits in the results are offered for saving first.
+    Trade-off: no re-run on file change, which would cost a full project
+    search per burst of writes and move results under the reader.
   - The pill is drawn on the editor background with a strong border, so it
     stays apart from a multibuffer header under it in both appearances.
   - In an editor the pill sits left of the minimap, which counts as the

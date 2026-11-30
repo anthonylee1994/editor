@@ -157,6 +157,8 @@ actions!(
         pub ToggleFocus,
         /// Toggles the search filters panel.
         pub ToggleFilters,
+        /// Runs the current search again, to pick up changes made on disk.
+        pub Refresh,
         /// Toggles collapse/expand state of all search result excerpts.
         pub ToggleAllSearchResults,
         /// Open a text picker showing the current result in a modal.
@@ -205,6 +207,9 @@ pub(crate) fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
     });
     register_workspace_action(workspace_actions, move |search_bar, _: &ToggleFilters, window, cx| {
         search_bar.toggle_filters(window, cx);
+    });
+    register_workspace_action(workspace_actions, move |search_bar, action: &Refresh, window, cx| {
+        search_bar.refresh(action, window, cx);
     });
     register_workspace_action(workspace_actions, move |search_bar, _: &ToggleCaseSensitive, window, cx| {
         search_bar.toggle_search_option(SearchOptions::CASE_SENSITIVE, window, cx);
@@ -1667,6 +1672,19 @@ impl ProjectSearchView {
         })
     }
 
+    /// Runs the current search again with the inputs as they are. Returns the save prompt's task
+    /// when the results hold unsaved edits.
+    fn refresh(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Task<anyhow::Result<()>>> {
+        match refresh_action(self.entity.read(cx).active_query.is_some(), self.is_dirty(cx)) {
+            RefreshAction::Nothing => None,
+            RefreshAction::PromptToSave => Some(self.prompt_to_save_if_dirty_then_search(window, cx)),
+            RefreshAction::Search => {
+                self.search(SearchMode::Refresh, cx);
+                None
+            }
+        }
+    }
+
     fn search(&mut self, mode: SearchMode, cx: &mut Context<Self>) {
         let open_buffers = self.open_buffers_for_search(cx);
         let signature = self.search_signature_for(open_buffers.as_deref(), cx);
@@ -2321,13 +2339,7 @@ impl ProjectSearchBar {
                 let search_view = this.active_project_search.as_ref()?;
                 search_view.update(cx, |search_view, cx| {
                     search_view.toggle_search_option(option, cx);
-                    search_view.entity.read(cx).active_query.as_ref()?;
-                    if search_view.is_dirty(cx) {
-                        Some(search_view.prompt_to_save_if_dirty_then_search(window, cx))
-                    } else {
-                        search_view.search(SearchMode::Refresh, cx);
-                        None
-                    }
+                    search_view.refresh(window, cx)
                 })
             })?;
             if let Some(task) = task {
@@ -2370,6 +2382,14 @@ impl ProjectSearchBar {
         }
     }
 
+    fn refresh(&mut self, _: &Refresh, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search_view) = &self.active_project_search
+            && let Some(task) = search_view.update(cx, |search_view, cx| search_view.refresh(window, cx))
+        {
+            task.detach_and_log_err(cx);
+        }
+    }
+
     fn toggle_opened_only(&self, window: &Window, cx: &Context<Self>) -> bool {
         if self.active_project_search.is_none() {
             return false;
@@ -2380,13 +2400,7 @@ impl ProjectSearchBar {
                 let search_view = this.active_project_search.as_ref()?;
                 search_view.update(cx, |search_view, cx| {
                     search_view.toggle_opened_only(window, cx);
-                    search_view.entity.read(cx).active_query.as_ref()?;
-                    if search_view.is_dirty(cx) {
-                        Some(search_view.prompt_to_save_if_dirty_then_search(window, cx))
-                    } else {
-                        search_view.search(SearchMode::Refresh, cx);
-                        None
-                    }
+                    search_view.refresh(window, cx)
                 })
             })?;
             if let Some(task) = task {
@@ -2548,6 +2562,7 @@ static PROJECT_SEARCH_BAR_ACTIONS: std::sync::LazyLock<gpui::ActionTable<Project
         t.add(|this, _: &ToggleFilters, window, cx| {
             this.toggle_filters(window, cx);
         });
+        t.add(ProjectSearchBar::refresh);
         t.add(ProjectSearchBar::focus_next_field);
         t.add(ProjectSearchBar::focus_previous_field);
         t.add(|this, action, window, cx| this.confirm(action, window, cx));
@@ -2656,10 +2671,23 @@ impl Render for ProjectSearchBar {
                         }),
                 )
             })
+            // The spinner takes the refresh button's place while a search runs.
             .when(is_search_underway, |this| {
-                this.child(
+                this.child(h_flex().flex_none().size_5().justify_center().child(
                     Icon::new(IconName::ArrowCircle).color(Color::Muted).size(IconSize::Small).with_rotate_animation(2),
-                )
+                ))
+            })
+            .when(!is_search_underway && project_search.active_query.is_some(), |this| {
+                this.child(render_local_action_button(
+                    "project-search",
+                    IconName::ArrowCircle,
+                    None,
+                    "Refresh Results",
+                    &Refresh,
+                    query_focus.clone(),
+                    cx,
+                    Self::refresh,
+                ))
             })
             .child(divider())
             .child(render_local_action_button(
@@ -2896,6 +2924,23 @@ fn register_workspace_action_for_present_search<A: Action>(
     });
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RefreshAction {
+    Nothing,
+    PromptToSave,
+    Search,
+}
+
+/// What re-running the current search does: nothing without a query, and unsaved edits in the
+/// results are offered for saving first, since the new results replace them.
+const fn refresh_action(has_query: bool, results_dirty: bool) -> RefreshAction {
+    match (has_query, results_dirty) {
+        (false, _) => RefreshAction::Nothing,
+        (true, true) => RefreshAction::PromptToSave,
+        (true, false) => RefreshAction::Search,
+    }
+}
+
 fn is_buffer_stale(workspace: Option<&Entity<Workspace>>, buffer: &Entity<Buffer>, cx: &App) -> bool {
     let buffer_entity_id = buffer.entity_id();
     let buffer = buffer.read(cx);
@@ -2918,8 +2963,18 @@ fn input_base_styles(border_color: Hsla, map: impl FnOnce(gpui::Div) -> gpui::Di
 #[cfg(test)]
 mod tests {
     use super::EnterAction;
+    use super::RefreshAction;
     use super::SearchPhase;
     use super::enter_action;
+    use super::refresh_action;
+
+    #[test]
+    fn refresh_needs_a_query_and_saves_edits_first() {
+        assert_eq!(refresh_action(false, false), RefreshAction::Nothing);
+        assert_eq!(refresh_action(false, true), RefreshAction::Nothing);
+        assert_eq!(refresh_action(true, true), RefreshAction::PromptToSave);
+        assert_eq!(refresh_action(true, false), RefreshAction::Search);
+    }
 
     #[test]
     fn enter_searches_then_reveals_then_steps() {

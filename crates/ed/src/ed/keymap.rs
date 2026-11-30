@@ -220,6 +220,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.group(Some("ProjectSearchBar"));
     k.bind("escape", search::project_search::ToggleFocus);
     k.bind("cmd-shift-j", search::project_search::ToggleFilters);
+    k.bind("cmd-r", search::project_search::Refresh);
     k.bind("cmd-shift-enter", search::project_search::ToggleAllSearchResults);
     k.bind("cmd-shift-f", actions::search::FocusSearch);
     k.bind("cmd-shift-h", search::ToggleReplace);
@@ -241,6 +242,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.group(Some("ProjectSearchView"));
     k.bind("escape", search::project_search::ToggleFocus);
     k.bind("cmd-shift-j", search::project_search::ToggleFilters);
+    k.bind("cmd-r", search::project_search::Refresh);
     k.bind("cmd-shift-enter", search::project_search::ToggleAllSearchResults);
     k.bind("cmd-shift-h", search::ToggleReplace);
     k.bind("alt-cmd-g", search::ToggleRegex);
