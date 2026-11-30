@@ -853,18 +853,6 @@ fn subscribe_for_terminal_events(
     vec![terminal_subscription, terminal_events_subscription]
 }
 
-fn regex_search_for_query(query: &SearchQuery) -> Option<Search> {
-    let str = query.as_str();
-    if query.is_regex() {
-        if str == "." {
-            return None;
-        }
-        Search::new(str)
-    } else {
-        Search::new(&regex::escape(str))
-    }
-}
-
 /// On the tab itself, which is a dispatch node of its own outside the terminal's.
 static TERMINAL_TAB_ACTIONS: std::sync::LazyLock<gpui::ActionTable<TerminalView>> = std::sync::LazyLock::new(|| {
     let mut t = gpui::ActionTable::<TerminalView>::default();
@@ -1255,15 +1243,7 @@ impl SearchableItem for TerminalView {
     type Match = Range;
 
     fn supported_options(&self) -> SearchOptions {
-        SearchOptions {
-            case: false,
-            word: false,
-            regex: true,
-            replacement: false,
-            selection: false,
-            select_all: false,
-            find_in_results: false,
-        }
+        SearchOptions { case: false, regex: false, replacement: false, select_all: false, find_in_results: false }
     }
 
     /// Clear stored matches.
@@ -1319,7 +1299,8 @@ impl SearchableItem for TerminalView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Vec<Self::Match>> {
-        if let Some(s) = regex_search_for_query(&query) {
+        // Terminal search is always literal.
+        if let Some(s) = Search::new(&regex::escape(query.as_str())) {
             self.terminal().update(cx, |term, cx| term.find_matches(s, cx))
         } else {
             Task::ready(vec![])

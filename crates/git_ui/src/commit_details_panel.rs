@@ -123,7 +123,7 @@ pub(crate) struct CommitDetailsPanel {
     diff_stats: (usize, usize),
     message: Option<Entity<Markdown>>,
     message_scroll_handle: ScrollHandle,
-    search_highlight: Option<(String, bool)>,
+    search_highlight: Option<String>,
     files_scroll_handle: UniformListScrollHandle,
     view_mode: ChangedFilesViewMode,
     expanded_dirs: FxHashMap<RepoPath, bool>,
@@ -264,8 +264,8 @@ impl CommitDetailsPanel {
     }
 
     /// Highlights `query` matches in the commit message.
-    pub(crate) fn set_search_highlight(&mut self, query: Option<&str>, case_sensitive: bool, cx: &mut Context<Self>) {
-        self.search_highlight = query.map(|query| (query.to_owned(), case_sensitive));
+    pub(crate) fn set_search_highlight(&mut self, query: Option<&str>, cx: &mut Context<Self>) {
+        self.search_highlight = query.map(str::to_owned);
         self.apply_search_highlight(cx);
     }
 
@@ -319,9 +319,7 @@ impl CommitDetailsPanel {
         };
         let highlight = self.search_highlight.clone();
         message.update(cx, |message, cx| {
-            let ranges = highlight.map_or_default(|(query, case_sensitive)| {
-                search_match_ranges(message.source(), &query, case_sensitive)
-            });
+            let ranges = highlight.map_or_default(|query| search_match_ranges(message.source(), &query));
             if ranges.is_empty() {
                 message.clear_search_highlights(cx);
             } else {
@@ -720,14 +718,11 @@ pub(crate) fn format_timestamp(timestamp: i64) -> String {
         .unwrap_or_default()
 }
 
-/// Byte ranges of non-overlapping `query` occurrences in `text`, matching what
-/// `git log --grep --fixed-strings` searched for.
-pub(crate) fn search_match_ranges(text: &str, query: &str, case_sensitive: bool) -> Vec<Range<usize>> {
+/// Byte ranges of non-overlapping `query` occurrences in `text`, ignoring case, matching what
+/// `git log --grep --fixed-strings --regexp-ignore-case` searched for.
+pub(crate) fn search_match_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
     if query.is_empty() {
         return Vec::new();
-    }
-    if case_sensitive {
-        return text.match_indices(query).map(|(start, matched)| start..start + matched.len()).collect();
     }
 
     let mut ranges = Vec::new();
@@ -1264,14 +1259,13 @@ mod tests {
 
     #[test]
     fn search_match_ranges_works() {
-        assert_eq!(search_match_ranges("Fix fix FIX", "fix", true), vec![4..7]);
-        assert_eq!(search_match_ranges("Fix fix FIX", "fix", false), vec![0..3, 4..7, 8..11]);
-        assert_eq!(search_match_ranges("aaaa", "aa", false), vec![0..2, 2..4]);
-        assert_eq!(search_match_ranges("anything", "", false), Vec::<Range<usize>>::new());
-        assert_eq!(search_match_ranges("no match", "xyz", false), Vec::<Range<usize>>::new());
+        assert_eq!(search_match_ranges("Fix fix FIX", "fix"), vec![0..3, 4..7, 8..11]);
+        assert_eq!(search_match_ranges("aaaa", "aa"), vec![0..2, 2..4]);
+        assert_eq!(search_match_ranges("anything", ""), Vec::<Range<usize>>::new());
+        assert_eq!(search_match_ranges("no match", "xyz"), Vec::<Range<usize>>::new());
         // Lowercasing `İ` changes its byte length; ranges must stay in original offsets.
-        assert_eq!(search_match_ranges("İx fix", "fix", false), vec![4..7]);
-        assert_eq!(search_match_ranges("Ünïcode ÜNÏ", "ünï", false), vec![0..5, 10..15]);
+        assert_eq!(search_match_ranges("İx fix", "fix"), vec![4..7]);
+        assert_eq!(search_match_ranges("Ünïcode ÜNÏ", "ünï"), vec![0..5, 10..15]);
     }
 
     #[test]

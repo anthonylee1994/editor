@@ -410,7 +410,7 @@ pub struct Range {
 }
 
 impl Range {
-    const fn new(start: Point, end: Point) -> Self {
+    pub const fn new(start: Point, end: Point) -> Self {
         Self { start, end }
     }
 

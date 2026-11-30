@@ -7,6 +7,8 @@ use std::time::Instant;
 use editor::CursorLayout;
 use editor::HighlightedRange;
 use editor::HighlightedRangeLine;
+use editor::MATCH_BOX_CORNER_RADIUS;
+use editor::MATCH_BOX_INSET;
 use gpui::AbsoluteLength;
 use gpui::AnyElement;
 use gpui::App;
@@ -73,6 +75,7 @@ use theme::Theme;
 use theme::contrast::ensure_minimum_contrast;
 use ui::Tooltip;
 use ui::font;
+use ui::utils::SPOTLIGHT_DIM;
 use workspace::Workspace;
 
 use crate::TerminalView;
@@ -83,7 +86,7 @@ pub(crate) struct LayoutState {
     batched_text_runs: Vec<BatchedTextRun>,
     block_element_rects: Vec<BlockElementLayoutRect>,
     rects: Vec<LayoutRect>,
-    relative_highlighted_ranges: Vec<(Range, Hsla)>,
+    relative_highlighted_ranges: Vec<(Range, Hsla, HighlightKind)>,
     cursor: Option<CursorLayout>,
     ime_cursor_bounds: Option<Bounds<Pixels>>,
     background_color: Hsla,
@@ -408,6 +411,7 @@ impl TerminalElement {
         text_style: &TextStyle,
         hyperlink: Option<(HighlightStyle, &Range)>,
         minimum_contrast: f32,
+        spotlight: Option<&SearchSpotlight>,
     ) -> (Vec<LayoutRect>, Vec<BatchedTextRun>, Vec<BlockElementLayoutRect>) {
         let start_time = Instant::now();
         let theme = theme::theme();
@@ -427,6 +431,8 @@ impl TerminalElement {
         // Collect background regions for efficient merging
         let mut background_regions: Vec<BackgroundRegion> = Vec::with_capacity(estimated_regions);
         let mut current_batch: Option<BatchedTextRun> = None;
+        // Cells and matches both run in grid order, so one cursor walks the matches.
+        let mut match_ix = 0;
 
         // First pass: collect all cells and their backgrounds
         let linegroups = grid.into_iter().chunk_by(|cell| cell.point().line);
@@ -499,7 +505,7 @@ impl TerminalElement {
                         }
                     } else {
                         cell_count += 1;
-                        let cell_style = TerminalElement::cell_style(
+                        let mut cell_style = TerminalElement::cell_style(
                             point,
                             cell,
                             fg,
@@ -510,6 +516,9 @@ impl TerminalElement {
                             minimum_contrast,
                             &mut contrast_cache,
                         );
+                        if let Some(spotlight) = spotlight {
+                            cell_style.color = spotlight.text_color(&mut match_ix, point, cell_style.color);
+                        }
 
                         let cell_point = LayoutPoint::new(display_line, (point.column as u32).cast_signed());
                         if Self::collect_block_element_regions(
@@ -1047,7 +1056,8 @@ impl Element for TerminalElement {
 
             let text_system = cx.text_system();
             let cursor_colors = theme.cursor_colors();
-            let match_color = theme.colors().search_match_background;
+            let match_border_color = theme.colors().search_match_border;
+            let active_match_color = theme.colors().search_active_match_background;
             let gutter;
             let (dimensions, line_height_px) = {
                 let rem_size = window.rem_size();
@@ -1143,13 +1153,30 @@ impl Element for TerminalElement {
             let display_offset = *display_offset;
 
             // searches, highlights to a single range representations
+            // The active match is the selected one; it takes the active fill instead of the selection's.
+            let selected_range = selection.map(|selection| selection.point_range());
+            let active_match = selected_range.and_then(|selected| search_matches.binary_search(&selected).ok());
             let mut relative_highlighted_ranges = Vec::new();
-            for search_match in search_matches {
-                relative_highlighted_ranges.push((search_match, match_color));
+            for (ix, search_match) in search_matches.iter().enumerate() {
+                // The text around the matches is dimmed, so only the active one needs a fill.
+                let (color, kind) = if active_match == Some(ix) {
+                    (active_match_color, HighlightKind::ActiveMatch)
+                } else {
+                    (match_border_color, HighlightKind::Match)
+                };
+                relative_highlighted_ranges.push((*search_match, color, kind));
             }
-            if let Some(selection) = selection {
-                relative_highlighted_ranges.push((selection.point_range(), cursor_colors.selection));
+            if let Some(selected) = selected_range
+                && active_match.is_none()
+            {
+                relative_highlighted_ranges.push((selected, cursor_colors.selection, HighlightKind::Selection));
             }
+            let spotlight = (!search_matches.is_empty()).then(|| SearchSpotlight {
+                matches: &search_matches,
+                active_match,
+                match_text: theme.colors().terminal_foreground,
+                active_fill: theme.colors().terminal_background.blend(active_match_color),
+            });
 
             // then have that representation be converted to the appropriate highlight data structure
 
@@ -1177,6 +1204,7 @@ impl Element for TerminalElement {
                         &text_style,
                         hover_match.as_ref().map(|hover_match| (link_style, hover_match)),
                         minimum_contrast,
+                        spotlight.as_ref(),
                     )
                 } else {
                     // Calculate which screen rows are visible based on pixel positions.
@@ -1202,6 +1230,7 @@ impl Element for TerminalElement {
                         &text_style,
                         hover_match.as_ref().map(|hover_match| (link_style, hover_match)),
                         minimum_contrast,
+                        spotlight.as_ref(),
                     )
                 };
 
@@ -1338,19 +1367,25 @@ impl Element for TerminalElement {
                     rect.paint(origin, &layout.dimensions, window);
                 }
 
-                for (relative_highlighted_range, color) in &layout.relative_highlighted_ranges {
+                for (relative_highlighted_range, color, kind) in &layout.relative_highlighted_ranges {
                     if let Some((start_y, highlighted_range_lines)) =
                         to_highlighted_range_lines(relative_highlighted_range, layout, origin)
                     {
-                        let corner_radius = 0.15 * layout.dimensions.line_height;
-                        let hr = HighlightedRange {
+                        // Matches (outlined, or filled when active) are boxes; a selection is not.
+                        let is_match = *kind != HighlightKind::Selection;
+                        let corner_radius =
+                            if is_match { MATCH_BOX_CORNER_RADIUS } else { 0.15 } * layout.dimensions.line_height;
+                        let mut hr = HighlightedRange {
                             start_y,
                             line_height: layout.dimensions.line_height,
                             lines: highlighted_range_lines,
                             color: *color,
                             corner_radius,
                         };
-                        hr.paint(true, bounds, window);
+                        if is_match {
+                            hr.inset_single_line(MATCH_BOX_INSET);
+                        }
+                        hr.paint(*kind != HighlightKind::Match, bounds, window);
                     }
                 }
 
@@ -1657,6 +1692,42 @@ fn convert_color(fg: Color, theme: &Theme) -> Hsla {
 }
 
 /// `ensure_minimum_contrast`, computed once per color pair of a grid.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HighlightKind {
+    Selection,
+    /// Outlined.
+    Match,
+    /// Filled.
+    ActiveMatch,
+}
+
+/// Search matches over the grid: text outside them fades so they stand out, and text in them
+/// takes one color, kept readable against the active match's fill.
+struct SearchSpotlight<'a> {
+    /// In grid order.
+    matches: &'a [Range],
+    active_match: Option<usize>,
+    match_text: Hsla,
+    active_fill: Hsla,
+}
+
+impl SearchSpotlight<'_> {
+    /// The color for text at `point`. `match_ix` is the caller's cursor into the matches;
+    /// points must come in grid order.
+    fn text_color(&self, match_ix: &mut usize, point: Point, color: Hsla) -> Hsla {
+        while self.matches.get(*match_ix).is_some_and(|range| range.end() < point) {
+            *match_ix += 1;
+        }
+        if !self.matches.get(*match_ix).is_some_and(|range| range.start() <= point) {
+            color.opacity(SPOTLIGHT_DIM)
+        } else if self.active_match == Some(*match_ix) {
+            ensure_minimum_contrast(self.match_text, self.active_fill, theme::contrast::MINIMUM_CONTRAST)
+        } else {
+            self.match_text
+        }
+    }
+}
+
 fn cached_minimum_contrast(
     cache: &mut FxHashMap<(Hsla, Hsla), Hsla>,
     fg: Hsla,
@@ -1683,8 +1754,26 @@ mod tests {
                 cell: Cell::from(c),
             })
         });
-        let (_, runs, _) = TerminalElement::layout_grid(cells, 0, &TextStyle::default(), None, 0.0);
+        let (_, runs, _) = TerminalElement::layout_grid(cells, 0, &TextStyle::default(), None, 0.0, None);
         runs.into_iter().map(|run| run.text).collect()
+    }
+
+    #[test]
+    fn search_spotlight_dims_outside_matches_and_recolors_the_active_one() {
+        let white = hsla(0., 0., 1., 1.);
+        let gray = hsla(0., 0., 0.6, 1.);
+        let range = |start: usize, end: usize| Range::new(Point::new(0, start), Point::new(0, end));
+        let matches = [range(2, 3), range(6, 7)];
+        let spotlight =
+            SearchSpotlight { matches: &matches, active_match: Some(1), match_text: white, active_fill: white };
+        let mut match_ix = 0;
+        let colors: Vec<_> =
+            (0..9).map(|column| spotlight.text_color(&mut match_ix, Point::new(0, column), gray)).collect();
+        let dim = gray.opacity(SPOTLIGHT_DIM);
+        assert_eq!(colors[..6], [dim, dim, white, white, dim, dim]);
+        // White on the white active fill is unreadable, so it is recoloured.
+        assert!(colors[6] != white && colors[6] != dim && colors[6] == colors[7]);
+        assert_eq!(colors[8], dim);
     }
 
     #[test]

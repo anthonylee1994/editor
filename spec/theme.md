@@ -26,8 +26,11 @@
   in the editor, the Markdown preview and the terminal. WCAG 2 ratios overrate
   dark themes, so one ratio gave a soft dark comment and a loud light one.
 - Fills behind code are roles too, tuned per appearance so code over them
-  needs no recolouring: search matches keep the pastel Nord yellow and red at
-  a per-appearance opacity; occurrences of the symbol under the cursor and the
+  needs no recolouring: search matches in undimmed text keep the pastel
+  Nord yellow at a per-appearance opacity; the active match is the same
+  yellow, solid, and is the one fill whose text is recoloured at runtime.
+  Where search dims the text around the matches (editor.md) they get a
+  `search_match_border` outline and no fill; occurrences of the symbol under the cursor and the
   matching bracket use `symbol`, between the active line and the selection in
   strength; filled-element hover uses `hover`, which is visible on the chrome
   in both appearances.

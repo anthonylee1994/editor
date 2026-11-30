@@ -204,7 +204,7 @@ impl EditorElement {
     ) -> Vec<LineWithInvisibles> {
         let layout = |rows: Range<DisplayRow>, window: &mut Window, cx: &mut App| {
             // Selection contrast tweaks depend on the visible range, not the row; blocks don't need them.
-            Self::layout_lines(rows, snapshot, &self.style, is_row_soft_wrapped, &[], window, cx)
+            Self::layout_lines(rows, snapshot, &self.style, is_row_soft_wrapped, &[], None, window, cx)
         };
         if snapshot.is_empty() {
             return layout(rows, window, cx);

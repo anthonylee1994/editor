@@ -316,6 +316,8 @@ pub use element::EditorElement;
 pub use element::HighlightedRange;
 pub use element::HighlightedRangeLine;
 use element::LineWithInvisibles;
+pub use element::MATCH_BOX_CORNER_RADIUS;
+pub use element::MATCH_BOX_INSET;
 use element::MinimapInputs;
 use element::MinimapRowCache;
 use element::PositionMap;
@@ -506,6 +508,7 @@ use smallvec::SmallVec;
 use smallvec::smallvec;
 use snippet::Snippet;
 pub use split::DiffStyleControls;
+pub use split::DiffStyleToolbar;
 pub use split::DiffViewStyle;
 pub use split::GlobalDiffViewStyle;
 pub use split::SplittableEditor;
@@ -643,8 +646,6 @@ pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
         .detach_and_log_err(cx);
     });
 }
-
-pub struct SearchWithinRange;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SelectPhase {
@@ -1152,6 +1153,8 @@ pub struct Editor {
         Box<dyn 'static + Fn(&mut Self, DisplayPoint, &mut Window, &mut Context<Self>) -> Option<Entity<ContextMenu>>>,
     >,
     last_bounds: Option<Bounds<Pixels>>,
+    /// As last laid out; zero without a minimap.
+    minimap_width: Pixels,
     last_position_map: Option<Rc<PositionMap>>,
     /// The right margin (vertical scrollbar + minimap width) the editor was
     /// last laid out with, updated on every prepaint.
@@ -1174,7 +1177,6 @@ pub struct Editor {
     /// Latest refresh per data kind for a buffer that is not visible.
     offscreen_lsp_data_tasks: FxHashMap<LspDataKind, (BufferId, Task<()>)>,
     in_project_search: bool,
-    previous_search_ranges: Option<Arc<[Range<Anchor>]>>,
     focused_block: Option<FocusedBlock>,
     next_scroll_position: NextScrollCursorCenterTopBottom,
     addons: HashMap<TypeId, Box<dyn Addon>, TypeIdHashBuilder>,
@@ -2057,6 +2059,7 @@ impl Editor {
             gutter_hovered: false,
             pixel_position_of_newest_cursor: None,
             last_bounds: None,
+            minimap_width: Pixels::ZERO,
             last_position_map: None,
             last_right_margin: Pixels::ZERO,
             last_horizontal_scrollbar_visible: false,
@@ -2099,7 +2102,6 @@ impl Editor {
             post_scroll_update: Task::ready(()),
             linked_edit_ranges: linked_editing_ranges::LinkedEditingRanges::default(),
             in_project_search: false,
-            previous_search_ranges: None,
             focused_block: None,
             next_scroll_position: NextScrollCursorCenterTopBottom::default(),
             addons: HashMap::default(),

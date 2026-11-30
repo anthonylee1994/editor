@@ -144,7 +144,6 @@ use crate::ToggleWholeWord;
 use crate::highlight_query_as_regex;
 use crate::search_bar::ActionButtonState;
 use crate::search_bar::HistoryNavigationDirection;
-use crate::search_bar::input_base_styles;
 use crate::search_bar::render_local_action_button;
 use crate::search_bar::render_text_input;
 use crate::search_bar::should_navigate_history;
@@ -326,7 +325,7 @@ struct SearchSignature {
 }
 
 /// Tracks how the current results were produced, so the view knows whether to preserve the
-/// user's scroll/selection (mid-typing) or take focus and jump to the first match (confirmed).
+/// user's scroll/selection (mid-typing) or jump to the first match (confirmed).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum SearchPhase {
     #[default]
@@ -335,6 +334,25 @@ enum SearchPhase {
     Typing,
     /// A manual search, or an on-type search the user confirmed with Enter.
     Confirmed,
+}
+
+/// What `enter` in a search input does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EnterAction {
+    /// The inputs changed since the last search, or it found nothing: search.
+    Search,
+    /// Results came in while typing: confirm them and scroll to the selected match.
+    Reveal,
+    Next,
+}
+
+/// `searched` is whether the current inputs are the ones the results on screen were searched with.
+const fn enter_action(searched: bool, has_matches: bool, phase: SearchPhase) -> EnterAction {
+    match phase {
+        SearchPhase::Typing if searched && has_matches => EnterAction::Reveal,
+        SearchPhase::Confirmed if searched && has_matches => EnterAction::Next,
+        SearchPhase::Idle | SearchPhase::Typing | SearchPhase::Confirmed => EnterAction::Search,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1329,7 +1347,7 @@ impl ProjectSearchView {
         subscriptions.push(cx.observe_in(&entity, window, |this, _, window, cx| this.entity_changed(window, cx)));
 
         let query_editor = cx.new(|cx| {
-            let mut editor = Editor::auto_height(1, 4, window, cx);
+            let mut editor = Editor::single_line(window, cx);
             editor.set_placeholder_text("Search all files…", window, cx);
             editor.set_use_autoclose(false);
             editor.set_use_selection_highlight(false);
@@ -1367,7 +1385,7 @@ impl ProjectSearchView {
             cx.emit(ViewEvent::EditorEvent(event.clone()));
         }));
         let replacement_editor = cx.new(|cx| {
-            let mut editor = Editor::auto_height(1, 4, window, cx);
+            let mut editor = Editor::single_line(window, cx);
             editor.set_placeholder_text(REPLACE_PLACEHOLDER, window, cx);
             if let Some(text) = replacement_text {
                 editor.set_text(text, window, cx);
@@ -1698,8 +1716,7 @@ impl ProjectSearchView {
     }
 
     /// The signature captures search inputs, not project content; returning to a previously
-    /// searched query shows the old results until the user confirms with Enter, which always
-    /// forces a refresh.
+    /// searched query shows the old results, and Enter then steps through them (`enter_action`).
     fn schedule_search_on_type(&mut self, cx: &Context<Self>) {
         if self.is_dirty(cx) {
             return;
@@ -1901,17 +1918,51 @@ impl ProjectSearchView {
             let new_index = self.results_editor.update(cx, |editor, cx| {
                 editor.match_index_for_direction(&match_ranges, index, direction, 1, SearchToken::default(), window, cx)
             });
+            self.activate_match(new_index, &match_ranges, window, cx);
+        }
+    }
 
-            let range_to_select = match_ranges[new_index].clone();
-            self.results_editor.update(cx, |editor, cx| {
-                let range_to_select = editor.range_for_match(&range_to_select);
-                let autoscroll = Autoscroll::fit();
-                editor.unfold_ranges(slice::from_ref(&range_to_select), false, true, cx);
-                editor.change_selections(SelectionEffects::scroll(autoscroll), window, cx, |s| {
-                    s.select_ranges([range_to_select]);
-                });
+    /// Selects the match at `index` and scrolls it into view.
+    fn activate_match(
+        &self,
+        index: usize,
+        match_ranges: &[Range<Anchor>],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(range_to_select) = match_ranges.get(index) else {
+            return;
+        };
+        self.results_editor.update(cx, |editor, cx| {
+            let range_to_select = editor.range_for_match(range_to_select);
+            editor.unfold_ranges(slice::from_ref(&range_to_select), false, true, cx);
+            editor.change_selections(SelectionEffects::scroll(Autoscroll::fit()), window, cx, |s| {
+                s.select_ranges([range_to_select]);
             });
-            self.highlight_matches(&match_ranges, Some(new_index), cx);
+        });
+        self.highlight_matches(match_ranges, Some(index), cx);
+    }
+
+    /// `enter` in a search input, see [`enter_action`]. Focus stays in the input.
+    fn confirm_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.debounced_search = None;
+        if self.is_dirty(cx) {
+            self.prompt_to_save_if_dirty_then_search(window, cx).detach_and_log_err(cx);
+            return;
+        }
+        let model = self.entity.read(cx);
+        let searched =
+            model.active_query.is_some() && self.last_search_signature.as_ref() == Some(&self.search_signature(cx));
+        match enter_action(searched, !model.match_ranges.is_empty(), model.phase) {
+            EnterAction::Search => self.search(SearchMode::Manual, cx),
+            EnterAction::Reveal => {
+                self.confirm_active_search(cx);
+                if let Some(index) = self.active_match_index {
+                    let match_ranges = self.entity.read(cx).match_ranges.clone();
+                    self.activate_match(index, &match_ranges, window, cx);
+                }
+            }
+            EnterAction::Next => self.select_match(Direction::Next, window, cx),
         }
     }
 
@@ -2031,9 +2082,6 @@ impl ProjectSearchView {
                         });
                         editor.scroll(Point::default(), window, cx);
                     });
-                    if phase == SearchPhase::Confirmed && self.query_editor.focus_handle(cx).is_focused(window) {
-                        self.focus_results_editor(window, cx);
-                    }
                 }
             }
         }
@@ -2201,7 +2249,7 @@ impl ProjectSearchBar {
         Self { active_project_search: None, subscription: None }
     }
 
-    fn confirm(&self, _: &Confirm, window: &Window, cx: &mut Context<Self>) {
+    fn confirm(&self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(search_view) = self.active_project_search.as_ref() {
             search_view.update(cx, |search_view, cx| {
                 if search_view.replacement_editor.focus_handle(cx).is_focused(window) {
@@ -2212,12 +2260,7 @@ impl ProjectSearchBar {
                 if search_view.query_editor.read(cx).is_empty(cx) {
                     return;
                 }
-                search_view.debounced_search = None;
-                if search_view.is_dirty(cx) {
-                    search_view.prompt_to_save_if_dirty_then_search(window, cx).detach_and_log_err(cx);
-                } else {
-                    search_view.search(SearchMode::Manual, cx);
-                }
+                search_view.confirm_input(window, cx);
             });
         }
     }
@@ -2568,57 +2611,61 @@ impl Render for ProjectSearchBar {
             _ => None,
         };
 
-        let match_text = search
-            .active_match_index
-            .and_then(|index| {
-                let index = index + 1;
-                let match_quantity = project_search.match_ranges.len();
-                if match_quantity > 0 {
-                    if limit_reached {
-                        Some(format!("{index}/{match_quantity}+"))
-                    } else {
-                        Some(format!("{index}/{match_quantity}"))
-                    }
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_else(|| "0/0".to_owned());
+        // Only while there are matches, like the find-in-file pill.
+        let match_text = search.active_match_index.filter(|_| !project_search.match_ranges.is_empty()).map(|index| {
+            format!("{}/{}{}", index + 1, project_search.match_ranges.len(), if limit_reached { "+" } else { "" })
+        });
+        let nav_state = || search.active_match_index.is_none().then_some(ActionButtonState::Disabled);
+        let divider = || div().flex_none().h_4().w_px().mx_1().bg(theme_colors.border);
 
         let query_focus = search.query_editor.focus_handle(cx);
 
+        // One pill holds the query, its options, the match count and the navigation.
         let query_column = input_base_styles(InputPanel::Query)
             .action_table(&cx.entity(), &PROJECT_SEARCH_BAR_QUERY_ACTIONS)
-            .child(div().flex_1().py_1().child(render_text_input(&search.query_editor, color_override, cx)))
-            .child(
-                h_flex()
-                    .gap_1()
-                    .child(SearchOption::CaseSensitive.as_button(
-                        search.search_options,
-                        SearchSource::Project(cx),
-                        focus_handle.clone(),
-                    ))
-                    .child(SearchOption::WholeWord.as_button(
-                        search.search_options,
-                        SearchSource::Project(cx),
-                        focus_handle.clone(),
-                    ))
-                    .child(SearchOption::Regex.as_button(
-                        search.search_options,
-                        SearchSource::Project(cx),
-                        focus_handle.clone(),
-                    )),
-            );
-
-        let matches_column = h_flex()
-            .ml_1()
-            .pl_1p5()
-            .border_l_1()
-            .border_color(theme_colors.border_variant)
+            .child(div().flex_1().min_w_0().py_1().child(render_text_input(
+                &search.query_editor,
+                color_override,
+                theme::theme().colors().toolbar_background,
+                cx,
+            )))
+            .child(SearchOption::CaseSensitive.as_button(
+                search.search_options,
+                SearchSource::Project(cx),
+                focus_handle.clone(),
+            ))
+            .child(SearchOption::WholeWord.as_button(
+                search.search_options,
+                SearchSource::Project(cx),
+                focus_handle.clone(),
+            ))
+            .child(SearchOption::Regex.as_button(
+                search.search_options,
+                SearchSource::Project(cx),
+                focus_handle.clone(),
+            ))
+            .when_some(match_text, |this, match_text| {
+                this.child(
+                    div()
+                        .id("matches")
+                        .flex_none()
+                        .px_1()
+                        .child(Label::new(match_text).size(LabelSize::Small).color(Color::Muted))
+                        .when(limit_reached, |this| {
+                            this.tooltip(Tooltip::text("Search Limits Reached\nTry narrowing your search"))
+                        }),
+                )
+            })
+            .when(is_search_underway, |this| {
+                this.child(
+                    Icon::new(IconName::ArrowCircle).color(Color::Muted).size(IconSize::Small).with_rotate_animation(2),
+                )
+            })
+            .child(divider())
             .child(render_local_action_button(
                 "project-search-nav-button",
-                IconName::ChevronLeft,
-                search.active_match_index.is_none().then_some(ActionButtonState::Disabled),
+                IconName::ChevronUp,
+                nav_state(),
                 "Select Previous Match",
                 &SelectPreviousMatch,
                 query_focus.clone(),
@@ -2627,45 +2674,18 @@ impl Render for ProjectSearchBar {
             ))
             .child(render_local_action_button(
                 "project-search-nav-button",
-                IconName::ChevronRight,
-                search.active_match_index.is_none().then_some(ActionButtonState::Disabled),
+                IconName::ChevronDown,
+                nav_state(),
                 "Select Next Match",
                 &SelectNextMatch,
                 query_focus,
                 cx,
                 Self::select_next_match,
-            ))
-            .child(
-                div()
-                    .id("matches")
-                    .ml_2()
-                    .min_w(rems_from_px(40_f32))
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(
-                                Label::new(match_text)
-                                    .size(LabelSize::Small)
-                                    .when(search.active_match_index.is_some(), |this| this.color(Color::Disabled)),
-                            )
-                            .when(is_search_underway, |this| {
-                                this.child(
-                                    Icon::new(IconName::ArrowCircle)
-                                        .color(Color::Accent)
-                                        .size(IconSize::Small)
-                                        .with_rotate_animation(2)
-                                        .into_any_element(),
-                                )
-                            }),
-                    )
-                    .when(limit_reached, |this| {
-                        this.tooltip(Tooltip::text("Search Limits Reached\nTry narrowing your search"))
-                    }),
-            );
+            ));
 
-        let mode_column = h_flex()
-            .gap_1()
-            .min_w_64()
+        // The buttons after each row's pill share one width, so the pills line up.
+        let trailing_column = || h_flex().flex_none().gap_1().w(rems_from_px(56_f32));
+        let mode_column = trailing_column()
             .child(
                 IconButton::new("project-search-filter-button", IconName::Filter)
                     .shape(IconButtonShape::Square)
@@ -2693,19 +2713,20 @@ impl Render for ProjectSearchBar {
                 focus_handle.clone(),
                 cx,
                 Self::toggle_replace,
-            ))
-            .child(matches_column);
+            ));
 
         let search_line = h_flex().w_full().gap_2().child(query_column).child(mode_column);
 
         let replace_line = search.replace_enabled.then(|| {
-            let replace_column = input_base_styles(InputPanel::Replacement)
-                .child(div().flex_1().py_1().child(render_text_input(&search.replacement_editor, None, cx)));
-
             let focus_handle = search.replacement_editor.read(cx).focus_handle(cx);
-            let replace_actions = h_flex()
-                .min_w_64()
-                .gap_1()
+            let replace_column = input_base_styles(InputPanel::Replacement)
+                .child(div().flex_1().min_w_0().py_1().child(render_text_input(
+                    &search.replacement_editor,
+                    None,
+                    theme::theme().colors().toolbar_background,
+                    cx,
+                )))
+                .child(divider())
                 .child(render_local_action_button(
                     "project-search-replace-button",
                     IconName::ReplaceNext,
@@ -2726,20 +2747,27 @@ impl Render for ProjectSearchBar {
                     cx,
                     Self::replace_all,
                 ));
-
-            h_flex().w_full().gap_2().child(replace_column).child(replace_actions)
+            h_flex().w_full().gap_2().child(replace_column).child(trailing_column())
         });
 
         let filter_line = search.filters_enabled.then(|| {
             let include = input_base_styles(InputPanel::Include)
                 .action_table(&cx.entity(), &PROJECT_SEARCH_BAR_FILTER_ACTIONS)
-                .child(render_text_input(&search.included_files_editor, None, cx));
+                .child(render_text_input(
+                    &search.included_files_editor,
+                    None,
+                    theme::theme().colors().toolbar_background,
+                    cx,
+                ));
             let exclude = input_base_styles(InputPanel::Exclude)
                 .action_table(&cx.entity(), &PROJECT_SEARCH_BAR_FILTER_ACTIONS)
-                .child(render_text_input(&search.excluded_files_editor, None, cx));
-            let mode_column = h_flex()
-                .gap_1()
-                .min_w_64()
+                .child(render_text_input(
+                    &search.excluded_files_editor,
+                    None,
+                    theme::theme().colors().toolbar_background,
+                    cx,
+                ));
+            let mode_column = trailing_column()
                 .child(
                     IconButton::new("project-search-opened-only", IconName::FolderSearch)
                         .shape(IconButtonShape::Square)
@@ -2880,5 +2908,29 @@ fn is_buffer_stale(workspace: Option<&Entity<Workspace>>, buffer: &Entity<Buffer
         })
     } else {
         false
+    }
+}
+
+fn input_base_styles(border_color: Hsla, map: impl FnOnce(gpui::Div) -> gpui::Div) -> gpui::Div {
+    h_flex().map(map).min_w_32().h_8().pl_3().pr_1p5().gap_0p5().border_1().border_color(border_color).rounded_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EnterAction;
+    use super::SearchPhase;
+    use super::enter_action;
+
+    #[test]
+    fn enter_searches_then_reveals_then_steps() {
+        // Nothing searched yet, or the inputs changed since.
+        assert_eq!(enter_action(false, false, SearchPhase::Idle), EnterAction::Search);
+        assert_eq!(enter_action(false, true, SearchPhase::Typing), EnterAction::Search);
+        assert_eq!(enter_action(false, true, SearchPhase::Confirmed), EnterAction::Search);
+        // Nothing to step through: search again.
+        assert_eq!(enter_action(true, false, SearchPhase::Typing), EnterAction::Search);
+        assert_eq!(enter_action(true, false, SearchPhase::Confirmed), EnterAction::Search);
+        assert_eq!(enter_action(true, true, SearchPhase::Typing), EnterAction::Reveal);
+        assert_eq!(enter_action(true, true, SearchPhase::Confirmed), EnterAction::Next);
     }
 }

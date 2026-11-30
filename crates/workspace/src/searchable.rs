@@ -9,6 +9,7 @@ use gpui::App;
 use gpui::Context;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::Pixels;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
@@ -92,11 +93,9 @@ impl Direction {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SearchOptions {
     pub case: bool,
-    pub word: bool,
     pub regex: bool,
     /// Specifies whether the  supports search & replace.
     pub replacement: bool,
-    pub selection: bool,
     pub select_all: bool,
     pub find_in_results: bool,
 }
@@ -106,16 +105,6 @@ impl SearchOptions {
     const fn for_capability(self, capability: Capability) -> SearchOptions {
         SearchOptions { replacement: self.replacement && capability.editable(), ..self }
     }
-}
-
-// Whether to always select the current selection (even if empty)
-// or to use the default (restoring the previous search ranges if some,
-// otherwise using the whole file).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FilteredSearchRange {
-    Selection,
-    #[default]
-    Default,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -128,29 +117,15 @@ pub trait SearchableItem: Item + EventEmitter<SearchEvent> {
     type Match: Any + Sync + Send + Clone;
 
     fn supported_options(&self) -> SearchOptions {
-        SearchOptions {
-            case: true,
-            word: true,
-            regex: true,
-            replacement: true,
-            selection: true,
-            select_all: true,
-            find_in_results: false,
-        }
+        SearchOptions { case: true, regex: true, replacement: true, select_all: true, find_in_results: false }
     }
 
     fn search_bar_visibility_changed(&mut self, _visible: bool, _window: &mut Window, _cx: &mut Context<Self>) {}
 
-    fn has_filtered_search_ranges(&mut self) -> bool {
-        self.supported_options().selection
-    }
-
-    fn toggle_filtered_search_ranges(
-        &mut self,
-        _enabled: Option<FilteredSearchRange>,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
+    /// Width of what the item keeps along its right edge (a minimap) that the floating search
+    /// bar stays clear of.
+    fn search_bar_right_inset(&self, _cx: &App) -> Pixels {
+        Pixels::ZERO
     }
 
     fn get_matches(&self, _window: &mut Window, _: &mut App) -> (Vec<Self::Match>, SearchToken) {
@@ -318,13 +293,7 @@ pub trait SearchableItemHandle: ItemHandle {
         cx: &mut App,
     ) -> Option<usize>;
     fn search_bar_visibility_changed(&self, visible: bool, window: &mut Window, cx: &mut App);
-
-    fn toggle_filtered_search_ranges(
-        &mut self,
-        enabled: Option<FilteredSearchRange>,
-        window: &mut Window,
-        cx: &mut App,
-    );
+    fn search_bar_right_inset(&self, cx: &App) -> Pixels;
 
     fn set_select_search_options(&self, search_options: Option<SelectSearchOptions>, cx: &mut App);
 }
@@ -459,14 +428,10 @@ impl<T: SearchableItem> SearchableItemHandle for Entity<T> {
         self.update(cx, |this, cx| this.search_bar_visibility_changed(visible, window, cx));
     }
 
-    fn toggle_filtered_search_ranges(
-        &mut self,
-        enabled: Option<FilteredSearchRange>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.update(cx, |this, cx| this.toggle_filtered_search_ranges(enabled, window, cx));
+    fn search_bar_right_inset(&self, cx: &App) -> Pixels {
+        self.read(cx).search_bar_right_inset(cx)
     }
+
     fn set_select_search_options(&self, search_options: Option<SelectSearchOptions>, cx: &mut App) {
         self.update(cx, |this, cx| this.set_select_search_options(search_options, cx));
     }

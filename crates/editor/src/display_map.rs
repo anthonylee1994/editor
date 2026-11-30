@@ -230,7 +230,6 @@ pub enum HighlightKey {
     PickerPreview,
     ProjectSearchView,
     Rename,
-    SearchWithinRange,
     SelectedTextHighlight,
     SpellCheck,
 }

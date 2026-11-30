@@ -59,6 +59,8 @@ pub enum ToolbarItemLocation {
     PrimaryLeft,
     PrimaryRight,
     Secondary,
+    /// Not in the toolbar: the pane draws it over the top right corner of its item.
+    Floating,
 }
 
 pub struct Toolbar {
@@ -69,7 +71,16 @@ pub struct Toolbar {
 
 impl Toolbar {
     fn has_any_visible_items(&self) -> bool {
-        self.items.iter().any(|(_item, location)| *location != ToolbarItemLocation::Hidden)
+        self.items
+            .iter()
+            .any(|(_item, location)| !matches!(location, ToolbarItemLocation::Hidden | ToolbarItemLocation::Floating))
+    }
+
+    pub(crate) fn floating_items(&self) -> impl Iterator<Item = AnyView> {
+        self.items
+            .iter()
+            .filter(|(_, location)| *location == ToolbarItemLocation::Floating)
+            .map(|(item, _)| item.to_any())
     }
 
     fn left_items(&self) -> impl Iterator<Item = &dyn ToolbarItemViewHandle> {

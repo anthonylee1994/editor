@@ -5,13 +5,11 @@ use gpui::Action;
 use gpui::App;
 use gpui::ClickEvent;
 use gpui::Context;
-use gpui::Div;
 use gpui::Entity;
 use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Hsla;
 use gpui::IntoElement;
-use gpui::Styled as _;
 use gpui::TextStyle;
 use gpui::Window;
 use gpui::relative;
@@ -28,7 +26,6 @@ use ui::IconButtonShape;
 use ui::Toggleable as _;
 use ui::Tooltip;
 use ui::font;
-use ui::h_flex;
 
 pub(super) enum HistoryNavigationDirection {
     Previous,
@@ -91,11 +88,13 @@ pub(super) fn render_local_action_button<T: 'static, A: Action>(
         })
 }
 
-pub(crate) fn input_base_styles(border_color: Hsla, map: impl FnOnce(Div) -> Div) -> Div {
-    h_flex().map(map).min_w_32().min_h_8().pl_2().pr_1().border_1().border_color(border_color).rounded_md()
-}
-
-pub(crate) fn render_text_input(editor: &Entity<Editor>, color_override: Option<Color>, app: &App) -> impl IntoElement {
+/// A search input drawn over `background`.
+pub(crate) fn render_text_input(
+    editor: &Entity<Editor>,
+    color_override: Option<Color>,
+    background: Hsla,
+    app: &App,
+) -> impl IntoElement {
     let (color, use_syntax) = if editor.read(app).read_only(app) {
         (theme::theme().colors().text_disabled, false)
     } else {
@@ -116,7 +115,7 @@ pub(crate) fn render_text_input(editor: &Entity<Editor>, color_override: Option<
     };
 
     let mut editor_style = EditorStyle {
-        background: theme::theme().colors().toolbar_background,
+        background,
         cursor_colors: theme::theme().cursor_colors(),
         text: text_style,
         ..EditorStyle::default()

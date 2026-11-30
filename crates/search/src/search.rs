@@ -45,8 +45,6 @@ actions!(
         pub ToggleRegex,
         /// Toggles the replace interface.
         pub ToggleReplace,
-        /// Toggles searching within selection only.
-        pub ToggleSelection,
         /// Selects all search matches.
         pub SelectAllMatches,
         /// Navigates to the next query in search history.

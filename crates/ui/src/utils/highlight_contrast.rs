@@ -81,6 +81,37 @@ pub fn ensure_highlight_contrast(
     minimum_apca_contrast: f32,
     start_offset: usize,
 ) -> Vec<TextRun> {
+    recolor_runs(text_runs, highlights, None, minimum_apca_contrast, start_offset, 1.)
+}
+
+/// Opacity of the text outside the matches while a search spotlights them.
+pub const SPOTLIGHT_DIM: f32 = 0.45;
+
+/// [`ensure_highlight_contrast`] for text in `highlight_text` inside the highlights, with the
+/// text outside them faded to [`SPOTLIGHT_DIM`] so the highlights stand out.
+pub fn spotlight_highlights(
+    text_runs: &[TextRun],
+    highlights: &[(Range<usize>, Hsla)],
+    highlight_text: Hsla,
+    minimum_apca_contrast: f32,
+    start_offset: usize,
+) -> Vec<TextRun> {
+    recolor_runs(text_runs, highlights, Some(highlight_text), minimum_apca_contrast, start_offset, SPOTLIGHT_DIM)
+}
+
+fn recolor_runs(
+    text_runs: &[TextRun],
+    highlights: &[(Range<usize>, Hsla)],
+    highlight_text: Option<Hsla>,
+    minimum_apca_contrast: f32,
+    start_offset: usize,
+    outside_opacity: f32,
+) -> Vec<TextRun> {
+    let outside = |len: usize, text_run: &TextRun| TextRun {
+        len,
+        color: text_run.color.opacity(outside_opacity),
+        ..text_run.clone()
+    };
     let mut output_runs: Vec<TextRun> = Vec::with_capacity(text_runs.len());
     let mut run_start = start_offset;
     let mut highlight_ix = 0;
@@ -98,14 +129,18 @@ pub fn ensure_highlight_contrast(
                 break;
             }
             if range.start > cursor {
-                output_runs.push(TextRun { len: range.start - cursor, ..text_run.clone() });
+                output_runs.push(outside(range.start - cursor, text_run));
                 cursor = range.start;
             }
             let slice_end = range.end.min(run_end);
             if slice_end > cursor {
                 output_runs.push(TextRun {
                     len: slice_end - cursor,
-                    color: ensure_minimum_contrast(text_run.color, *highlight_color, minimum_apca_contrast),
+                    color: ensure_minimum_contrast(
+                        highlight_text.unwrap_or(text_run.color),
+                        *highlight_color,
+                        minimum_apca_contrast,
+                    ),
                     ..text_run.clone()
                 });
                 cursor = slice_end;
@@ -116,7 +151,7 @@ pub fn ensure_highlight_contrast(
             local_highlight_ix += 1;
         }
         if cursor < run_end {
-            output_runs.push(TextRun { len: run_end - cursor, ..text_run.clone() });
+            output_runs.push(outside(run_end - cursor, text_run));
         }
         run_start = run_end;
         highlight_ix = local_highlight_ix;
@@ -130,9 +165,11 @@ mod tests {
     use gpui::hsla;
 
     use super::Hsla;
+    use super::SPOTLIGHT_DIM;
     use super::TextRun;
     use super::ensure_highlight_contrast;
     use super::merge_highlight_backgrounds;
+    use super::spotlight_highlights;
 
     fn run(len: usize, color: Hsla) -> TextRun {
         TextRun { len, font: font("Helvetica"), color, background_color: None, underline: None, strikethrough: None }
@@ -157,5 +194,25 @@ mod tests {
         assert_ne!(runs[1].color, text);
         assert_ne!(runs[2].color, text);
         assert_eq!(runs[3].color, text);
+    }
+
+    #[test]
+    fn spotlight_highlights_fades_text_outside_highlights() {
+        let text = hsla(0., 0., 0.9, 1.);
+        let bg = hsla(0., 0., 0.2, 1.);
+        let white = hsla(0., 0., 1., 1.);
+        let runs = spotlight_highlights(&[run(4, text), run(4, text)], &[(3..5, bg)], white, 45., 0);
+        assert_eq!(runs.iter().map(|run| run.len).collect::<Vec<_>>(), vec![3, 1, 1, 3]);
+        assert_eq!(runs[0].color, text.opacity(SPOTLIGHT_DIM));
+        assert_eq!(runs[1].color, white);
+        assert_eq!(runs[2].color, white);
+        assert_eq!(runs[3].color, text.opacity(SPOTLIGHT_DIM));
+
+        // No highlight on the line: all of it fades.
+        let runs = spotlight_highlights(&[run(4, text)], &[], white, 45., 0);
+        assert_eq!(
+            runs.iter().map(|run| (run.len, run.color)).collect::<Vec<_>>(),
+            vec![(4, text.opacity(SPOTLIGHT_DIM))]
+        );
     }
 }

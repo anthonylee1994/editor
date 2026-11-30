@@ -3392,7 +3392,17 @@ impl Render for Pane {
                                 .size_full()
                                 .overflow_hidden()
                                 .child(self.toolbar.clone())
-                                .child(item.to_any_view())
+                                .child(
+                                    v_flex()
+                                        .relative()
+                                        .flex_1()
+                                        .min_h_0()
+                                        .child(item.to_any_view())
+                                        // Clear of the item's scrollbar.
+                                        .children(self.toolbar.read(cx).floating_items().map(|floating| {
+                                            gpui::div().absolute().top_2().right_4().occlude().child(floating)
+                                        })),
+                                )
                         } else {
                             div.id("pane_placeholder")
                                 .h_flex()

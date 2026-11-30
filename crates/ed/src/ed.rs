@@ -338,6 +338,8 @@ fn initialize_pane(workspace: &Workspace, pane: &Entity<Pane>, window: &mut Wind
             toolbar.add_item(solo_diff_style_toolbar, window, cx);
             let file_diff_style_toolbar = cx.new(FileDiffStyleToolbar::new);
             toolbar.add_item(file_diff_style_toolbar, window, cx);
+            let diff_style_toolbar = cx.new(|_| editor::DiffStyleToolbar::default());
+            toolbar.add_item(diff_style_toolbar, window, cx);
             let buffer_search_bar = cx.new(|cx| search::BufferSearchBar::new(window, cx));
             toolbar.add_item(buffer_search_bar, window, cx);
             let project_search_bar = cx.new(|_| ProjectSearchBar::new());

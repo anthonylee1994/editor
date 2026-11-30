@@ -86,7 +86,6 @@ use workspace::item::SerializableItem;
 use workspace::item::TabContentParams;
 use workspace::path_link::OpenTarget;
 use workspace::searchable::Direction;
-use workspace::searchable::FilteredSearchRange;
 use workspace::searchable::SearchEvent;
 use workspace::searchable::SearchOptions;
 use workspace::searchable::SearchToken;
@@ -707,6 +706,8 @@ impl SearchableItem for Editor {
             self.background_highlights.get(&HighlightKey::BufferSearchHighlights).map(|(_, range)| range.as_ref());
         let updated = existing_range != Some(matches);
         let had_matches = self.has_background_highlights(HighlightKey::BufferSearchHighlights);
+        // The text around the matches is dimmed, so they need no fill: a transparent highlight
+        // is painted as an outline.
         self.highlight_background(
             HighlightKey::BufferSearchHighlights,
             matches,
@@ -714,7 +715,7 @@ impl SearchableItem for Editor {
                 if active_match_index == Some(*index) {
                     theme.colors().search_active_match_background
                 } else {
-                    theme.colors().search_match_background
+                    gpui::transparent_black()
                 }
             },
             cx,
@@ -729,55 +730,11 @@ impl SearchableItem for Editor {
         }
     }
 
-    fn has_filtered_search_ranges(&mut self) -> bool {
-        self.has_background_highlights(HighlightKey::SearchWithinRange)
-    }
-
-    fn toggle_filtered_search_ranges(
-        &mut self,
-        enabled: Option<FilteredSearchRange>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.has_filtered_search_ranges() {
-            self.previous_search_ranges =
-                self.clear_background_highlights(HighlightKey::SearchWithinRange, cx).map(|(_, ranges)| ranges);
-        }
-
-        if let Some(range) = enabled {
-            let ranges = self.selections.disjoint_anchor_ranges().collect::<Vec<_>>();
-
-            if ranges.iter().any(|s| s.start != s.end) {
-                self.set_search_within_ranges(&ranges, cx);
-            } else if let Some(previous_search_ranges) = self.previous_search_ranges.take()
-                && range != FilteredSearchRange::Selection
-            {
-                self.set_search_within_ranges(&previous_search_ranges, cx);
-            }
-        }
-    }
-
     fn supported_options(&self) -> SearchOptions {
         if self.in_project_search {
-            SearchOptions {
-                case: true,
-                word: true,
-                regex: true,
-                replacement: false,
-                selection: false,
-                select_all: true,
-                find_in_results: true,
-            }
+            SearchOptions { case: true, regex: true, replacement: false, select_all: true, find_in_results: true }
         } else {
-            SearchOptions {
-                case: true,
-                word: true,
-                regex: true,
-                replacement: true,
-                selection: true,
-                select_all: true,
-                find_in_results: false,
-            }
+            SearchOptions { case: true, regex: true, replacement: true, select_all: true, find_in_results: false }
         }
     }
 
@@ -953,22 +910,13 @@ impl SearchableItem for Editor {
         cx: &mut Context<Self>,
     ) -> Task<Vec<Range<Anchor>>> {
         let buffer = self.buffer().read(cx).snapshot(cx);
-        let search_within_ranges = self
-            .background_highlights
-            .get(&HighlightKey::SearchWithinRange)
-            .map_or(vec![], |(_color, ranges)| ranges.iter().cloned().collect::<Vec<_>>());
-
         let executor = cx.background_executor().clone();
         cx.background_spawn(async move {
             let mut ranges = Vec::new();
 
-            let search_within_ranges = if search_within_ranges.is_empty() {
-                vec![buffer.anchor_before(MultiBufferOffset(0))..buffer.anchor_after(buffer.len())]
-            } else {
-                search_within_ranges
-            };
             let num_cpus = executor.num_cpus();
-            for range in search_within_ranges {
+            {
+                let range = buffer.anchor_before(MultiBufferOffset(0))..buffer.anchor_after(buffer.len());
                 for (search_buffer, search_range, deleted_hunk_anchor) in
                     buffer.range_to_buffer_ranges_with_deleted_hunks(range)
                 {
@@ -1040,6 +988,10 @@ impl SearchableItem for Editor {
 
     fn search_bar_visibility_changed(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) {
         self.expect_bounds_change = self.last_bounds;
+    }
+
+    fn search_bar_right_inset(&self, _: &App) -> Pixels {
+        self.minimap_width
     }
 
     fn set_select_search_options(

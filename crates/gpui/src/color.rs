@@ -391,7 +391,7 @@ impl Hsla {
     }
 
     /// Returns true if the HSLA color is fully transparent, false otherwise.
-    pub(crate) fn is_transparent(&self) -> bool {
+    pub fn is_transparent(&self) -> bool {
         self.a == 0.0
     }
 

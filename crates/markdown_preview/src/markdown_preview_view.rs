@@ -1350,15 +1350,7 @@ impl SearchableItem for MarkdownPreviewView {
     type Match = Range<usize>;
 
     fn supported_options(&self) -> SearchOptions {
-        SearchOptions {
-            case: true,
-            word: true,
-            regex: true,
-            replacement: false,
-            selection: false,
-            select_all: false,
-            find_in_results: false,
-        }
+        SearchOptions { case: true, regex: true, replacement: false, select_all: false, find_in_results: false }
     }
 
     fn get_matches(&self, _window: &mut Window, cx: &mut App) -> (Vec<Self::Match>, SearchToken) {

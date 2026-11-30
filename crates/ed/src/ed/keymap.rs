@@ -166,7 +166,6 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-enter", editor::actions::NewlineBelow);
     k.bind("cmd-shift-enter", editor::actions::NewlineAbove);
     k.bind("cmd-f", actions::buffer_search::Deploy::default());
-    k.bind("cmd-alt-l", actions::buffer_search::Deploy { selection_search_enabled: true, ..Default::default() });
     k.bind("cmd-e", actions::buffer_search::UseSelectionForFind);
     k.bind("cmd-alt-e", editor::actions::SelectEnclosingSymbol);
     k.bind("alt-enter", editor::actions::OpenSelectionsInMultibuffer);
@@ -200,7 +199,6 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("shift-enter", actions::search::SelectPreviousMatch);
     k.bind("alt-enter", search::SelectAllMatches);
     k.bind("cmd-f", actions::search::FocusSearch);
-    k.bind("cmd-alt-l", search::ToggleSelection);
     k.bind("alt-cmd-f", text_finder::Toggle);
 
     k.group(Some("BufferSearchBar > Editor"));
@@ -232,6 +230,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.group(Some("ProjectSearchBar > Editor"));
     k.bind("tab", search::FocusNextField);
     k.bind("shift-tab", search::FocusPreviousField);
+    k.bind("shift-enter", actions::search::SelectPreviousMatch);
     k.bind("up", search::PreviousHistoryQuery);
     k.bind("down", search::NextHistoryQuery);
 
@@ -261,7 +260,6 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-g", actions::search::SelectNextMatch);
     k.bind("cmd-shift-g", actions::search::SelectPreviousMatch);
     k.bind("cmd-shift-h", search::ToggleReplace);
-    k.bind("cmd-alt-l", search::ToggleSelection);
     k.bind("alt-enter", search::SelectAllMatches);
     k.bind("alt-cmd-c", actions::search::ToggleCaseSensitive);
     k.bind("alt-cmd-w", search::ToggleWholeWord);
@@ -663,6 +661,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.group(Some("GitGraphSearchBar > Editor"));
     k.bind("tab", git_ui::git_graph::FocusNextTabStop);
     k.bind("shift-tab", git_ui::git_graph::FocusPreviousTabStop);
+    k.bind("shift-enter", actions::search::SelectPreviousMatch);
 
     k.group(Some("Picker > Editor"));
     k.bind("cmd-shift-s", picker::ToggleMultiSelect);

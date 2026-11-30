@@ -14,8 +14,8 @@ use actions::menu::SelectNext;
 use actions::menu::SelectPrevious;
 use actions::search::SelectNextMatch;
 use actions::search::SelectPreviousMatch;
-use actions::search::ToggleCaseSensitive;
 use editor::Editor;
+use editor::EditorEvent;
 use editor::actions::Cancel;
 use editor::actions::SelectAll;
 use git::Oid;
@@ -28,7 +28,6 @@ use git::repository::LogSource;
 use git::repository::SearchCommitArgs;
 use git::repository::commit_hash_search_query;
 use git_ui_core::notifications::show_error_toast;
-use gpui::Action as _;
 use gpui::Anchor;
 use gpui::AnyElement;
 use gpui::AnyView;
@@ -105,7 +104,6 @@ use ui::Color;
 use ui::ColumnWidthConfig;
 use ui::CommonAnimationExt as _;
 use ui::ContextMenu;
-use ui::Disableable as _;
 use ui::DynamicSpacing;
 use ui::HeaderResizeInfo;
 use ui::HighlightedLabel;
@@ -133,10 +131,10 @@ use ui::bind_redistributable_columns;
 use ui::h_flex;
 use ui::redistribute_hidden_fractions;
 use ui::redistribute_hidden_widths;
+use ui::rems_from_px;
 use ui::render_redistributable_columns_resize_handles;
 use ui::render_table_header;
 use ui::table_row::TableRow;
-use ui::utils::SearchInputWidth;
 use ui::v_flex;
 use workspace::ItemNavHistory;
 use workspace::ModalView;
@@ -278,10 +276,10 @@ impl QueryState {
     }
 }
 
+/// The find-in-file pill's width on a read-only item.
+const SEARCH_BAR_WIDTH: f32 = 320.;
+
 struct SearchState {
-    /// The search bar is hidden until opened with `cmd-f`.
-    shown: bool,
-    case_sensitive: bool,
     editor: Entity<Editor>,
     state: QueryState,
     matches: IndexSet<Oid, FxBuildHasher>,
@@ -295,6 +293,23 @@ impl SearchState {
             QueryState::Pending(..) | QueryState::Empty => None,
         }
     }
+}
+
+/// The match `enter` (forward) or `shift-enter` steps to from `selected`, wrapping around.
+fn step_match_index(selected: Option<usize>, len: usize, forward: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    Some(match (selected, forward) {
+        (None, _) => 0,
+        (Some(index), true) => (index + 1) % len,
+        (Some(index), false) => index.checked_sub(1).unwrap_or(len - 1),
+    })
+}
+
+/// Whether `enter` on `query` searches for it; the query already searched steps to its next match.
+fn enter_runs_search(query: &str, searched: Option<&str>) -> bool {
+    searched != Some(query)
 }
 
 /// Highlighted prefix of a displayed `sha` when `query` was a commit hash search.
@@ -1095,7 +1110,7 @@ static GIT_GRAPH_RENAME_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitGraph>
     let mut t = gpui::ActionTable::<GitGraph>::default();
     t.add(GitGraph::confirm_search);
     t.add(|this, _: &Cancel, window, cx| {
-        this.hide_search(window, cx);
+        this.dismiss_search(window, cx);
     });
     t
 });
@@ -1354,6 +1369,12 @@ impl GitGraph {
             editor.set_placeholder_text("Search commits…", window, cx);
             editor
         });
+        cx.subscribe(&search_editor, |this, _, event: &EditorEvent, cx| {
+            if matches!(event, EditorEvent::BufferEdited) {
+                this.search_query_edited(cx);
+            }
+        })
+        .detach();
 
         let table_interaction_state = cx.new(|cx| {
             let mut state = TableInteractionState::new(cx);
@@ -1400,8 +1421,6 @@ impl GitGraph {
             focus_handle,
             git_store,
             search_state: SearchState {
-                shown: false,
-                case_sensitive: false,
                 editor: search_editor,
                 matches: IndexSet::default(),
                 selected_index: None,
@@ -1670,7 +1689,7 @@ impl GitGraph {
 
                 let query = is_matched.then(|| self.search_state.confirmed_query()).flatten();
                 let subject_label = if let Some(query) = query {
-                    let highlight_ranges = search_match_ranges(&subject, query, self.search_state.case_sensitive);
+                    let highlight_ranges = search_match_ranges(&subject, query);
                     HighlightedLabel::from_ranges(subject, highlight_ranges)
                         .when(!is_selected, |c| c.color(Color::Muted))
                         .truncate()
@@ -1834,8 +1853,9 @@ impl GitGraph {
 
         self.search_state.matches.clear();
         self.search_state.selected_index = None;
-        self.search_state.editor.update(cx, |editor, _cx| {
+        self.search_state.editor.update(cx, |editor, cx| {
             editor.set_text_style_refinement(TextStyleRefinement::default());
+            cx.notify();
         });
 
         if query.as_str().is_empty() {
@@ -1848,12 +1868,7 @@ impl GitGraph {
         let (request_tx, request_rx) = async_channel::unbounded::<Oid>();
 
         repo.update(cx, |repo, cx| {
-            repo.search_commits(
-                self.data_source(),
-                SearchCommitArgs { query: query.clone(), case_sensitive: self.search_state.case_sensitive },
-                request_tx,
-                cx,
-            );
+            repo.search_commits(self.data_source(), SearchCommitArgs { query: query.clone() }, request_tx, cx);
         });
 
         let search_task = cx.spawn(async move |this, cx| {
@@ -1877,13 +1892,16 @@ impl GitGraph {
 
             this.update(cx, |this, cx| {
                 if this.search_state.matches.is_empty() {
-                    this.search_state.editor.update(cx, |editor, _| {
+                    this.search_state.editor.update(cx, |editor, cx| {
                         editor.set_text_style_refinement(TextStyleRefinement {
                             color: Some(Color::Error.color()),
                             ..Default::default()
                         });
+                        cx.notify();
                     });
                 }
+                // The spinner stops with the search.
+                cx.notify();
             })
             .ok();
         });
@@ -1893,36 +1911,38 @@ impl GitGraph {
         cx.emit(ItemEvent::Edit);
     }
 
+    /// `enter` in the search field: a new query is searched, the searched one steps to its next match.
     fn confirm_search(&mut self, _: &menu::Confirm, _window: &mut Window, cx: &mut Context<Self>) {
-        let query = self.search_state.editor.read(cx).text(cx).into();
-        self.search(query, cx);
+        let query = self.search_state.editor.read(cx).text(cx);
+        if enter_runs_search(&query, self.search_state.confirmed_query()) {
+            self.search(query.into(), cx);
+        } else {
+            self.select_next_match(cx);
+        }
     }
 
-    fn show_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let was_shown = mem::replace(&mut self.search_state.shown, true);
+    fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_state.editor.update(cx, |editor, cx| editor.focus_handle(cx).focus(window, cx));
         self.activate_search_editor_if_focused(window, cx);
-        if !was_shown {
-            let query = self.search_state.editor.read(cx).text(cx).into();
-            self.search(query, cx);
-        }
-        cx.notify();
     }
 
-    /// Hides the search bar and its matches; the query is kept for next time.
-    fn hide_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.search_state.shown {
-            return;
-        }
-        self.search_state.shown = false;
-        self.search_state.matches.clear();
-        self.search_state.selected_index = None;
-        self.search_state.state = QueryState::Empty;
-        self.update_commit_message_search_highlights(cx);
-        if self.search_state.editor.focus_handle(cx).contains_focused(window, cx) {
+    /// `escape`: clears the query (the edit drops its matches), then hands focus back to the graph.
+    fn dismiss_search(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search_state.editor.read(cx).is_empty(cx) {
             window.focus(&self.focus_handle, cx);
+        } else {
+            self.search_state.editor.update(cx, |editor, cx| editor.clear(window, cx));
         }
-        cx.notify();
+    }
+
+    /// The red "no match" query goes back to normal once edited, and an emptied query drops its matches.
+    fn search_query_edited(&mut self, cx: &mut Context<Self>) {
+        self.search_state.editor.update(cx, |editor, _| {
+            editor.set_text_style_refinement(TextStyleRefinement::default());
+        });
+        if self.search_state.editor.read(cx).is_empty(cx) && !matches!(self.search_state.state, QueryState::Empty) {
+            self.search(SharedString::default(), cx);
+        }
     }
 
     fn activate_search_editor_if_focused(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1990,49 +2010,28 @@ impl GitGraph {
 
     fn update_commit_message_search_highlights(&self, cx: &mut Context<Self>) {
         let query = self.search_state.confirmed_query().map(str::to_owned);
-        let case_sensitive = self.search_state.case_sensitive;
         self.commit_details.update(cx, |details, cx| {
-            details.set_search_highlight(query.as_deref(), case_sensitive, cx);
+            details.set_search_highlight(query.as_deref(), cx);
         });
     }
 
     fn select_previous_match(&mut self, cx: &mut Context<Self>) {
-        if self.search_state.matches.is_empty() {
-            return;
-        }
-
-        let mut prev_selection = self.search_state.selected_index.unwrap_or_default();
-
-        if prev_selection == 0 {
-            prev_selection = self.search_state.matches.len() - 1;
-        } else {
-            prev_selection -= 1;
-        }
-
-        let Some(&oid) = self.search_state.matches.get_index(prev_selection) else {
-            return;
-        };
-
-        self.search_state.selected_index = Some(prev_selection);
-        self.select_commit_by_sha(oid, cx);
+        self.step_match(false, cx);
     }
 
     fn select_next_match(&mut self, cx: &mut Context<Self>) {
-        if self.search_state.matches.is_empty() {
-            return;
-        }
+        self.step_match(true, cx);
+    }
 
-        let mut next_selection = self.search_state.selected_index.map_or_default(|index| index + 1);
-
-        if next_selection >= self.search_state.matches.len() {
-            next_selection = 0;
-        }
-
-        let Some(&oid) = self.search_state.matches.get_index(next_selection) else {
+    fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let search = &self.search_state;
+        let Some(index) = step_match_index(search.selected_index, search.matches.len(), forward) else {
             return;
         };
-
-        self.search_state.selected_index = Some(next_selection);
+        let Some(&oid) = search.matches.get_index(index) else {
+            return;
+        };
+        self.search_state.selected_index = Some(index);
         self.select_commit_by_sha(oid, cx);
     }
 
@@ -2298,130 +2297,75 @@ impl GitGraph {
         self.set_context_menu(context_menu, position, None, window, cx);
     }
 
-    /// The search input and match navigation, shown inside the toolbar row
-    /// with the same input width as the buffer search bar.
-    fn render_search_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    /// The always-visible search field: the find-in-file pill's shape and controls, docked in
+    /// the toolbar row. The count and arrows only show while there are matches.
+    fn render_search_bar(&self, cx: &Context<Self>) -> impl IntoElement {
         let color = theme::theme().colors();
         let query_focus_handle = self.search_state.editor.focus_handle(cx).tab_index(1).tab_stop(true);
+        let search = &self.search_state;
+        let has_matches = !search.matches.is_empty();
+        let searching = matches!(&search.state, QueryState::Confirmed((_, task)) if !task.is_ready());
 
         h_flex()
             .key_context("GitGraphSearchBar")
             .tab_index(1)
             .tab_group()
             .tab_stop(false)
-            .min_w_0()
-            .gap_2()
-            .child(
-                h_flex()
-                    .h_8()
-                    .w(SearchInputWidth::calc_width(window.viewport_size().width))
-                    .min_w_32()
-                    .pl_2()
-                    .pr_1()
-                    .gap_1()
-                    .track_focus(&query_focus_handle)
-                    .border_1()
-                    .border_color(color.border_variant)
-                    .rounded_md()
-                    .bg(color.toolbar_background)
-                    .action_table(&cx.entity(), &GIT_GRAPH_RENAME_ACTIONS)
-                    .child(self.search_state.editor.clone())
-                    .child({
-                        let focus_handle = query_focus_handle.clone();
-                        IconButton::new("git-graph-search-case-sensitive", IconName::CaseSensitive)
-                            .shape(ui::IconButtonShape::Square)
-                            .toggle_state(self.search_state.case_sensitive)
-                            .on_click({
-                                let focus_handle = query_focus_handle.clone();
-                                move |_, window, cx| {
-                                    if !focus_handle.is_focused(window) {
-                                        window.focus(&focus_handle, cx);
-                                    }
-                                    window.dispatch_action(ToggleCaseSensitive.boxed_clone(), cx);
-                                }
-                            })
-                            .tooltip(move |_window, cx| {
-                                Tooltip::for_action_in(
-                                    "Match Case Sensitivity",
-                                    &ToggleCaseSensitive,
-                                    &focus_handle,
-                                    cx,
-                                )
-                            })
-                    }),
-            )
-            .child(
-                h_flex()
-                    .flex_none()
-                    .gap_1()
-                    .child({
-                        let focus_handle = self.focus_handle.clone();
-                        IconButton::new("git-graph-search-prev", IconName::ChevronLeft)
-                            .shape(ui::IconButtonShape::Square)
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in("Select Previous Match", &SelectPreviousMatch, &focus_handle, cx)
-                            })
-                            .map(|this| {
-                                if self.search_state.matches.is_empty() {
-                                    this.disabled(true)
-                                } else {
-                                    this.disabled(false).on_click(cx.listener(|this, _, _, cx| {
-                                        this.select_previous_match(cx);
-                                    }))
-                                }
-                            })
-                    })
-                    .child({
-                        let focus_handle = self.focus_handle.clone();
-                        IconButton::new("git-graph-search-next", IconName::ChevronRight)
-                            .shape(ui::IconButtonShape::Square)
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in("Select Next Match", &SelectNextMatch, &focus_handle, cx)
-                            })
-                            .map(|this| {
-                                if self.search_state.matches.is_empty() {
-                                    this.disabled(true)
-                                } else {
-                                    this.disabled(false).on_click(cx.listener(|this, _, _, cx| {
-                                        this.select_next_match(cx);
-                                    }))
-                                }
-                            })
-                    })
+            .flex_none()
+            .h_8()
+            .w(rems_from_px(SEARCH_BAR_WIDTH))
+            .pl_2p5()
+            .pr_1p5()
+            .gap_1()
+            .track_focus(&query_focus_handle)
+            .border_1()
+            .border_color(color.border_variant)
+            .rounded_full()
+            .action_table(&cx.entity(), &GIT_GRAPH_RENAME_ACTIONS)
+            .child(Icon::new(IconName::MagnifyingGlass).size(IconSize::Small).color(Color::Muted))
+            .child(div().flex_1().min_w_0().child(search.editor.clone()))
+            .when(has_matches, |this| {
+                this.child(
+                    Label::new(format!(
+                        "{}/{}",
+                        search.selected_index.map_or(0, |index| index + 1),
+                        search.matches.len()
+                    ))
+                    .size(LabelSize::Small)
+                    .color(Color::Muted),
+                )
+            })
+            .when(searching, |this| {
+                this.child(
+                    Icon::new(IconName::ArrowCircle).color(Color::Muted).size(IconSize::Small).with_rotate_animation(2),
+                )
+            })
+            .when(has_matches, |this| {
+                let prev_focus = query_focus_handle.clone();
+                let next_focus = query_focus_handle.clone();
+                this.child(div().flex_none().h_4().w_px().mx_1().bg(color.border))
                     .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(
-                                Label::new(format!(
-                                    "{}/{}",
-                                    self.search_state.selected_index.map_or(0, |index| index + 1),
-                                    self.search_state.matches.len()
-                                ))
-                                .size(LabelSize::Small)
-                                .when(self.search_state.matches.is_empty(), |this| this.color(Color::Disabled)),
-                            )
-                            .when(
-                                matches!(
-                                    &self.search_state.state,
-                                    QueryState::Confirmed((_, task)) if !task.is_ready()
-                                ),
-                                |this| {
-                                    this.child(
-                                        Icon::new(IconName::ArrowCircle)
-                                            .color(Color::Accent)
-                                            .size(IconSize::Small)
-                                            .with_rotate_animation(2)
-                                            .into_any_element(),
-                                    )
-                                },
-                            ),
-                    ),
-            )
+                        IconButton::new("git-graph-search-prev", IconName::ChevronUp)
+                            .shape(ui::IconButtonShape::Square)
+                            .tooltip(move |_, cx| {
+                                Tooltip::for_action_in("Select Previous Match", &SelectPreviousMatch, &prev_focus, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.select_previous_match(cx))),
+                    )
+                    .child(
+                        IconButton::new("git-graph-search-next", IconName::ChevronDown)
+                            .shape(ui::IconButtonShape::Square)
+                            .tooltip(move |_, cx| {
+                                Tooltip::for_action_in("Select Next Match", &SelectNextMatch, &next_focus, cx)
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.select_next_match(cx))),
+                    )
+            })
     }
 
     /// The row above the graph: the branch filter on the left (repository graph
-    /// only), then the search bar while shown, refresh on the right. A file
-    /// history has neither the filter nor refresh.
+    /// only), the search field and refresh on the right. A file history has
+    /// neither the filter nor refresh.
     fn render_toolbar(&self, is_loading: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let icon_button_size = IconSize::Medium.square(window, cx);
         let focus_handle = self.focus_handle.clone();
@@ -2431,8 +2375,8 @@ impl GitGraph {
             .h_8()
             .gap_2()
             .when(is_repository_graph(&self.log_source), |this| this.child(self.render_branch_filter(cx)))
-            .when(self.search_state.shown, |this| this.child(self.render_search_bar(window, cx)))
             .child(div().flex_1())
+            .child(self.render_search_bar(cx))
             .when(!is_file_history, |this| {
                 this.child(if is_loading {
                     h_flex()
@@ -2457,7 +2401,7 @@ impl GitGraph {
             });
 
         // Same metrics as the pane toolbar (`workspace::Toolbar`), so this row
-        // matches the buffer search bar and diff toolbars.
+        // matches the diff toolbars.
         div()
             .w_full()
             .py(DynamicSpacing::Base06.rems())
@@ -3078,7 +3022,7 @@ static GIT_GRAPH_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitGraph>> = std
     });
     t.add(GitGraph::copy_selected_commit_sha);
     t.add(GitGraph::copy_selected_commit_tag);
-    t.add(|this, _: &FocusSearch, window, cx| this.show_search(window, cx));
+    t.add(|this, _: &FocusSearch, window, cx| this.focus_search(window, cx));
     t.add(GitGraph::refresh);
     t.add(GitGraph::select_first);
     t.add(GitGraph::select_prev);
@@ -3096,23 +3040,17 @@ static GIT_GRAPH_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitGraph>> = std
     t.add(|this, _: &SelectPreviousMatch, _window, cx| {
         this.select_previous_match(cx);
     });
-    t.add(|this, _: &ToggleCaseSensitive, _window, cx| {
-        this.search_state.case_sensitive = !this.search_state.case_sensitive;
-        this.search_state.state.next_state();
-        cx.emit(ItemEvent::Edit);
-        cx.notify();
-    });
     t
 });
 
 static GIT_GRAPH_SEARCH_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitGraph>> = std::sync::LazyLock::new(|| {
     let mut t = gpui::ActionTable::<GitGraph>::default();
     t.add(|this, _: &buffer_search::Deploy, window, cx| {
-        this.show_search(window, cx);
+        this.focus_search(window, cx);
         cx.stop_propagation();
     });
     t.add(|this, _: &buffer_search::Dismiss, window, cx| {
-        this.hide_search(window, cx);
+        this.dismiss_search(window, cx);
         cx.stop_propagation();
     });
     t
@@ -3405,10 +3343,7 @@ impl Render for GitGraph {
             .child(
                 v_flex()
                     .size_full()
-                    // A file history's only control is the search bar.
-                    .when(self.search_state.shown || !matches!(self.log_source, LogSource::Path(_)), |this| {
-                        this.child(self.render_toolbar(is_loading || self.refreshing.is_some(), window, cx))
-                    })
+                    .child(self.render_toolbar(is_loading || self.refreshing.is_some(), window, cx))
                     .child(
                         div()
                             .relative()
@@ -3430,12 +3365,8 @@ impl Render for GitGraph {
 impl EventEmitter<ItemEvent> for GitGraph {}
 
 impl Focusable for GitGraph {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        if self.search_state.shown {
-            self.search_state.editor.read(cx).focus_handle(cx)
-        } else {
-            self.focus_handle.clone()
-        }
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
     }
 }
 
@@ -3532,6 +3463,7 @@ mod tests {
     use super::branch_filter_label;
     use super::commit_graph_repo;
     use super::commit_hash_match_range;
+    use super::enter_runs_search;
     use super::graph_data_source;
     use super::history_reveal_path;
     use super::is_repository_graph;
@@ -3539,6 +3471,27 @@ mod tests {
     use super::loaded_index;
     use super::new_commits_label;
     use super::newest_commit_to_select;
+    use super::step_match_index;
+
+    #[test]
+    fn step_match_index_wraps_both_ways() {
+        assert_eq!(step_match_index(None, 0, true), None);
+        assert_eq!(step_match_index(Some(0), 0, false), None);
+        assert_eq!(step_match_index(None, 3, true), Some(0));
+        assert_eq!(step_match_index(None, 3, false), Some(0));
+        assert_eq!(step_match_index(Some(0), 3, true), Some(1));
+        assert_eq!(step_match_index(Some(2), 3, true), Some(0));
+        assert_eq!(step_match_index(Some(1), 3, false), Some(0));
+        assert_eq!(step_match_index(Some(0), 3, false), Some(2));
+    }
+
+    #[test]
+    fn enter_searches_a_new_query_only() {
+        assert!(enter_runs_search("fix", None));
+        assert!(enter_runs_search("fix", Some("fi")));
+        assert!(enter_runs_search("", None));
+        assert!(!enter_runs_search("fix", Some("fix")));
+    }
 
     #[test]
     fn history_reveal_path_works() {

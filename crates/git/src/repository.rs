@@ -687,7 +687,6 @@ impl LogSource {
 
 pub struct SearchCommitArgs {
     pub query: SharedString,
-    pub case_sensitive: bool,
 }
 
 pub fn commit_hash_search_query(query: &str) -> Option<&str> {
@@ -2623,11 +2622,7 @@ impl GitRepository for RealGitRepository {
 
             if hash_query.is_none() {
                 args.push("--fixed-strings");
-
-                if !search_args.case_sensitive {
-                    args.push("--regexp-ignore-case");
-                }
-
+                args.push("--regexp-ignore-case");
                 args.push("--grep");
                 args.push(search_args.query.as_str());
             }

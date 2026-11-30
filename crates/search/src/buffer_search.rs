@@ -4,40 +4,31 @@ use project::search_history::QueryInsertionBehavior;
 use workspace::searchable;
 mod registrar;
 
-use std::any::TypeId;
 use std::sync::Arc;
 
 use actions::search::FocusSearch;
 use actions::search::SelectNextMatch;
 use actions::search::SelectPreviousMatch;
 use actions::search::ToggleCaseSensitive;
-use editor::DiffStyleControls;
 use editor::Editor;
-use editor::SplittableEditor;
 use editor::scroll::Autoscroll;
 use futures::channel::oneshot;
 use gpui::App;
 use gpui::AppContext as _;
-use gpui::ClickEvent;
 use gpui::Context;
-use gpui::Div;
 use gpui::Entity;
 use gpui::EventEmitter;
 use gpui::FluentBuilder as _;
 use gpui::Focusable;
-use gpui::Hsla;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement;
 use gpui::KeyContext;
 use gpui::ParentElement as _;
 use gpui::Render;
-use gpui::ScrollHandle;
-use gpui::StatefulInteractiveElement as _;
 use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
 use gpui::TaskExt as _;
-use gpui::WeakEntity;
 use gpui::Window;
 use gpui::div;
 use gpui_util::ResultExt as _;
@@ -51,21 +42,12 @@ use registrar::ForDismissed;
 use registrar::SearchActionsRegistrar;
 pub use registrar::register_pane_search_actions;
 use rustc_hash::FxHashMap;
-use ui::BASE_REM_SIZE_IN_PX;
-use ui::ButtonCommon as _;
-use ui::ButtonStyle;
-use ui::Clickable as _;
 use ui::Color;
-use ui::IconButton;
-use ui::IconButtonShape;
 use ui::Label;
 use ui::LabelCommon as _;
 use ui::LabelSize;
-use ui::Toggleable as _;
-use ui::Tooltip;
 use ui::h_flex;
 use ui::rems_from_px;
-use ui::utils::SearchInputWidth;
 use ui::v_flex;
 use util::paths::PathMatcher;
 use workspace::CopyPath;
@@ -77,7 +59,6 @@ use workspace::WorkspaceActions;
 use workspace::item::ItemHandle;
 use workspace::searchable::AnyMatches;
 use workspace::searchable::Direction;
-use workspace::searchable::FilteredSearchRange;
 use workspace::searchable::SearchEvent;
 use workspace::searchable::SearchToken;
 use workspace::searchable::SearchableItemHandle;
@@ -97,13 +78,10 @@ use crate::SearchSource;
 use crate::SelectAllMatches;
 use crate::ToggleRegex;
 use crate::ToggleReplace;
-use crate::ToggleSelection;
-use crate::ToggleWholeWord;
 use crate::buffer_search::registrar::WithResultsOrExternalQuery;
 use crate::highlight_query_as_regex;
 use crate::search_bar::ActionButtonState;
 use crate::search_bar::HistoryNavigationDirection;
-use crate::search_bar::input_base_styles;
 use crate::search_bar::render_local_action_button;
 use crate::search_bar::render_text_input;
 use crate::search_bar::should_navigate_history;
@@ -146,10 +124,6 @@ pub struct BufferSearchBar {
     search_history: SearchHistory,
     search_history_cursor: SearchHistoryCursor,
     replace_enabled: bool,
-    selection_search_enabled: Option<FilteredSearchRange>,
-    scroll_handle: ScrollHandle,
-    splittable_editor: Option<WeakEntity<SplittableEditor>>,
-    _splittable_editor_subscription: Option<Subscription>,
 }
 
 impl EventEmitter<Event> for BufferSearchBar {}
@@ -179,129 +153,62 @@ static BUFFER_SEARCH_BAR_ACTIONS: std::sync::LazyLock<gpui::ActionTable<BufferSe
         t.add_if(replacement, BufferSearchBar::replace_next);
         t.add_if(replacement, BufferSearchBar::replace_all);
         t.add_if(|bar, cx| bar.supported_options(cx).case, BufferSearchBar::toggle_case_sensitive);
-        t.add_if(|bar, cx| bar.supported_options(cx).word, BufferSearchBar::toggle_whole_word);
         t.add_if(|bar, cx| bar.supported_options(cx).regex, BufferSearchBar::toggle_regex);
-        t.add_if(|bar, cx| bar.supported_options(cx).selection, BufferSearchBar::toggle_selection);
         t
     });
 
-fn filter_search_results_input(border_color: Hsla, map: impl FnOnce(Div) -> Div) -> Div {
-    input_base_styles(border_color, map).pl_0().child(
-        h_flex()
-            .mr_2()
-            .px_2()
-            .h_full()
-            .border_r_1()
-            .border_color(theme::theme().colors().border)
-            .bg(theme::theme().colors().text_accent.opacity(0.05))
-            .child(Label::new("Find in Results").color(Color::Muted)),
-    )
-}
-
-/// This element makes all search inputs align as if they were in the same column.
-fn alignment_element() -> Div {
-    div().size_5().flex_none().ml_0p5()
-}
-
 impl Render for BufferSearchBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focus_handle = self.focus_handle(cx);
-        let diff_style_controls =
-            self.splittable_editor.as_ref().and_then(WeakEntity::upgrade).map(DiffStyleControls::new);
         if self.dismissed {
-            return h_flex().pl_0p5().gap_1().children(diff_style_controls).into_any_element();
+            return div().into_any_element();
         }
 
-        let narrow_mode = self.scroll_handle.bounds().size.width / window.rem_size() < 340. / BASE_REM_SIZE_IN_PX;
+        let focus_handle = self.focus_handle(cx);
+        let searchable::SearchOptions { case, regex, replacement, find_in_results, .. } = self.supported_options(cx);
 
-        let searchable::SearchOptions { case, word, regex, replacement, selection, select_all, find_in_results } =
-            self.supported_options(cx);
-
+        let placeholder = if find_in_results { "Find in results" } else { "Find" };
         self.query_editor.update(cx, |query_editor, cx| {
-            if query_editor.placeholder_text(cx).is_none() {
-                query_editor.set_placeholder_text("Search…", window, cx);
+            if query_editor.placeholder_text(cx).as_deref() != Some(placeholder) {
+                query_editor.set_placeholder_text(placeholder, window, cx);
+            }
+        });
+        self.replacement_editor.update(cx, |editor, cx| {
+            if editor.placeholder_text(cx).is_none() {
+                editor.set_placeholder_text("Replace with", window, cx);
             }
         });
 
-        self.replacement_editor.update(cx, |editor, cx| {
-            editor.set_placeholder_text("Replace with…", window, cx);
-        });
-
-        let mut color_override = None;
-        let match_text = self
+        let has_query = !self.query(cx).is_empty();
+        let match_count = self
             .active_searchable_item
             .as_ref()
-            .and_then(|searchable_item| {
-                if self.query(cx).is_empty() {
-                    return None;
-                }
-                let matches_count = self
-                    .searchable_items_with_matches
-                    .get(&searchable_item.downgrade())
-                    .map_or(0, |(matches, _)| matches.len());
-                if let Some(match_ix) = self.active_match_index {
-                    Some(format!("{}/{}", match_ix + 1, matches_count))
-                } else {
-                    color_override = Some(Color::Error); // No matches found
-                    None
-                }
-            })
-            .unwrap_or_else(|| "0/0".to_owned());
-        let should_show_replace_input = self.replace_enabled && replacement;
+            .and_then(|item| self.searchable_items_with_matches.get(&item.downgrade()))
+            .map_or(0, |(matches, _)| matches.len());
+        // A query that finds nothing (or doesn't parse) turns red and shows no count.
+        let no_match = has_query && self.active_match_index.is_none();
+        let match_text = self.active_match_index.map(|match_ix| format!("{}/{match_count}", match_ix + 1));
+
+        let show_replace = self.replace_enabled && replacement;
         let in_replace = self.replacement_editor.focus_handle(cx).is_focused(window);
 
         let theme_colors = theme::theme().colors();
-        let query_border = if self.query_error.is_some() { Color::Error.color() } else { theme_colors.border };
-        let replacement_border = theme_colors.border;
+        // The item's own background with a strong edge: it stays apart from whatever it floats
+        // over, a multibuffer header included, in both appearances.
+        let background = theme_colors.editor_background;
+        let query_focus = self.query_editor.focus_handle(cx);
+        let nav_state = || self.active_match_index.is_none().then_some(ActionButtonState::Disabled);
+        let divider = || div().flex_none().h_4().w_px().mx_1().bg(theme_colors.border);
 
-        let container_width = window.viewport_size().width;
-        let input_width = SearchInputWidth::calc_width(container_width);
-
-        let input_base_styles = |border_color| input_base_styles(border_color, |div| div.w(input_width));
-
-        let input_style = if find_in_results {
-            filter_search_results_input(query_border, |div| div.w(input_width))
-        } else {
-            input_base_styles(query_border)
-        };
-
-        let query_column = input_style
-            .child(div().flex_1().min_w_0().py_1().child(render_text_input(&self.query_editor, color_override, cx)))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .gap_1()
-                    .when(case, |div| {
-                        div.child(SearchOption::CaseSensitive.as_button(
-                            self.search_options,
-                            SearchSource::BufferSearchBar(cx),
-                            focus_handle.clone(),
-                        ))
-                    })
-                    .when(word, |div| {
-                        div.child(SearchOption::WholeWord.as_button(
-                            self.search_options,
-                            SearchSource::BufferSearchBar(cx),
-                            focus_handle.clone(),
-                        ))
-                    })
-                    .when(regex, |div| {
-                        div.child(SearchOption::Regex.as_button(
-                            self.search_options,
-                            SearchSource::BufferSearchBar(cx),
-                            focus_handle.clone(),
-                        ))
-                    }),
-            );
-
-        let mode_column = h_flex()
-            .gap_1()
-            .min_w_64()
+        let search_line = h_flex()
+            .h_8()
+            .pl_1()
+            .pr_1p5()
+            .gap_0p5()
             .when(replacement, |this| {
                 this.child(render_local_action_button(
                     "buffer-search-bar-toggle",
-                    IconName::Replace,
-                    self.replace_enabled.then_some(ActionButtonState::Toggled),
+                    if show_replace { IconName::ChevronDown } else { IconName::ChevronRight },
+                    None,
                     "Toggle Replace",
                     &ToggleReplace,
                     focus_handle.clone(),
@@ -309,96 +216,84 @@ impl Render for BufferSearchBar {
                     Self::toggle_replace,
                 ))
             })
-            .when(selection, |this| {
+            .child(div().flex_1().min_w_0().pl_1p5().child(render_text_input(
+                &self.query_editor,
+                no_match.then_some(Color::Error),
+                background,
+                cx,
+            )))
+            .when(case, |this| {
+                this.child(SearchOption::CaseSensitive.as_button(
+                    self.search_options,
+                    SearchSource::BufferSearchBar(cx),
+                    focus_handle.clone(),
+                ))
+            })
+            .when(regex, |this| {
+                this.child(SearchOption::Regex.as_button(
+                    self.search_options,
+                    SearchSource::BufferSearchBar(cx),
+                    focus_handle.clone(),
+                ))
+            })
+            .when_some(match_text, |this, match_text| {
                 this.child(
-                    IconButton::new("buffer-search-bar-toggle-search-selection-button", IconName::Quote)
-                        .style(ButtonStyle::Subtle)
-                        .shape(IconButtonShape::Square)
-                        .when(self.selection_search_enabled.is_some(), |button| button.style(ButtonStyle::Filled))
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.toggle_selection(&ToggleSelection, window, cx);
-                        }))
-                        .toggle_state(self.selection_search_enabled.is_some())
-                        .tooltip({
-                            let focus_handle = focus_handle.clone();
-                            move |_window, cx| {
-                                Tooltip::for_action_in("Toggle Search Selection", &ToggleSelection, &focus_handle, cx)
-                            }
-                        }),
+                    div().flex_none().px_1().child(Label::new(match_text).size(LabelSize::Small).color(Color::Muted)),
                 )
             })
-            .when(!find_in_results, |el| {
-                let query_focus = self.query_editor.focus_handle(cx);
-                let matches_column =
-                    h_flex()
-                        .pl_2()
-                        .ml_2()
-                        .border_l_1()
-                        .border_color(theme_colors.border_variant)
-                        .child(render_local_action_button(
-                            "buffer-search-nav-button",
-                            IconName::ChevronLeft,
-                            self.active_match_index.is_none().then_some(ActionButtonState::Disabled),
-                            "Select Previous Match",
-                            &SelectPreviousMatch,
-                            query_focus.clone(),
-                            cx,
-                            Self::select_prev_match,
-                        ))
-                        .child(render_local_action_button(
-                            "buffer-search-nav-button",
-                            IconName::ChevronRight,
-                            self.active_match_index.is_none().then_some(ActionButtonState::Disabled),
-                            "Select Next Match",
-                            &SelectNextMatch,
-                            query_focus.clone(),
-                            cx,
-                            Self::select_next_match,
-                        ))
-                        .when(!narrow_mode, |this| {
-                            this.child(div().ml_2().min_w(rems_from_px(40_f32)).child(
-                                Label::new(match_text).size(LabelSize::Small).color(
-                                    if self.active_match_index.is_some() { Color::Default } else { Color::Disabled },
-                                ),
-                            ))
-                        });
+            .child(divider())
+            .child(render_local_action_button(
+                "buffer-search-nav-button",
+                IconName::ChevronUp,
+                nav_state(),
+                "Select Previous Match",
+                &SelectPreviousMatch,
+                query_focus.clone(),
+                cx,
+                Self::select_prev_match,
+            ))
+            .child(render_local_action_button(
+                "buffer-search-nav-button",
+                IconName::ChevronDown,
+                nav_state(),
+                "Select Next Match",
+                &SelectNextMatch,
+                query_focus.clone(),
+                cx,
+                Self::select_next_match,
+            ))
+            .child(render_local_action_button(
+                "buffer-search-close-button",
+                IconName::Close,
+                None,
+                "Close Search",
+                &Dismiss,
+                query_focus,
+                cx,
+                Self::dismiss,
+            ));
 
-                el.when(select_all, |el| {
-                    el.child(render_local_action_button(
-                        "buffer-search-nav-button",
-                        IconName::SelectAll,
-                        Option::default(),
-                        "Select All Matches",
-                        &SelectAllMatches,
-                        query_focus.clone(),
-                        cx,
-                        Self::select_all_matches,
-                    ))
-                })
-                .child(matches_column)
-            });
-
-        let has_diff_style_controls = diff_style_controls.is_some();
-
-        let search_line = h_flex()
-            .w_full()
-            .gap_2()
-            .when_some(diff_style_controls, |el, controls| el.pl_0p5().child(controls))
-            .child(query_column)
-            .child(mode_column);
-
-        let replace_line = should_show_replace_input.then(|| {
-            let replace_column = input_base_styles(replacement_border)
-                .child(div().flex_1().py_1().child(render_text_input(&self.replacement_editor, None, cx)));
+        let replace_line = show_replace.then(|| {
             let focus_handle = self.replacement_editor.read(cx).focus_handle(cx);
-
-            let replace_actions = h_flex()
-                .min_w_64()
-                .gap_1()
+            h_flex()
+                .h_8()
+                // The query row's leading chevron, so both inputs start at the same edge.
+                .pl(rems_from_px(28_f32))
+                .pr_1p5()
+                .gap_0p5()
+                .border_t_1()
+                .border_color(theme_colors.border_variant)
+                .child(div().flex_1().min_w_0().pl_1p5().child(render_text_input(
+                    &self.replacement_editor,
+                    None,
+                    background,
+                    cx,
+                )))
+                .child(divider())
                 .child(render_local_action_button(
                     "buffer-search-replace-button",
                     IconName::ReplaceNext,
-                    Option::default(),
+                    None,
                     "Replace Next Match",
                     &ReplaceNext,
                     focus_handle.clone(),
@@ -408,20 +303,13 @@ impl Render for BufferSearchBar {
                 .child(render_local_action_button(
                     "buffer-search-replace-button",
                     IconName::ReplaceAll,
-                    Option::default(),
+                    None,
                     "Replace All Matches",
                     &ReplaceAll,
                     focus_handle,
                     cx,
                     Self::replace_all,
-                ));
-
-            h_flex()
-                .w_full()
-                .gap_2()
-                .when(has_diff_style_controls, |this| this.child(alignment_element()))
-                .child(replace_column)
-                .child(replace_actions)
+                ))
         });
 
         let mut key_context = KeyContext::new_with_defaults();
@@ -433,13 +321,22 @@ impl Render for BufferSearchBar {
         let query_error_line = self
             .query_error
             .as_ref()
-            .map(|error| Label::new(error).size(LabelSize::Small).color(Color::Error).mt_neg_1().ml_2());
+            .map(|error| div().px_3().pb_1().child(Label::new(error).size(LabelSize::Small).color(Color::Error)));
+
+        let single_row = replace_line.is_none() && query_error_line.is_none();
 
         v_flex()
             .id("buffer_search")
-            .gap_2()
-            .w_full()
-            .track_scroll(&self.scroll_handle)
+            .w(rems_from_px(if replacement { 440_f32 } else { 320_f32 }))
+            // A minimap is the item's right border as far as the pill goes.
+            .mr(self.active_searchable_item.as_ref().map_or(gpui::Pixels::ZERO, |item| item.search_bar_right_inset(cx)))
+            .bg(background)
+            .border_1()
+            .border_color(theme_colors.border_disabled)
+            // A pill while it is one row, a card once it grows.
+            .map(|this| if single_row { this.rounded_full() } else { this.rounded_xl() })
+            .shadow_md()
+            .overflow_hidden()
             .key_context(key_context)
             .action_table(&cx.entity(), &BUFFER_SEARCH_BAR_ACTIONS)
             .child(search_line)
@@ -464,22 +361,10 @@ impl ToolbarItemView for BufferSearchBar {
     ) -> ToolbarItemLocation {
         cx.notify();
         self.active_searchable_item_subscriptions.take();
-        self.splittable_editor = None;
-        self._splittable_editor_subscription = None;
         self.pending_search.take();
 
         if let Some(item) = self.active_searchable_item.take() {
             item.set_select_search_options(None, cx);
-        }
-
-        if let Some(splittable_editor) = item
-            .and_then(|item| item.act_as_type(TypeId::of::<SplittableEditor>(), cx))
-            .and_then(|entity| entity.downcast::<SplittableEditor>().ok())
-        {
-            self._splittable_editor_subscription = Some(cx.observe(&splittable_editor, |_, _, cx| {
-                cx.notify();
-            }));
-            self.splittable_editor = Some(splittable_editor.downgrade());
         }
 
         if let Some(searchable_item_handle) = item.and_then(|item| item.to_searchable_item_handle(cx)) {
@@ -538,13 +423,11 @@ impl ToolbarItemView for BufferSearchBar {
             self.active_searchable_item = Some(searchable_item_handle);
             self.sync_select_search_options(cx);
             drop(self.update_matches(true, false, window, cx));
-            if self.has_diff_style_controls() && self.is_dismissed() {
-                return ToolbarItemLocation::PrimaryLeft;
-            } else if !self.is_dismissed() {
+            if !self.is_dismissed() {
                 if is_project_search {
                     self.dismiss(&Dismiss, window, cx);
                 } else {
-                    return self.deployed_toolbar_location();
+                    return ToolbarItemLocation::Floating;
                 }
             }
         }
@@ -567,21 +450,9 @@ impl BufferSearchBar {
                 this.toggle_case_sensitive(action, window, cx);
             }
         }));
-        registrar.register_handler(ForDeployed(|this, action: &ToggleWholeWord, window, cx| {
-            if this.supported_options(cx).word {
-                this.toggle_whole_word(action, window, cx);
-            }
-        }));
         registrar.register_handler(ForDeployed(|this, action: &ToggleRegex, window, cx| {
             if this.supported_options(cx).regex {
                 this.toggle_regex(action, window, cx);
-            }
-        }));
-        registrar.register_handler(ForDeployed(|this, action: &ToggleSelection, window, cx| {
-            if this.supported_options(cx).selection {
-                this.toggle_selection(action, window, cx);
-            } else {
-                cx.propagate();
             }
         }));
         registrar.register_handler(ForDeployed(|this, action: &ToggleReplace, window, cx| {
@@ -651,13 +522,13 @@ impl BufferSearchBar {
 
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query_editor = cx.new(|cx| {
-            let mut editor = Editor::auto_height(1, 4, window, cx);
+            let mut editor = Editor::single_line(window, cx);
             editor.set_use_autoclose(false);
             editor.set_use_selection_highlight(false);
             editor
         });
         cx.subscribe_in(&query_editor, window, Self::on_query_editor_event).detach();
-        let replacement_editor = cx.new(|cx| Editor::auto_height(1, 4, window, cx));
+        let replacement_editor = cx.new(|cx| Editor::single_line(window, cx));
         cx.subscribe(&replacement_editor, Self::on_replacement_editor_event).detach();
 
         let search_options = SearchOptions::NONE;
@@ -684,10 +555,6 @@ impl BufferSearchBar {
             search_history_cursor: SearchHistoryCursor::default(),
             active_search: None,
             replace_enabled: false,
-            selection_search_enabled: None,
-            scroll_handle: ScrollHandle::new(),
-            splittable_editor: None,
-            _splittable_editor_subscription: None,
         };
         this.adjust_query_regex_language(cx);
         this
@@ -709,23 +576,13 @@ impl BufferSearchBar {
             }
         }
 
-        let has_diff_style_controls = self.has_diff_style_controls();
-
         if let Some(active_editor) = self.active_searchable_item.as_mut() {
-            self.selection_search_enabled = None;
             self.replace_enabled = false;
             active_editor.search_bar_visibility_changed(false, window, cx);
-            active_editor.toggle_filtered_search_ranges(None, window, cx);
             let handle = active_editor.item_focus_handle(cx);
             self.focus(&handle, window, cx);
         }
 
-        if has_diff_style_controls {
-            cx.emit(Event::UpdateLocation);
-            cx.emit(ToolbarItemEvent::ChangeLocation(ToolbarItemLocation::PrimaryLeft));
-            cx.notify();
-            return;
-        }
         cx.emit(Event::UpdateLocation);
         cx.emit(ToolbarItemEvent::ChangeLocation(ToolbarItemLocation::Hidden));
         cx.notify();
@@ -738,17 +595,10 @@ impl BufferSearchBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let filtered_search_range = deploy.selection_search_enabled.then_some(FilteredSearchRange::Default);
         if self.show(window, cx) {
-            if let Some(active_item) = self.active_searchable_item.as_mut() {
-                active_item.toggle_filtered_search_ranges(filtered_search_range, window, cx);
-            }
             self.search_suggested(seed_query_override, window, cx);
             let replace_enabled = deploy.replace_enabled && self.supported_options(cx).replacement;
             self.replace_enabled |= replace_enabled;
-            self.selection_search_enabled = self
-                .selection_search_enabled
-                .or_else(|| deploy.selection_search_enabled.then_some(FilteredSearchRange::Default));
             if deploy.focus {
                 let mut handle = self.query_editor.focus_handle(cx);
                 let mut select_query = true;
@@ -794,21 +644,12 @@ impl BufferSearchBar {
         handle.search_bar_visibility_changed(true, window, cx);
         cx.notify();
         cx.emit(Event::UpdateLocation);
-        cx.emit(ToolbarItemEvent::ChangeLocation(self.deployed_toolbar_location()));
+        cx.emit(ToolbarItemEvent::ChangeLocation(ToolbarItemLocation::Floating));
         true
-    }
-
-    const fn deployed_toolbar_location(&self) -> ToolbarItemLocation {
-        if self.has_diff_style_controls() { ToolbarItemLocation::PrimaryLeft } else { ToolbarItemLocation::Secondary }
     }
 
     fn supported_options(&self, cx: &App) -> searchable::SearchOptions {
         self.active_searchable_item.as_ref().map_or_default(|item| item.supported_options(cx))
-    }
-
-    // The unified/split controls keep a toolbar row even while search is closed.
-    const fn has_diff_style_controls(&self) -> bool {
-        self.splittable_editor.is_some()
     }
 
     // The query editor would otherwise fold itself, so relay the fold-all
@@ -920,12 +761,7 @@ impl BufferSearchBar {
     }
 
     fn use_selection_for_find(&mut self, _: &UseSelectionForFind, window: &mut Window, cx: &mut Context<Self>) {
-        self.deploy(
-            &Deploy { focus: false, replace_enabled: false, selection_search_enabled: false },
-            Some(SeedQuery::Always),
-            window,
-            cx,
-        );
+        self.deploy(&Deploy { focus: false, replace_enabled: false }, Some(SeedQuery::Always), window, cx);
     }
 
     fn focus_editor(&self, _: &FocusEditor, window: &mut Window, cx: &mut Context<Self>) {
@@ -949,19 +785,6 @@ impl BufferSearchBar {
         cx.notify();
     }
 
-    fn set_search_within_selection(
-        &mut self,
-        search_within_selection: Option<FilteredSearchRange>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<oneshot::Receiver<()>> {
-        let active_item = self.active_searchable_item.as_mut()?;
-        self.selection_search_enabled = search_within_selection;
-        active_item.toggle_filtered_search_ranges(self.selection_search_enabled, window, cx);
-        cx.notify();
-        Some(self.update_matches(false, false, window, cx))
-    }
-
     fn set_search_options(&mut self, search_options: SearchOptions, cx: &mut Context<Self>) {
         self.search_options = search_options;
         self.adjust_query_regex_language(cx);
@@ -977,7 +800,7 @@ impl BufferSearchBar {
         self.select_match(Direction::Prev, 1, window, cx);
     }
 
-    fn select_all_matches(&mut self, _: &SelectAllMatches, window: &mut Window, cx: &mut Context<Self>) {
+    fn select_all_matches(&self, _: &SelectAllMatches, window: &mut Window, cx: &mut Context<Self>) {
         if !self.dismissed
             && self.active_match_index.is_some()
             && let Some(searchable_item) = self.active_searchable_item.as_ref()
@@ -1071,18 +894,6 @@ impl BufferSearchBar {
 
     fn toggle_case_sensitive(&mut self, _: &ToggleCaseSensitive, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_search_option(SearchOptions::CASE_SENSITIVE, window, cx);
-    }
-
-    fn toggle_whole_word(&mut self, _: &ToggleWholeWord, window: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_search_option(SearchOptions::WHOLE_WORD, window, cx);
-    }
-
-    fn toggle_selection(&mut self, _: &ToggleSelection, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_search_within_selection(
-            if self.selection_search_enabled.is_some() { None } else { Some(FilteredSearchRange::Default) },
-            window,
-            cx,
-        );
     }
 
     fn toggle_regex(&mut self, _: &ToggleRegex, window: &mut Window, cx: &mut Context<Self>) {

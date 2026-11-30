@@ -117,10 +117,9 @@ struct Palette {
     /// Occurrences of the symbol under the cursor and the matching bracket: weaker than the
     /// selection, stronger than the active line.
     symbol: u32,
-    /// Opacity of the search match fills over the card. Text over them stays readable without
-    /// the runtime contrast fix recolouring it.
+    /// Opacity of the search match fill over the card, where matches sit in undimmed text. Text
+    /// over it stays readable without the runtime contrast fix recolouring it.
     search_match: f32,
-    search_active_match: f32,
     // The text ladder, strongest first: each step is clearly weaker than the one before, in
     // both appearances (measured in APCA, see the tests).
     text: u32,
@@ -167,7 +166,6 @@ const DARK: Palette = Palette {
     selection: shade(DARK3, 50),
     symbol: mix(DARK2, DARK_CARD, 65),
     search_match: 0.3,
-    search_active_match: 0.6,
     text: LIGHT2,
     text_soft: LIGHT0,
     text_muted: shade(LIGHT0, -20),
@@ -206,8 +204,7 @@ const LIGHT: Palette = Palette {
     faint: mix(DARK3, LIGHT_CARD, 35),
     selection: FROST2,
     symbol: mix(LIGHT_HIGHLIGHT, LIGHT_CARD, 65),
-    search_match: 0.67,
-    search_active_match: 0.4,
+    search_match: 0.5,
     text: DARK0,
     text_soft: DARK1,
     text_muted: DARK3,
@@ -236,9 +233,9 @@ const LIGHT: Palette = Palette {
     dim: 35,
 };
 
-/// Search matches sit behind text, so they keep the pastel Nord accents in both appearances.
+/// Search matches keep the pastel Nord yellow in both appearances: translucent behind undimmed
+/// text, solid for the active match, whose text is recoloured at runtime.
 const SEARCH_MATCH: u32 = YELLOW;
-const SEARCH_ACTIVE_MATCH: u32 = RED;
 
 fn theme_colors(p: &Palette) -> ThemeColors {
     let transparent = transparent_black();
@@ -285,7 +282,8 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         tab_inactive_background: color(p.chrome),
         tab_active_background: color(p.card),
         search_match_background: color(SEARCH_MATCH).alpha(p.search_match),
-        search_active_match_background: color(SEARCH_ACTIVE_MATCH).alpha(p.search_active_match),
+        search_active_match_background: color(SEARCH_MATCH),
+        search_match_border: color(p.text_muted),
         panel_background: color(p.chrome),
         panel_focused_border: color(p.cyan),
         panel_indent_guide: indent_guide,
@@ -612,10 +610,9 @@ mod tests {
     fn fills_behind_code_keep_it_readable_and_apart() {
         for p in [&DARK, &LIGHT] {
             let search = mix(SEARCH_MATCH, p.card, (p.search_match * 100.) as u32);
-            let active = mix(SEARCH_ACTIVE_MATCH, p.card, (p.search_active_match * 100.) as u32);
             let selection = mix(p.selection, p.card, 50);
             let active_line = mix(p.border, p.card, 50);
-            for fill in [search, active, selection, p.symbol, p.word_added, p.word_deleted] {
+            for fill in [search, selection, p.symbol, p.word_added, p.word_deleted] {
                 assert!(contrast(p.text_soft, fill) >= MINIMUM_CONTRAST, "{:06x} on {fill:06x}", p.text_soft);
             }
             // Lightness order from the card: active line, symbol, selection.

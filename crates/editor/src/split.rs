@@ -233,6 +233,45 @@ impl DiffStyleControls {
     }
 }
 
+/// Toolbar row holding [`DiffStyleControls`] for any pane item that acts as a [`SplittableEditor`].
+#[derive(Default)]
+pub struct DiffStyleToolbar {
+    splittable_editor: Option<WeakEntity<SplittableEditor>>,
+    _subscription: Option<Subscription>,
+}
+
+impl EventEmitter<workspace::ToolbarItemEvent> for DiffStyleToolbar {}
+
+impl workspace::ToolbarItemView for DiffStyleToolbar {
+    fn set_active_pane_item(
+        &mut self,
+        active_pane_item: Option<&dyn workspace::ItemHandle>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> workspace::ToolbarItemLocation {
+        let splittable_editor = active_pane_item
+            .and_then(|item| item.act_as_type(TypeId::of::<SplittableEditor>(), cx))
+            .and_then(|entity| entity.downcast::<SplittableEditor>().ok());
+        self._subscription = splittable_editor.as_ref().map(|editor| cx.observe(editor, |_, _, cx| cx.notify()));
+        self.splittable_editor = splittable_editor.as_ref().map(Entity::downgrade);
+        cx.notify();
+        if splittable_editor.is_some() {
+            workspace::ToolbarItemLocation::PrimaryLeft
+        } else {
+            workspace::ToolbarItemLocation::Hidden
+        }
+    }
+}
+
+impl Render for DiffStyleToolbar {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        h_flex()
+            .pl_0p5()
+            .gap_1()
+            .children(self.splittable_editor.as_ref().and_then(WeakEntity::upgrade).map(DiffStyleControls::new))
+    }
+}
+
 impl RenderOnce for DiffStyleControls {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl gpui::IntoElement {
         let editor = self.splittable_editor.read(cx);
@@ -294,6 +333,11 @@ pub struct SplittableEditor {
     too_narrow_for_split: bool,
     last_width: Option<Pixels>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// Whether a search on `searched` has to move when `focused` takes focus.
+fn search_retarget(searched: Option<SplitSide>, focused: SplitSide) -> bool {
+    searched.is_some_and(|searched| searched != focused)
 }
 
 struct LhsEditor {
@@ -516,23 +560,13 @@ impl SplittableEditor {
         }));
 
         let lhs_focus_handle = lhs_editor.read(cx).focus_handle(cx);
-        subscriptions.push(cx.on_focus_in(&lhs_focus_handle, window, |this, _window, cx| {
-            if let Some(lhs) = &mut this.lhs
-                && !lhs.was_last_focused
-            {
-                lhs.was_last_focused = true;
-                cx.notify();
-            }
+        subscriptions.push(cx.on_focus_in(&lhs_focus_handle, window, |this, window, cx| {
+            this.side_focused(SplitSide::Left, window, cx);
         }));
 
         let rhs_focus_handle = self.rhs_editor.read(cx).focus_handle(cx);
-        subscriptions.push(cx.on_focus_in(&rhs_focus_handle, window, |this, _window, cx| {
-            if let Some(lhs) = &mut this.lhs
-                && lhs.was_last_focused
-            {
-                lhs.was_last_focused = false;
-                cx.notify();
-            }
+        subscriptions.push(cx.on_focus_in(&rhs_focus_handle, window, |this, window, cx| {
+            this.side_focused(SplitSide::Right, window, cx);
         }));
 
         let rhs_display_map = self.rhs_editor.read(cx).display_map.clone();
@@ -821,6 +855,23 @@ impl SplittableEditor {
         }
     }
 
+    /// An open search follows focus: it moves to the side that was just focused.
+    fn side_focused(&mut self, side: SplitSide, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(lhs) = &mut self.lhs else { return };
+        let left = side == SplitSide::Left;
+        if lhs.was_last_focused == left {
+            return;
+        }
+        lhs.was_last_focused = left;
+        cx.notify();
+        if search_retarget(self.searched_side, side) {
+            self.searched_side = Some(side);
+            let stale = if left { self.rhs_editor.clone() } else { lhs.editor.clone() };
+            stale.update(cx, |editor, cx| editor.clear_matches(window, cx));
+            cx.emit(SearchEvent::MatchesInvalidated);
+        }
+    }
+
     const fn search_token(&self) -> SearchToken {
         SearchToken::new(self.focused_side() as u64)
     }
@@ -1102,6 +1153,10 @@ impl SearchableItem for SplittableEditor {
         });
     }
 
+    fn search_bar_right_inset(&self, cx: &App) -> Pixels {
+        self.rhs_editor.read(cx).search_bar_right_inset(cx)
+    }
+
     fn search_bar_visibility_changed(&mut self, visible: bool, window: &mut Window, cx: &mut Context<Self>) {
         if visible {
             let side = self.focused_side();
@@ -1275,5 +1330,21 @@ impl Render for SplittableEditor {
                 .absolute()
                 .size_full(),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SplitSide;
+    use super::search_retarget;
+
+    #[test]
+    fn search_retargets_only_when_open_on_the_other_side() {
+        assert!(!search_retarget(None, SplitSide::Left));
+        assert!(!search_retarget(None, SplitSide::Right));
+        assert!(!search_retarget(Some(SplitSide::Left), SplitSide::Left));
+        assert!(!search_retarget(Some(SplitSide::Right), SplitSide::Right));
+        assert!(search_retarget(Some(SplitSide::Left), SplitSide::Right));
+        assert!(search_retarget(Some(SplitSide::Right), SplitSide::Left));
     }
 }

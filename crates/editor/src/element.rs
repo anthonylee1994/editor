@@ -525,6 +525,7 @@ impl EditorElement {
         style: &EditorStyle,
         is_row_soft_wrapped: impl Copy + Fn(usize) -> bool,
         bg_segments_per_row: &[Vec<(Range<usize>, Hsla)>],
+        spotlight: Option<Hsla>,
         window: &mut Window,
         cx: &mut App,
     ) -> Vec<LineWithInvisibles> {
@@ -582,6 +583,7 @@ impl EditorElement {
                 &snapshot.mode,
                 is_row_soft_wrapped,
                 bg_segments_per_row,
+                spotlight,
                 window,
                 cx,
             )
@@ -980,13 +982,26 @@ impl EditorElement {
         window.paint_layer(layout.position_map.text_hitbox.bounds, |window| {
             let mut invisible_display_ranges = SmallVec::<[Range<DisplayPoint>; 32]>::new();
             let line_end_overshoot = 0.15 * layout.position_map.line_height;
+            let colors = theme::theme().colors();
+            let active_match_color = colors.search_active_match_background;
+            let match_corner_radius = MATCH_BOX_CORNER_RADIUS * layout.position_map.line_height;
             for (range, color) in &layout.highlighted_ranges {
+                // Search matches are boxes of one shape: the active one filled, and a transparent
+                // highlight (a match in dimmed text) outlined.
+                let (fill, color, corner_radius, inset) = if color.is_transparent() {
+                    (false, colors.search_match_border, match_corner_radius, MATCH_BOX_INSET)
+                } else if *color == active_match_color {
+                    (true, *color, match_corner_radius, MATCH_BOX_INSET)
+                } else {
+                    (true, *color, Pixels::ZERO, Pixels::ZERO)
+                };
                 self.paint_highlighted_range(
                     range.clone(),
-                    true,
-                    *color,
-                    Pixels::ZERO,
+                    fill,
+                    color,
+                    corner_radius,
                     line_end_overshoot,
+                    inset,
                     layout,
                     window,
                 );
@@ -996,15 +1011,23 @@ impl EditorElement {
 
             for (cursor_colors, selections) in &layout.selections {
                 for selection in selections {
-                    self.paint_highlighted_range(
-                        selection.range.clone(),
-                        true,
-                        cursor_colors.selection,
-                        corner_radius,
-                        corner_radius * 2.,
-                        layout,
-                        window,
-                    );
+                    // Activating a match selects it; its own fill already marks it.
+                    let is_active_match = layout
+                        .highlighted_ranges
+                        .iter()
+                        .any(|(range, color)| *color == active_match_color && *range == selection.range);
+                    if !is_active_match {
+                        self.paint_highlighted_range(
+                            selection.range.clone(),
+                            true,
+                            cursor_colors.selection,
+                            corner_radius,
+                            corner_radius * 2.,
+                            Pixels::ZERO,
+                            layout,
+                            window,
+                        );
+                    }
 
                     if !selection.range.is_empty() {
                         invisible_display_ranges.push(selection.range.clone());
@@ -1027,6 +1050,7 @@ impl EditorElement {
                     false,
                     *color,
                     TABSTOP_CORNER_RADIUS * line_height,
+                    Pixels::ZERO,
                     Pixels::ZERO,
                     layout,
                     window,
@@ -1084,6 +1108,7 @@ impl EditorElement {
         color: Hsla,
         corner_radius: Pixels,
         line_end_overshoot: Pixels,
+        vertical_inset: Pixels,
         layout: &EditorLayout,
         window: &mut Window,
     ) {
@@ -1096,7 +1121,7 @@ impl EditorElement {
                 cmp::max(range.start.row(), start_row)..cmp::min(range.end.row().next_row(), end_row)
             };
 
-            let highlighted_range = HighlightedRange {
+            let mut highlighted_range = HighlightedRange {
                 color,
                 line_height: layout.position_map.line_height,
                 corner_radius,
@@ -1144,6 +1169,7 @@ impl EditorElement {
                     .collect(),
             };
 
+            highlighted_range.inset_single_line(vertical_inset);
             highlighted_range.paint(fill, layout.position_map.text_hitbox.bounds, window);
         }
     }
@@ -1386,6 +1412,7 @@ impl Element for EditorElement {
 
                     snapshot = self.editor.update(cx, |editor, cx| {
                         editor.last_bounds = Some(bounds);
+                        editor.minimap_width = minimap_width;
                         editor.gutter_dimensions = gutter_dimensions;
                         editor.set_visible_line_count((bounds.size.height / line_height) as f64, window, cx);
                         editor.set_visible_column_count(f64::from(editor_width / em_advance));
@@ -1750,6 +1777,7 @@ impl Element for EditorElement {
                             &self.style,
                             is_row_soft_wrapped,
                             &bg_segments_per_row,
+                            self.editor.read(cx).spotlights_search_matches().then_some(self.style.text.color),
                             window,
                             cx,
                         )
@@ -2653,6 +2681,7 @@ fn layout_line(
         &snapshot.mode,
         is_row_soft_wrapped,
         &[],
+        None,
         window,
         cx,
     )
@@ -2685,7 +2714,20 @@ pub struct HighlightedRangeLine {
     pub end_x: Pixels,
 }
 
+/// Corner radius of a search match box, as a fraction of the line height.
+pub const MATCH_BOX_CORNER_RADIUS: f32 = 0.2;
+/// How far a search match box stays inside its line, so boxes on neighbouring lines don't touch.
+pub const MATCH_BOX_INSET: Pixels = px(1.);
+
 impl HighlightedRange {
+    /// Shrinks a range that sits on one line by `inset` at the top and bottom.
+    pub fn inset_single_line(&mut self, inset: Pixels) {
+        if self.lines.len() == 1 {
+            self.start_y += inset;
+            self.line_height -= inset * 2.;
+        }
+    }
+
     pub fn paint(&self, fill: bool, bounds: Bounds<Pixels>, window: &mut Window) {
         if self.lines.len() >= 2 && self.lines[0].start_x > self.lines[1].end_x {
             self.paint_lines(self.start_y, &self.lines[0..1], fill, bounds, window);
@@ -2942,6 +2984,32 @@ mod tests {
     fn bg_segments_are_empty_without_highlights_or_selections() {
         let rows = DisplayRow(0)..DisplayRow(3);
         assert!(EditorElement::bg_segments_per_row(rows, &[], [], gpui::black()).is_empty());
+    }
+
+    #[test]
+    fn inset_single_line_leaves_multi_line_ranges_alone() {
+        use gpui::px;
+
+        use super::HighlightedRange;
+        use super::HighlightedRangeLine;
+
+        let range = |lines: usize| HighlightedRange {
+            start_y: px(10.),
+            line_height: px(20.),
+            lines: std::iter::repeat_with(|| HighlightedRangeLine { start_x: px(0.), end_x: px(5.) })
+                .take(lines)
+                .collect(),
+            color: gpui::red(),
+            corner_radius: px(2.),
+        };
+
+        let mut single = range(1);
+        single.inset_single_line(px(1.));
+        assert_eq!((single.start_y, single.line_height), (px(11.), px(18.)));
+
+        let mut multi = range(2);
+        multi.inset_single_line(px(1.));
+        assert_eq!((multi.start_y, multi.line_height), (px(10.), px(20.)));
     }
 
     #[test]

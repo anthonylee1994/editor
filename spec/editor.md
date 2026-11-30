@@ -239,15 +239,54 @@
   at the text. No symbol path anywhere either: multibuffer headers show only
   the file name and its directory, so rendering them never waits on outlines
   or language servers.
-- Search has no button anywhere (no tab bar toggle, no toolbar button, no
-  close (✕) button on the search row): `cmd-f` (or the menu / action) opens
-  or refocuses it and `escape` closes it. Normal files get no extra row:
-  the search row appears only while search is open. Multi-buffer views with
-  their own controls (unified/split, staging) keep a toolbar row, and the
-  search field joins it while open; collapse/expand all files is in the tab
-  bar (see ui-layout.md). The Git History header does the same. Project search's
-  "Find in Results" input starts at the same left edge as the query input
-  above it.
+- Buffer search (editors, terminals, previews, logs) is a floating pill over
+  the top right corner of the pane's item, not a toolbar row: opening it never
+  moves the content, and it may cover the text under it. `cmd-f` (or the menu
+  / action) opens or refocuses it; `escape` or its close button dismisses it.
+  There is no search button in the tab bar or toolbar.
+  - Controls: query, case and regex toggles, match count (only while there
+    are matches), previous / next, close. A query with no match turns red.
+  - No whole-word toggle and no search-in-selection in buffer search; "select
+    all matches" has no button, only its action and key.
+  - On editable items a chevron opens a second row (replace, replace next,
+    replace all) and the pill becomes a card.
+  - The pill has a fixed width (wider on editable items). The inputs are
+    single-line: a long query scrolls sideways. There is no multi-line
+    query; match across lines with a regex (`\n`). The project search
+    query and replace inputs are single-line too.
+  - Terminal search is literal only: query, count, previous / next, close.
+  - While there are matches, the text outside them is dimmed
+    (`ui::utils::SPOTLIGHT_DIM`) so they stand out. Every match is the same
+    rounded box, kept 1px inside its line so boxes on neighbouring lines
+    don't touch: outlined with plain text colour inside (a transparent
+    background highlight is painted as an outline), and solid yellow for the
+    active one (theme.md), which is not also painted as a selection.
+  - "Find in results" dims project search results the same way; the project
+    matches lose their fill while it shows matches.
+  - Project search inputs are pills of the same shape, docked in the toolbar
+    with a quiet border: the query pill holds the query, its options (case,
+    whole word, regex), the match count (only while there are matches) and
+    previous / next; the replace pill holds replace next / all; include and
+    exclude are a pill each. The toggles that add rows (filters, replace)
+    and the filter options sit after the pills in a column of one width, so
+    the pills line up.
+  - `enter` in a search input always means "next match", and focus stays in
+    the input. Project search (which searches as you type) first searches if
+    the inputs changed or found nothing, then reveals the first match, then
+    steps; `shift-enter` steps back. Trade-off: `enter` no longer re-runs an
+    unchanged project search that has matches, and no longer moves focus to
+    the results (`escape` does).
+  - The pill is drawn on the editor background with a strong border, so it
+    stays apart from a multibuffer header under it in both appearances.
+  - In an editor the pill sits left of the minimap, which counts as the
+    item's right border (`SearchableItem::search_bar_right_inset`).
+  - In a split diff the search covers one side: the focused one when the
+    pill opens, and it follows focus after that (clicking into the other
+    side re-runs the query there and clears the first side's matches).
+  - Multi-buffer views keep their toolbar row for their own controls
+    (unified/split via `editor::DiffStyleToolbar`, staging); the pill floats
+    below that row. In project search results the same pill is "Find in
+    results".
 - Block rows (buffer headers, split-diff spacers) never get the current-line
   highlight: the split's left side draws no header of its own, so a cursor in
   a folded file would otherwise leave a stray band beside the header. A

@@ -534,13 +534,9 @@ impl Editor {
             .min()
     }
 
-    pub(crate) fn set_search_within_ranges(&mut self, ranges: &[Range<Anchor>], cx: &mut Context<Self>) {
-        self.highlight_background(
-            HighlightKey::SearchWithinRange,
-            ranges,
-            |_, colors| colors.colors().editor_document_highlight_read_background,
-            cx,
-        );
+    /// Whether text outside the buffer search matches is dimmed so they stand out.
+    pub(crate) fn spotlights_search_matches(&self) -> bool {
+        self.has_background_highlights(HighlightKey::BufferSearchHighlights)
     }
 
     pub fn highlight_background(
@@ -632,7 +628,12 @@ impl Editor {
         theme: &Theme,
     ) -> Vec<(Range<DisplayPoint>, Hsla)> {
         let mut results = Vec::new();
-        for (color_fetcher, ranges) in self.background_highlights.values() {
+        // "Find in results" spotlights its own matches, so the project matches give up their fill.
+        let spotlight = self.spotlights_search_matches();
+        for (key, (color_fetcher, ranges)) in &self.background_highlights {
+            if spotlight && *key == HighlightKey::ProjectSearchView {
+                continue;
+            }
             let start_ix = match ranges.binary_search_by(|probe| {
                 let cmp = probe.end.cmp(&search_range.start, display_snapshot.buffer_snapshot());
                 if cmp.is_gt() { Ordering::Greater } else { Ordering::Less }

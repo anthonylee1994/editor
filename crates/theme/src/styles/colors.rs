@@ -118,6 +118,8 @@ pub struct ThemeColors {
     pub tab_active_background: Hsla,
     pub search_match_background: Hsla,
     pub search_active_match_background: Hsla,
+    /// Outline of a match where the text around the matches is dimmed and needs no fill.
+    pub search_match_border: Hsla,
     pub panel_background: Hsla,
     pub panel_focused_border: Hsla,
     pub panel_indent_guide: Hsla,

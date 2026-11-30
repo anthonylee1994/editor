@@ -27,6 +27,7 @@ use gpui_shared_string::SharedString;
 use gpui_util::ResultExt as _;
 use smallvec::SmallVec;
 use ui::utils::ensure_highlight_contrast;
+use ui::utils::spotlight_highlights;
 
 use super::EditorLayout;
 use super::MINIMAP_BLOCK_HEIGHT;
@@ -87,6 +88,25 @@ fn shape_editor_line(
     }
 }
 
+/// The runs to shape a line fragment starting at byte `start` with: text over a highlight fill
+/// keeps its contrast, and with `spotlight` the highlighted text takes that color while the
+/// rest fades.
+fn line_text_runs<'a>(
+    styles: &'a [TextRun],
+    segments: &[(Range<usize>, Hsla)],
+    start: usize,
+    spotlight: Option<Hsla>,
+) -> Cow<'a, [TextRun]> {
+    let min_contrast = theme::contrast::MINIMUM_CONTRAST;
+    if let Some(color) = spotlight {
+        Cow::Owned(spotlight_highlights(styles, segments, color, min_contrast, start))
+    } else if segments.is_empty() {
+        Cow::Borrowed(styles)
+    } else {
+        Cow::Owned(ensure_highlight_contrast(styles, segments, min_contrast, start))
+    }
+}
+
 impl LineWithInvisibles {
     pub(super) fn from_chunks<'a>(
         chunks: impl Iterator<Item = HighlightedChunk<'a>>,
@@ -96,6 +116,7 @@ impl LineWithInvisibles {
         editor_mode: &EditorMode,
         is_row_soft_wrapped: impl Copy + Fn(usize) -> bool,
         bg_segments_per_row: &[Vec<(Range<usize>, Hsla)>],
+        spotlight: Option<Hsla>,
         window: &mut Window,
         cx: &mut App,
     ) -> Vec<Self> {
@@ -116,7 +137,6 @@ impl LineWithInvisibles {
         let mut row = 0;
         let mut line_exceeded_max_len = false;
         let font_size = text_style.font_size.to_pixels(window.rem_size());
-        let min_contrast = theme::contrast::MINIMUM_CONTRAST;
 
         let ellipsis = SharedString::from("⋯");
 
@@ -140,13 +160,9 @@ impl LineWithInvisibles {
 
                 if !line.is_empty() {
                     let segments = bg_segments_per_row.get(row).map_or(&[][..], |v| &**v);
-                    let text_runs: &[TextRun] = if segments.is_empty() {
-                        &styles
-                    } else {
-                        &ensure_highlight_contrast(&styles, segments, min_contrast, len)
-                    };
+                    let text_runs = line_text_runs(&styles, segments, len, spotlight);
                     let shaped_line =
-                        shape_editor_line(line.as_str().into(), font_size, text_runs, editor_mode, window);
+                        shape_editor_line(line.as_str().into(), font_size, &text_runs, editor_mode, window);
                     width += shaped_line.width;
                     len += shaped_line.len;
 
@@ -225,13 +241,9 @@ impl LineWithInvisibles {
                 for (ix, mut line_chunk) in highlighted_chunk.text.split('\n').enumerate() {
                     if ix > 0 {
                         let segments = bg_segments_per_row.get(row).map_or(&[][..], |v| &**v);
-                        let text_runs = if segments.is_empty() {
-                            &styles
-                        } else {
-                            &ensure_highlight_contrast(&styles, segments, min_contrast, len)
-                        };
+                        let text_runs = line_text_runs(&styles, segments, len, spotlight);
                         let shaped_line =
-                            shape_editor_line(line.as_str().into(), font_size, text_runs, editor_mode, window);
+                            shape_editor_line(line.as_str().into(), font_size, &text_runs, editor_mode, window);
                         width += shaped_line.width;
                         len += shaped_line.len;
 
@@ -856,5 +868,40 @@ impl DiagnosticUnderline {
         if let Some((winner, span)) = visible {
             underlines[winner].paint(span, window);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::borrow::Cow;
+
+    use gpui::TextRun;
+    use gpui::font;
+    use gpui::hsla;
+    use ui::utils::SPOTLIGHT_DIM;
+
+    use super::line_text_runs;
+
+    #[test]
+    fn line_text_runs_spotlights_only_when_asked() {
+        let text = hsla(0., 0., 0.9, 1.);
+        let fill = hsla(0., 0., 0.2, 1.);
+        let styles = [TextRun {
+            len: 6,
+            font: font("Helvetica"),
+            color: text,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        }];
+
+        assert!(matches!(line_text_runs(&styles, &[], 0, None), Cow::Borrowed(_)));
+
+        let colors = |runs: Cow<[TextRun]>| runs.iter().map(|run| (run.len, run.color)).collect::<Vec<_>>();
+        assert_eq!(colors(line_text_runs(&styles, &[(2..4, fill)], 0, None)), [(2, text), (2, text), (2, text)]);
+        let dim = text.opacity(SPOTLIGHT_DIM);
+        let white = hsla(0., 0., 1., 1.);
+        assert_eq!(colors(line_text_runs(&styles, &[(2..4, fill)], 0, Some(white))), [(2, dim), (2, white), (2, dim)]);
+        assert_eq!(colors(line_text_runs(&styles, &[], 0, Some(white))), [(6, dim)]);
     }
 }

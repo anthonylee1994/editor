@@ -110,7 +110,6 @@ pub mod buffer_search {
     pub struct Deploy {
         pub focus: bool,
         pub replace_enabled: bool,
-        pub selection_search_enabled: bool,
     }
     gpui::action!(buffer_search, Deploy);
 
@@ -122,11 +121,11 @@ pub mod buffer_search {
 
     impl Deploy {
         pub const fn find() -> Self {
-            Self { focus: true, replace_enabled: false, selection_search_enabled: false }
+            Self { focus: true, replace_enabled: false }
         }
 
         pub const fn replace() -> Self {
-            Self { focus: true, replace_enabled: true, selection_search_enabled: false }
+            Self { focus: true, replace_enabled: true }
         }
     }
 

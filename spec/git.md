@@ -308,11 +308,11 @@ view) offers:
 
 - A toolbar row sits above the graph (the commit sidebar only describes the
   selected commit, so controls that change what the graph shows live here):
-  the branch filter on the left, then the search bar while shown, the Refresh
-  icon button on the right. It uses the pane toolbar metrics (`ui-layout.md`).
-  A file history has no branch filter and no Refresh button (`cmd-r` still
-  works; pull or refresh from the Git panel or Git History), so its toolbar
-  row only appears while search is open and holds just the search bar.
+  the branch filter on the left (it scopes the graph under it), the search
+  field and then the Refresh icon button on the right. It uses the pane
+  toolbar metrics (`ui-layout.md`). A file history has no branch filter and no
+  Refresh button (`cmd-r` still works; pull or refresh from the Git panel or
+  Git History), so its toolbar row holds just the search field.
 - Branch filter (repository graph only, not file history): "All Branches" by
   default; it opens the branch picker in select mode (local and remote
   branches, "Select a branch…") and limits the graph to that branch's history
@@ -342,14 +342,19 @@ view) offers:
   access) shows the git error toast and the local reload still happens; a
   successful one is silent. Trade-off: the reload waits for the fetch, so
   Refresh is as slow as the network.
-- The search bar is hidden until opened with `cmd-f` (or the menu); there is
-  no Search button. It sits inside the toolbar row next to the branch filter,
-  with the buffer search input width, like the search bar next to the diff
-  controls in the changes panes. `escape` hides it and clears
-  the matches and highlights; the query is kept and searched again on reopen.
-  While hidden, the graph itself takes focus.
-- Search matches the whole commit message (`git log --grep --fixed-strings`)
-  or, for a 7+ character hex query, a commit hash prefix. Every place that
+- The search field is always visible (history is for reading, so search is
+  never a mode to enter): the find-in-file pill's shape, width and controls
+  (`editor.md`), docked at the right of the toolbar row with a quiet border
+  instead of floating. Idle it shows only the placeholder; the match count
+  and previous / next appear while there are matches, and a query with no
+  match turns red. There is no case toggle: search ignores case.
+  - `cmd-f` focuses the field and selects the query. `enter` searches a new
+    query (git runs over the whole history, so not as you type) and steps to
+    the next match of the one already searched; `shift-enter` steps back.
+  - `escape` clears the query, and with it the matches and highlights; on an
+    empty field it hands focus back to the graph. Deleting the query by hand
+    clears them too. The graph, not the field, takes focus when the tab does.
+- Search matches the whole commit message, ignoring case (`git log --grep
+  --fixed-strings --regexp-ignore-case`) or, for a 7+ character hex query, a commit hash prefix. Every place that
   shows the matched text highlights it: the subject column, the detail panel's
   commit message (all occurrences) and, for hash queries, the SHA column.
-  Highlight ranges follow the case-sensitivity toggle.
