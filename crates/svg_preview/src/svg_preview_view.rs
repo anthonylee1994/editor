@@ -2,6 +2,9 @@ use std::mem;
 use std::path::Path;
 use std::sync::Arc;
 
+use actions::DecreaseBufferFontSize;
+use actions::IncreaseBufferFontSize;
+use actions::ResetBufferFontSize;
 use file_icons::FileIcons;
 use gpui::App;
 use gpui::AppContext as _;
@@ -58,6 +61,10 @@ use workspace::notifications::NotifyResultExt as _;
 
 const MIN_ZOOM: u16 = 25;
 const MAX_ZOOM: u16 = 1600;
+// The image sits on a background box: padding inside a 1px border, margin outside it.
+const BOX_PADDING: f32 = 16.;
+const BOX_MARGIN: f32 = 16.;
+const BOX_INSET: Pixels = px(2. * (BOX_PADDING + 1. + BOX_MARGIN));
 
 struct PreviewImage {
     raster: Arc<RenderImage>,
@@ -67,7 +74,9 @@ struct PreviewImage {
 }
 
 fn display_scale(size: Size<Pixels>, viewport: Size<Pixels>, zoom: u16) -> f32 {
-    let fit = (viewport.width / size.width).min(viewport.height / size.height).min(1.);
+    let width = viewport.width - BOX_INSET;
+    let height = viewport.height - BOX_INSET;
+    let fit = (width / size.width).min(height / size.height).min(1.);
     fit * f32::from(zoom) / 100.
 }
 
@@ -122,7 +131,7 @@ impl SvgPreviewView {
         };
         let zoom = self.zoom;
         let viewport = self.viewport;
-        if viewport.width <= px(0.) || viewport.height <= px(0.) {
+        if viewport.width <= BOX_INSET || viewport.height <= BOX_INSET {
             return;
         }
 
@@ -181,6 +190,26 @@ impl SvgPreviewView {
                 .ok();
         })
         .detach();
+    }
+
+    fn set_zoom(&mut self, zoom: u16, window: &Window, cx: &mut Context<Self>) {
+        if zoom != self.zoom && (MIN_ZOOM..=MAX_ZOOM).contains(&zoom) {
+            self.zoom = zoom;
+            self.render_image(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn zoom_in(&mut self, _: &IncreaseBufferFontSize, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_zoom(self.zoom * 2, window, cx);
+    }
+
+    fn zoom_out(&mut self, _: &DecreaseBufferFontSize, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_zoom(self.zoom / 2, window, cx);
+    }
+
+    fn reset_zoom(&mut self, _: &ResetBufferFontSize, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_zoom(100, window, cx);
     }
 
     fn set_current(
@@ -271,16 +300,13 @@ impl Render for SvgPreviewView {
         let canvas_colors = theme_for(self.background).colors();
         let viewport = self.viewport;
         let view = cx.weak_entity();
-        let zoom_button = |id, icon, tooltip, target: u16| {
+        let focus_handle = self.focus_handle.clone();
+        let zoom_button = |id, icon, tooltip, action: &dyn gpui::Action, target: u16| {
             IconButton::new(id, icon)
                 .shape(IconButtonShape::Square)
                 .disabled(!(MIN_ZOOM..=MAX_ZOOM).contains(&target))
-                .tooltip(Tooltip::text(tooltip))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.zoom = target;
-                    this.render_image(window, cx);
-                    cx.notify();
-                }))
+                .tooltip(Tooltip::for_action_title_in(tooltip, action, &focus_handle))
+                .on_click(cx.listener(move |this, _, window, cx| this.set_zoom(target, window, cx)))
         };
         let (background_label, next_background) = match self.background {
             Appearance::Light => ("Light", Appearance::Dark),
@@ -300,9 +326,9 @@ impl Render for SvgPreviewView {
             .bg(colors.editor_background)
             .shadow_md()
             .occlude()
-            .child(zoom_button("zoom-out", IconName::Dash, "Zoom Out", self.zoom / 2))
+            .child(zoom_button("zoom-out", IconName::Dash, "Zoom Out", &DecreaseBufferFontSize, self.zoom / 2))
             .child(Label::new(format!("{}%", self.zoom)).size(LabelSize::Small))
-            .child(zoom_button("zoom-in", IconName::Plus, "Zoom In", self.zoom * 2))
+            .child(zoom_button("zoom-in", IconName::Plus, "Zoom In", &IncreaseBufferFontSize, self.zoom * 2))
             .child(div().flex_none().h_4().w_px().mx_1().bg(colors.border))
             .child(
                 Button::new("svg-background", background_label)
@@ -340,41 +366,63 @@ impl Render for SvgPreviewView {
             })
             .id("SvgPreview")
             .key_context("SvgPreview")
-            .track_focus(&self.focus_handle(cx))
+            .track_focus(&self.focus_handle)
+            .action_table(&cx.entity(), &SVG_PREVIEW_VIEW_ACTIONS)
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(canvas_colors.editor_background)
-            .child(v_flex().id("svg-canvas").size_full().overflow_scroll().text_color(canvas_colors.text).map(
-                |canvas| match &self.current_svg {
+            .bg(colors.editor_background)
+            .child(v_flex().id("svg-canvas").size_full().items_start().overflow_scroll().map(|canvas| {
+                match &self.current_svg {
                     Some(Ok(image)) => {
                         let intrinsic = image.svg.size();
                         let scale = display_scale(intrinsic, viewport, self.zoom);
                         let size = intrinsic.map(|length| length * scale);
                         canvas.child(
-                            img(Arc::clone(&image.raster))
+                            div()
                                 .flex_none()
-                                .ml((viewport.width - size.width).max(px(0.)) / 2.)
-                                .mt((viewport.height - size.height).max(px(0.)) / 2.)
-                                .w(size.width)
-                                .h(size.height)
-                                .with_fallback(|| {
-                                    h_flex()
-                                        .p_4()
-                                        .gap_2()
-                                        .child(Icon::new(IconName::Warning))
-                                        .child("Failed to load SVG image")
-                                        .into_any_element()
-                                }),
+                                .ml((viewport.width - size.width - BOX_INSET).max(px(0.)) / 2.)
+                                .mt((viewport.height - size.height - BOX_INSET).max(px(0.)) / 2.)
+                                .p(px(BOX_MARGIN))
+                                .child(
+                                    div()
+                                        .p(px(BOX_PADDING))
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .bg(canvas_colors.editor_background)
+                                        .text_color(canvas_colors.text)
+                                        .child(
+                                            img(Arc::clone(&image.raster)).w(size.width).h(size.height).with_fallback(
+                                                || {
+                                                    h_flex()
+                                                        .p_4()
+                                                        .gap_2()
+                                                        .child(Icon::new(IconName::Warning))
+                                                        .child("Failed to load SVG image")
+                                                        .into_any_element()
+                                                },
+                                            ),
+                                        ),
+                                ),
                         )
                     }
                     Some(Err(error)) => canvas.child(div().m_auto().p_4().child(error.clone())),
                     None => canvas.child(div().m_auto().p_4().child("No SVG file selected")),
-                },
-            ))
+                }
+            }))
             .child(controls)
     }
 }
+
+static SVG_PREVIEW_VIEW_ACTIONS: std::sync::LazyLock<gpui::ActionTable<SvgPreviewView>> =
+    std::sync::LazyLock::new(|| {
+        let mut t = gpui::ActionTable::<SvgPreviewView>::default();
+        t.add(SvgPreviewView::zoom_in);
+        t.add(SvgPreviewView::zoom_out);
+        t.add(SvgPreviewView::reset_zoom);
+        t
+    });
 
 impl Focusable for SvgPreviewView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -411,12 +459,18 @@ mod tests {
     use gpui::px;
     use gpui::size;
 
+    use super::BOX_INSET;
     use super::display_scale;
     use super::raster_scale;
 
+    // A pane whose area inside the background box inset is 800x600.
+    fn pane() -> gpui::Size<gpui::Pixels> {
+        size(px(800.) + BOX_INSET, px(600.) + BOX_INSET)
+    }
+
     #[test]
     fn zoom_is_relative_to_the_smaller_of_authored_size_and_pane_fit() {
-        let pane = size(px(800.), px(600.));
+        let pane = pane();
         let icon = size(px(16.), px(24.));
         assert_eq!(display_scale(icon, pane, 100), 1.);
         assert_eq!(display_scale(icon, pane, 1600), 16.);
@@ -426,8 +480,16 @@ mod tests {
     }
 
     #[test]
+    fn fitted_drawing_and_its_background_box_fill_the_pane() {
+        let drawing = size(px(1600.), px(400.));
+        let width = drawing.width * display_scale(drawing, pane(), 100);
+        assert_eq!(width + BOX_INSET, pane().width);
+        assert_eq!(BOX_INSET, px(66.));
+    }
+
+    #[test]
     fn raster_detail_follows_icon_zoom_and_limits_large_drawings() {
-        let pane = size(px(800.), px(600.));
+        let pane = pane();
         assert_eq!(raster_scale(size(px(16.), px(24.)), pane, 1600), 16.);
         assert_eq!(raster_scale(size(px(1024.), px(400.)), pane, 1600), 2.);
         assert_eq!(raster_scale(size(px(1.), px(10.)), pane, 25), 1.);

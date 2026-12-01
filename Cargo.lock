@@ -3532,6 +3532,7 @@ dependencies = [
 name = "svg_preview"
 version = "0.1.0"
 dependencies = [
+ "actions",
  "file_icons",
  "gpui",
  "gpui_shared_string",

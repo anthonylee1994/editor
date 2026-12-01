@@ -7,7 +7,8 @@
 - support run http script (shell script is supported) in markdown? or just something like httpie or curl is good enough
 
 # git history
-select multiple revision, merge the file change into one?
+- select multiple revision, merge the file change into one?
 
 # svg
-- bind global zoom keybinding, make background just over the image size
+- preview svg with zoom in/out support?
+- unify all previews?

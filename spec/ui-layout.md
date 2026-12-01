@@ -395,9 +395,12 @@ See `theme.md`.
   `cmd-f`, the menu or the action. Left of Zoom, an eye button opens the Markdown or SVG
   preview of the active file (Option-click opens it in a split),
   shown only for files that have one. The SVG preview keeps the file's own
-  colours. Each preview starts on a light canvas at authored size, scaled down
-  to fit the pane when needed. A floating search-style pill switches between
-  light and dark backgrounds and zooms from 25% to 1600% relative to the fit in the current pane.
+  colours on a bordered background box slightly larger than the image, with a
+  margin to the pane, which keeps the theme background. Each preview starts on a light
+  box at authored size, scaled down so the box fits the pane when needed. A floating
+  search-style pill switches between light and dark backgrounds and zooms from 25% to
+  1600% relative to the fit in the current pane. The global zoom keys (`cmd-=`, `cmd--`,
+  `cmd-0`, buffer font size actions) zoom the focused preview instead.
   The background switch shows its swatch and label on a transparent surface.
   Hovering or pressing it fills a smaller pill with an even inset from the outer border.
   Oversized previews scroll under the pill. Source edits retain both choices.
