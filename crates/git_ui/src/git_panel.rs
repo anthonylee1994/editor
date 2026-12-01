@@ -249,10 +249,6 @@ impl GitListEntry {
         }
     }
 
-    const fn is_selectable(&self) -> bool {
-        matches!(self, GitListEntry::Status(_) | GitListEntry::TreeStatus(_) | GitListEntry::Directory(_))
-    }
-
     const fn repo_path(&self) -> &RepoPath {
         match self {
             GitListEntry::Status(entry) => &entry.repo_path,

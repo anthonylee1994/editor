@@ -8,7 +8,3 @@
 
 # git history
 - select multiple revision, merge the file change into one?
-
-# svg
-- preview svg with zoom in/out support?
-- unify all previews?

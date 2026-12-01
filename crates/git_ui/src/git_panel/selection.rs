@@ -445,10 +445,9 @@ impl GitPanel {
     }
 
     pub(super) fn select_first(&mut self, _: &menu::SelectFirst, _window: &mut Window, cx: &mut Context<Self>) {
-        let is_selectable = |index| self.entries.get(index).is_some_and(GitListEntry::is_selectable);
         let first_entry = match &self.view_mode {
-            GitPanelViewMode::Flat => (0..self.entries.len()).find(|&index| is_selectable(index)),
-            GitPanelViewMode::Tree(state) => state.logical_indices.iter().copied().find(|&index| is_selectable(index)),
+            GitPanelViewMode::Flat => (!self.entries.is_empty()).then_some(0),
+            GitPanelViewMode::Tree(state) => state.logical_indices.first().copied(),
         };
 
         if let Some(first_entry) = first_entry {
@@ -484,49 +483,7 @@ impl GitPanel {
             return;
         }
 
-        let candidate = match &self.view_mode {
-            GitPanelViewMode::Flat => {
-                let mut candidate = new_index;
-                loop {
-                    match self.entries.get(candidate) {
-                        Some(entry) if entry.is_selectable() => break Some(candidate),
-                        Some(_) => {
-                            if candidate == 0 {
-                                break None;
-                            }
-                            candidate -= 1;
-                        }
-                        None => break None,
-                    }
-                }
-            }
-            GitPanelViewMode::Tree(state) => {
-                let mut position = state.logical_indices.iter().position(|&i| i == new_index);
-                loop {
-                    let Some(current) = position else { break None };
-                    let Some(&index) = state.logical_indices.get(current) else {
-                        break None;
-                    };
-                    match self.entries.get(index) {
-                        Some(entry) if entry.is_selectable() => break Some(index),
-                        _ => position = current.checked_sub(1),
-                    }
-                }
-            }
-        };
-
-        if window.modifiers().shift {
-            let target_ix = candidate.unwrap_or(selected_entry);
-            self.apply_range_gesture(selected_entry, target_ix);
-        } else {
-            self.mark_range_gesture = None;
-        }
-        let Some(candidate) = candidate else {
-            return;
-        };
-
-        self.selected_entry = Some(candidate);
-        self.scroll_to_selected_entry(cx);
+        self.move_selection(selected_entry, new_index, window, cx);
     }
 
     pub(super) fn select_next(&mut self, _: &menu::SelectNext, window: &mut Window, cx: &mut Context<Self>) {
@@ -562,63 +519,30 @@ impl GitPanel {
             }
         };
 
-        let candidate = match &self.view_mode {
-            GitPanelViewMode::Flat => {
-                let mut candidate = new_index;
-                loop {
-                    match self.entries.get(candidate) {
-                        Some(entry) if entry.is_selectable() => break Some(candidate),
-                        Some(_) => candidate += 1,
-                        None => break None,
-                    }
-                }
-            }
-            GitPanelViewMode::Tree(state) => {
-                let mut position = state.logical_indices.iter().position(|&i| i == new_index);
-                loop {
-                    let Some(current) = position else { break None };
-                    let Some(&index) = state.logical_indices.get(current) else {
-                        break None;
-                    };
-                    match self.entries.get(index) {
-                        Some(entry) if entry.is_selectable() => break Some(index),
-                        _ => position = Some(current + 1),
-                    }
-                }
-            }
-        };
+        self.move_selection(selected_entry, new_index, window, cx);
+    }
 
+    fn move_selection(&mut self, from: usize, to: usize, window: &Window, cx: &mut Context<Self>) {
+        if to >= self.entries.len() {
+            return;
+        }
         if window.modifiers().shift {
-            let target_ix = candidate.unwrap_or(selected_entry);
-            self.apply_range_gesture(selected_entry, target_ix);
+            self.apply_range_gesture(from, to);
         } else {
             self.mark_range_gesture = None;
         }
-        let Some(candidate) = candidate else {
-            return;
-        };
-
-        self.selected_entry = Some(candidate);
+        self.selected_entry = Some(to);
         self.scroll_to_selected_entry(cx);
     }
 
     pub(super) fn select_last(&mut self, _: &menu::SelectLast, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.entries.last().is_some() {
-            self.mark_range_gesture = None;
-            self.selected_entry = Some(self.entries.len() - 1);
-        }
-
         let last_entry = match &self.view_mode {
-            GitPanelViewMode::Flat => self.entries.iter().rposition(GitListEntry::is_selectable),
-            GitPanelViewMode::Tree(state) => state
-                .logical_indices
-                .iter()
-                .rev()
-                .copied()
-                .find(|&index| self.entries.get(index).is_some_and(GitListEntry::is_selectable)),
+            GitPanelViewMode::Flat => self.entries.len().checked_sub(1),
+            GitPanelViewMode::Tree(state) => state.logical_indices.last().copied(),
         };
 
         if let Some(last_entry) = last_entry {
+            self.mark_range_gesture = None;
             self.selected_entry = Some(last_entry);
             self.scroll_to_selected_entry(cx);
         }
