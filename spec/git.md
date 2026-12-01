@@ -19,6 +19,11 @@ repository's `$PATH`; if none is found, the repository is not opened.
   the user's own config, so hooks, credential helpers, `core.sshCommand` and
   external diff tools all apply. Only `core.fsmonitor` and
   `log.showSignature` are forced off.
+- The git panel offers Trust Directory only when `git rev-parse` fails with
+  git's `--add safe.directory` hint (kept in every version and translation).
+  Any other failure, or a repository that can't be opened, shows "Failed to
+  open the repository" with the error. A failed Trust Directory shows a toast;
+  a successful one is picked up by the global git config watcher.
 - Remote commands (push/pull/fetch) run with
   `GIT_SSH_COMMAND="ssh -o ControlPersist=no"`, so they never leave an ssh
   master running after the app quits. An existing master is still reused.

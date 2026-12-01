@@ -71,6 +71,7 @@ use git::repository::CreateWorktreeTarget;
 use git::repository::DiffStatType;
 use git::repository::DiffType;
 use git::repository::FetchOptions;
+use git::repository::GitAccess;
 use git::repository::GitCommitTemplate;
 use git::repository::GitRepository;
 use git::repository::LogOrder;
@@ -258,21 +259,6 @@ enum DiffKind {
     Staged,
     Uncommitted,
     SinceOid(Option<Oid>),
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum GitAccess {
-    /// Either:
-    /// - the user owns `.git`
-    /// - the user doesn't own `.git`, but has both of:
-    ///   - OS-level read permissions
-    ///   - the directory is marked as safe (git config safe.directory)
-    Yes,
-
-    /// The user is not the owner of `.git`, and one of the following is true:
-    /// - the directory is not marked as safe (git config safe.directory)
-    /// - the user does not have OS-level read permissions to `.git`
-    No,
 }
 
 struct GitStoreState {
@@ -3177,12 +3163,12 @@ impl Repository {
         ids
     }
 
-    pub fn access(&mut self, _cx: &App) -> oneshot::Receiver<GitAccess> {
-        self.send_job(None, move |git_repo, _cx| async move {
-            match git_repo.backend.check_access().await {
-                Ok(()) => GitAccess::Yes,
-                Err(_) => GitAccess::No,
-            }
+    /// Fails when the repository can't be opened or git fails for a reason other than ownership.
+    pub fn access(&self, cx: &App) -> Task<Result<GitAccess>> {
+        let repository_state = self.repository_state.clone();
+        cx.background_spawn(async move {
+            let RepositoryState { backend, .. } = repository_state.await.map_err(|err| anyhow::anyhow!(err))?;
+            backend.check_access().await
         })
     }
 }

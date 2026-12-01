@@ -24,6 +24,7 @@ use git::UnstageAll;
 use git::ViewFile;
 use git::ViewStash;
 use git::commit::ParsedCommitMessage;
+use git::repository::GitAccess;
 use git::repository::RebaseAction;
 use git::status::DiffStat;
 use git::status::StageStatus;
@@ -63,7 +64,6 @@ use gpui::uniform_list;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::File;
-use project::git_store::GitAccess;
 use project::git_store::Repository;
 use smallvec::SmallVec;
 use time::OffsetDateTime;
@@ -657,7 +657,7 @@ impl GitPanel {
     }
 
     fn render_changes_header(&self, _window: &mut Window, cx: &Context<Self>) -> Option<impl IntoElement> {
-        if matches!(self.git_access, Some(GitAccess::No)) {
+        if matches!(self.git_access, Some(Ok(GitAccess::No) | Err(_))) {
             return None;
         }
 
@@ -1034,8 +1034,9 @@ impl GitPanel {
     }
 
     fn render_empty_state(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match (self.git_access, &self.active_repository) {
-            (Some(GitAccess::No), Some(repository)) => self.render_unsafe_repo_ui(repository, cx),
+        let content = match (&self.git_access, &self.active_repository) {
+            (Some(Ok(GitAccess::No)), Some(repository)) => self.render_unsafe_repo_ui(repository, cx),
+            (Some(Err(error)), Some(_)) => Self::render_repository_error_ui(error),
             (_, None) => self.render_uninitialized_ui(cx),
             (_, Some(_)) => self.render_no_changes_ui(cx),
         };
@@ -1063,6 +1064,15 @@ impl GitPanel {
                         }),
                 )
             })
+            .into_any_element()
+    }
+
+    fn render_repository_error_ui(error: &SharedString) -> AnyElement {
+        v_flex()
+            .px_4()
+            .gap_1()
+            .child(Label::new("Failed to open the repository").color(Color::Muted))
+            .child(Label::new(error.clone()).size(LabelSize::Small).color(Color::Muted))
             .into_any_element()
     }
 

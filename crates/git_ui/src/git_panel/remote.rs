@@ -475,12 +475,23 @@ impl GitPanel {
 
         let path = active_repository.update(cx, |repository, _cx| repository.snapshot().work_directory_abs_path);
 
-        if let Some(path_str) = path.to_str() {
-            let path_arg = String::from(path_str);
-            let args = vec![String::from("--global"), String::from("--add"), String::from("safe.directory"), path_arg];
-
-            self.project.read(cx).git_config(path, args, cx).detach_and_log_err(cx);
-        }
+        let Some(path_str) = path.to_str() else {
+            return;
+        };
+        let args = vec![
+            String::from("--global"),
+            String::from("--add"),
+            String::from("safe.directory"),
+            String::from(path_str),
+        ];
+        let git_config = self.project.read(cx).git_config(path, args, cx);
+        // On success the global git config watcher rescans the repositories.
+        cx.spawn(async move |git_panel, cx| {
+            if let Err(error) = git_config.await {
+                git_panel.update(cx, |git_panel, cx| git_panel.show_error_toast("config", error, cx)).ok();
+            }
+        })
+        .detach();
     }
 
     pub(super) fn can_push_and_pull(&self, cx: &App) -> bool {

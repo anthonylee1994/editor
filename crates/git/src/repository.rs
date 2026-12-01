@@ -759,8 +759,8 @@ pub trait GitRepository: Send + Sync {
 
     fn stash_entries(&self) -> BoxFuture<'static, Result<GitStash>>;
 
-    fn check_access(&self) -> BoxFuture<'_, Result<()>> {
-        async move { Ok(()) }.boxed()
+    fn check_access(&self) -> BoxFuture<'_, Result<GitAccess>> {
+        async move { Ok(GitAccess::Yes) }.boxed()
     }
 
     fn branches(&self) -> BoxFuture<'_, Result<BranchesScanResult>>;
@@ -1535,12 +1535,19 @@ impl GitRepository for RealGitRepository {
         })
     }
 
-    fn check_access(&self) -> BoxFuture<'_, Result<()>> {
+    fn check_access(&self) -> BoxFuture<'_, Result<GitAccess>> {
         let git = self.git_binary_in_worktree();
         self.executor
             .spawn(async move {
-                git?.run(&["rev-parse"]).await?;
-                Ok(())
+                let output = git?.build_command(&["rev-parse"]).output().await?;
+                if output.status.success() {
+                    return Ok(GitAccess::Yes);
+                }
+                access_from_failed_rev_parse(GitBinaryCommandError {
+                    stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+                    stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+                    status: output.status,
+                })
             })
             .boxed()
     }
@@ -3054,14 +3061,32 @@ fn parse_numstat(output: &str) -> GitDiffStat {
     GitDiffStat { entries: entries.into() }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitAccess {
+    Yes,
+    /// Git refuses the repository: `.git` belongs to another user and the directory isn't in
+    /// `safe.directory`.
+    No,
+}
+
+/// Git translates the ownership message, but every version and translation keeps the
+/// `safe.directory` hint. Any other failure is a real error.
+fn access_from_failed_rev_parse(error: GitBinaryCommandError) -> Result<GitAccess> {
+    if error.stderr.contains("--add safe.directory") { Ok(GitAccess::No) } else { Err(anyhow::Error::from(error)) }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
     use std::path::PathBuf;
+    use std::process::ExitStatus;
 
+    use super::GitAccess;
     use super::GitBinary;
+    use super::GitBinaryCommandError;
     use super::PULL_ARGS;
     use super::RebaseAction;
+    use super::access_from_failed_rev_parse;
 
     fn command_args(args: &[&str]) -> Vec<String> {
         let git = GitBinary::new(PathBuf::from("git"), PathBuf::from("/repo"));
@@ -3089,6 +3114,36 @@ mod tests {
         let args = command_args(&["diff", "HEAD"]);
         assert!(!args.iter().any(|arg| arg == "--no-ext-diff"));
         assert_eq!(args[args.len() - 2..], ["diff", "HEAD"]);
+    }
+
+    #[test]
+    fn failed_rev_parse_is_no_access_only_with_safe_directory_hint() {
+        let access = |stderr: &str| {
+            access_from_failed_rev_parse(GitBinaryCommandError {
+                stdout: String::new(),
+                stderr: stderr.to_owned(),
+                status: ExitStatus::default(),
+            })
+            .map_err(|error| error.to_string())
+        };
+        assert_eq!(
+            access(
+                "fatal : propriétaire douteux détecté dans le dépôt à '/repo'\n\tgit config --global --add \
+                 safe.directory /repo\n"
+            ),
+            Ok(GitAccess::No)
+        );
+        assert_eq!(
+            access(
+                "fatal: unsafe repository ('/repo' is owned by someone else)\n\tgit config --global --add \
+                 safe.directory /repo\n"
+            ),
+            Ok(GitAccess::No)
+        );
+        assert_eq!(
+            access("fatal: not a git repository: '/home/user/safe.directory/.git'\n"),
+            Err("Git command failed:\nfatal: not a git repository: '/home/user/safe.directory/.git'\n\n".to_owned())
+        );
     }
 
     #[test]

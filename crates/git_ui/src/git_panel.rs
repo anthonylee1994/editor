@@ -14,13 +14,13 @@ use editor::actions::Copy;
 use editor::actions::Cut;
 use editor::actions::Paste;
 use file_icons::FileIcons;
-use futures::channel::oneshot::Canceled;
 use git::Amend;
 use git::Commit;
 use git::RepoPath;
 use git::ToggleCommitEditor;
 use git::ToggleFillCommitEditor;
 use git::ViewFile;
+use git::repository::GitAccess;
 use git::repository::GitCommitTemplate;
 use git::repository::LogSource;
 use git::stash::GitStash;
@@ -48,7 +48,6 @@ use gpui::PromptLevel;
 use gpui::Styled as _;
 use gpui::Subscription;
 use gpui::Task;
-use gpui::TaskExt as _;
 use gpui::TextStyle;
 use gpui::UniformListScrollHandle;
 use gpui::WeakEntity;
@@ -62,7 +61,6 @@ use language::Buffer;
 use multi_buffer::ExcerptBoundaryInfo;
 use multi_buffer::MultiBuffer;
 use project::Project;
-use project::git_store::GitAccess;
 use project::git_store::GitStoreEvent;
 use project::git_store::Repository;
 use project::git_store::RepositoryEvent;
@@ -588,7 +586,8 @@ pub struct GitPanel {
     bulk_staging: Option<BulkStaging>,
     stash_entries: GitStash,
     _commit_message_buffer_subscription: Option<Subscription>,
-    git_access: Option<GitAccess>,
+    git_access: Option<Result<GitAccess, SharedString>>,
+    git_access_task: Option<Task<()>>,
     commit_menu_handle: PopoverMenuHandle<ContextMenu>,
     changes_actions_menu_handle: PopoverMenuHandle<ContextMenu>,
     remote_action_menu_handle: PopoverMenuHandle<ContextMenu>,
@@ -706,7 +705,7 @@ impl GitPanel {
                     this.schedule_update(window, cx);
                 }
                 GitStoreEvent::GlobalConfigurationUpdated => {
-                    this.git_access = None;
+                    this.reset_git_access();
                     this.schedule_update(window, cx);
                 }
                 GitStoreEvent::IndexWriteError(error) => {
@@ -770,6 +769,7 @@ impl GitPanel {
                 stash_entries: GitStash::default(),
                 _commit_message_buffer_subscription: None,
                 git_access: None,
+                git_access_task: None,
                 commit_menu_handle: PopoverMenuHandle::default(),
                 changes_actions_menu_handle: PopoverMenuHandle::default(),
                 remote_action_menu_handle: PopoverMenuHandle::default(),
@@ -1083,7 +1083,7 @@ impl GitPanel {
                 // restores the pre-amend draft into that repository's buffer.
                 self.set_amend_pending(false, cx);
             }
-            self.git_access = None;
+            self.reset_git_access();
         }
         self.active_repository = new_active_repository;
         self.reopen_commit_buffer(window, cx);
@@ -1099,6 +1099,11 @@ impl GitPanel {
         });
     }
 
+    fn reset_git_access(&mut self) {
+        self.git_access = None;
+        self.git_access_task = None;
+    }
+
     fn update_visible_entries(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selected_change = self.selected_entry.and_then(|index| {
             let entry = self.entries.get(index)?.status_entry()?;
@@ -1110,7 +1115,7 @@ impl GitPanel {
         let active_repository = self.project.read(cx).active_repository(cx);
         if active_repository != self.active_repository {
             self.active_repository = active_repository;
-            self.git_access = None;
+            self.reset_git_access();
             self.clear_marks();
         }
         self.entries.clear();
@@ -1135,30 +1140,18 @@ impl GitPanel {
         let is_tree_view = matches!(self.view_mode, GitPanelViewMode::Tree(_));
 
         if let Some(active_repo) = self.active_repository.as_ref()
-            && self.git_access.is_none()
+            && self.git_access_task.is_none()
         {
-            let access = active_repo.update(cx, |active_repo, cx| active_repo.access(cx));
-
-            cx.spawn_in(window, async move |git_panel, cx| {
-                // When the user does not own the `.git` folder, the
-                // `GitStore.spawn_local_git_worker` will fail to create the
-                // receiver for Git jobs, so this access check will be
-                // cancelled.
-                //
-                // We assume `GitAccess::No` on cancellation. I believe this is
-                // imprecise, other failures could also cause cancellation, but
-                // the consequence is just showing the "unsafe repo" UI, which
-                // seems acceptable for this edge case.
-                let access = match access.await {
-                    Ok(access) => access,
-                    Err(Canceled) => GitAccess::No,
-                };
-
-                git_panel.update(cx, |this, _cx| {
-                    this.git_access = Some(access);
-                })
-            })
-            .detach_and_log_err(cx);
+            let access = active_repo.read(cx).access(cx);
+            self.git_access_task = Some(cx.spawn(async move |git_panel, cx| {
+                let access = access.await.map_err(|error| SharedString::from(format!("{error:#}").trim().to_owned()));
+                git_panel
+                    .update(cx, |git_panel, cx| {
+                        git_panel.git_access = Some(access);
+                        cx.notify();
+                    })
+                    .ok();
+            }));
         }
 
         let mut changed_entries = Vec::new();
