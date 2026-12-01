@@ -17,7 +17,6 @@ use editor::actions::GoToHunk;
 use editor::actions::GoToPreviousHunk;
 use git::Commit;
 use git::RepoPath;
-use git::Restore;
 use git::StageAndNext;
 use git::StageFile;
 use git::ToggleStaged;
@@ -42,6 +41,7 @@ use gpui::Subscription;
 use gpui::Task;
 use gpui::WeakEntity;
 use gpui::Window;
+use gpui::rems;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::Buffer;
@@ -69,7 +69,6 @@ use ui::IconSize;
 use ui::Tooltip;
 use ui::h_flex;
 use ui::h_group_sm;
-use ui::rems_from_px;
 use util::paths::PathExt as _;
 use workspace::Item;
 use workspace::ItemHandle;
@@ -85,7 +84,6 @@ use workspace::searchable::Direction;
 use workspace::searchable::SearchableItemHandle;
 
 use crate::file_list::GitStatusEntry;
-use crate::git_status_icon;
 
 pub(crate) struct SoloDiffView {
     repository: Entity<Repository>,
@@ -328,7 +326,6 @@ impl SoloDiffView {
         SoloDiffButtonStates {
             stage,
             unstage,
-            restore: stage || unstage,
             prev_next,
             selection,
             stage_file: stage_status.has_unstaged(),
@@ -523,12 +520,12 @@ impl Render for SoloDiffStyleToolbar {
             return Empty.into_any_element();
         };
 
-        let (editor_entity, showing_full_file, status) = {
+        let (editor_entity, showing_full_file, diff_stat) = {
             let solo_diff = solo_diff.read(cx);
             (
                 solo_diff.editor.clone(),
                 solo_diff.showing_full_file,
-                solo_diff.repository.read(cx).status_for_path(&solo_diff.repo_path).map(|entry| entry.status),
+                solo_diff.repository.read(cx).status_for_path(&solo_diff.repo_path).and_then(|entry| entry.diff_stat),
             )
         };
 
@@ -538,9 +535,11 @@ impl Render for SoloDiffStyleToolbar {
             (IconName::ChevronUpDown, "Show Full File")
         };
 
+        // Same order as `editor::DiffStyleToolbar` so the controls line up across diff views.
         h_flex()
             .pl_0p5()
             .gap_1()
+            .child(DiffStyleControls::new(editor_entity))
             .child(
                 IconButton::new("solo-diff-toggle-excerpts", expand_icon)
                     .icon_size(IconSize::Small)
@@ -549,9 +548,13 @@ impl Render for SoloDiffStyleToolbar {
                         this.toggle_showing_full_file(cx);
                     })),
             )
-            .child(DiffStyleControls::new(editor_entity))
-            .child(Divider::vertical().mr_1())
-            .when_some(status, |this, status| this.child(git_status_icon(status)))
+            .when_some(diff_stat, |this, stat| {
+                this.child(h_flex().pl_2().child(DiffStat::new(
+                    "solo-diff-stat",
+                    stat.added as usize,
+                    stat.deleted as usize,
+                )))
+            })
             .into_any_element()
     }
 }
@@ -608,7 +611,6 @@ impl ToolbarItemView for SoloDiffGitToolbar {
 struct SoloDiffButtonStates {
     stage: bool,
     unstage: bool,
-    restore: bool,
     prev_next: bool,
     selection: bool,
     stage_file: bool,
@@ -624,8 +626,6 @@ impl Render for SoloDiffGitToolbar {
         let focus_handle = solo_diff.focus_handle(cx);
         let solo_diff = solo_diff.read(cx);
         let button_states = solo_diff.button_states(cx);
-        let status_entry = solo_diff.repository.read(cx).status_for_path(&solo_diff.repo_path);
-        let diff_stat = status_entry.and_then(|entry| entry.diff_stat);
 
         h_flex()
             .my_neg_1()
@@ -633,8 +633,6 @@ impl Render for SoloDiffGitToolbar {
             .gap_1p5()
             .flex_wrap()
             .justify_between()
-            .children(diff_stat.map(|stat| DiffStat::new("solo-diff-stat", stat.added as usize, stat.deleted as usize)))
-            .child(Divider::vertical().ml_1())
             .child(
                 h_group_sm()
                     .child(
@@ -696,28 +694,21 @@ impl Render for SoloDiffGitToolbar {
                                     this.dispatch_action(&UnstageAndNext, window, cx);
                                 })),
                         )
-                    })
-                    .child(
-                        Button::new("restore", "Restore")
-                            .tooltip(Tooltip::for_action_title_in("Restore selected hunk", &Restore, &focus_handle))
-                            .disabled(!button_states.restore)
-                            .on_click(cx.listener(|this, _, window, cx| this.dispatch_action(&Restore, window, cx))),
-                    ),
+                    }),
             )
             .child(Divider::vertical())
-            .child(h_group_sm().child(if button_states.stage_file {
+            .child(if button_states.unstage_file && !button_states.stage_file {
+                Button::new("unstage-file", "Unstage All")
+                    .width(rems(5.))
+                    .tooltip(Tooltip::for_action_title_in("Unstage All", &UnstageFile, &focus_handle))
+                    .on_click(cx.listener(|this, _, window, cx| this.unstage_file(window, cx)))
+            } else {
                 Button::new("stage-file", "Stage All")
-                    .width(rems_from_px(80_f32))
+                    .width(rems(5.))
                     .disabled(!button_states.stage_file)
                     .tooltip(Tooltip::for_action_title_in("Stage All", &StageFile, &focus_handle))
                     .on_click(cx.listener(|this, _, window, cx| this.stage_file(window, cx)))
-            } else {
-                Button::new("unstage-file", "Unstage All")
-                    .width(rems_from_px(80_f32))
-                    .disabled(!button_states.unstage_file)
-                    .tooltip(Tooltip::for_action_title_in("Unstage All", &UnstageFile, &focus_handle))
-                    .on_click(cx.listener(|this, _, window, cx| this.unstage_file(window, cx)))
-            }))
+            })
             .child(Divider::vertical())
             .child(
                 Button::new("commit", "Commit")

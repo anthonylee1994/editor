@@ -327,7 +327,10 @@
     line counts), the right holds what can be done with it (hunk navigation,
     staging, commit; each view's own toolbar item). The stat sits with the
     view controls so the left reads the same in every diff view and the
-    right is only actions.
+    right is only actions. The single-file diff follows it with its own
+    item (unified/split, the full-file toggle, then +/-; no file count) and
+    the same right side as the project diff; per-hunk restore lives on the
+    hunk controls only.
   - A read-only view can dock the pill (`SearchableItem::search_bar_docked`,
     used by the commit view): it is always shown, at the head of the
     toolbar's right group, flat with a quiet border and a search icon, like
