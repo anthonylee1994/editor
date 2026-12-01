@@ -312,6 +312,36 @@ mod tests {
     use super::pytest_target;
     use crate::python::python_tasks;
 
+    /// The string contents the injections query marks as SQL.
+    fn sql_injections(source: &str) -> Vec<&str> {
+        use tree_sitter::StreamingIterator as _;
+
+        let grammar = tree_sitter_python::LANGUAGE.into();
+        let injections = include_str!("python/injections.scm");
+        let query = tree_sitter::Query::new(&grammar, injections).expect("injections query compiles");
+        let content = query.capture_index_for_name("injection.content").expect("content capture");
+        let mut parser = tree_sitter::Parser::new();
+        parser.set_language(&grammar).expect("grammar loads");
+        let tree = parser.parse(source, None).expect("source parses");
+        let mut cursor = tree_sitter::QueryCursor::new();
+        let mut matches = cursor.matches(&query, tree.root_node(), source.as_bytes());
+        let mut result = Vec::new();
+        while let Some(query_match) = matches.next() {
+            result.extend(query_match.nodes_for_capture_index(content).map(|node| &source[node.byte_range()]));
+        }
+        result
+    }
+
+    #[test]
+    fn sql_comment_injects_into_first_statement_of_block() {
+        let source = "class Queries:\n    # sql\n    FIRST = \"SELECT 1\"\n    # sql\n    SECOND = \"SELECT 2\"\n";
+        assert_eq!(sql_injections(source), ["SELECT 1", "SELECT 2"]);
+        assert_eq!(sql_injections("def f():\n    # sql\n    q = \"SELECT 3\"\n"), ["SELECT 3"]);
+        assert_eq!(sql_injections("if x:\n    # note\n    q = \"SELECT 4\"\n"), Vec::<&str>::new());
+        // Only the first statement of the block follows the comment.
+        assert_eq!(sql_injections("def f():\n    # sql\n    a = 1\n    q = \"SELECT 5\"\n"), Vec::<&str>::new());
+    }
+
     #[test]
     fn pytest_target_joins_file_class_and_method() {
         assert_eq!(pytest_target("t.py", Some("A"), Some("b")), "t.py::A::b");
