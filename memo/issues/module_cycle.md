@@ -64,7 +64,7 @@ Cutting those needs the shared entry points in `editor.rs` or events in place of
 
 5 modules, 3 uses marked on 24 lines.
 
-Modules: `diff_multibuffer`, `git_panel`, `project_diff`, `staged_diff`, `unstaged_diff`.
+Modules: `diff_multibuffer`, `git_panel`, `project_diff`.
 
 The panel opens and drives the three diff views, and they ask the panel for its selection, staging state, remote
 button and buffer header controls. Cutting either direction needs actions or events in place of the direct calls.
@@ -72,8 +72,6 @@ button and buffer header controls. Cutting either direction needs actions or eve
 | From | To | Lines | Items |
 | --- | --- | --- | --- |
 | `git_panel` | `project_diff` | 12 | `ProjectDiff`, `Diff`, `DeployBranchDiff`, `deploy_at`, `autoscroll`, `move_to_entry` |
-| `git_panel` | `staged_diff` | 6 | `StagedDiff`, `deploy_at`, `move_to_entry` |
-| `git_panel` | `unstaged_diff` | 6 | `UnstagedDiff`, `deploy_at`, `move_to_entry` |
 
 ## `gpui`
 

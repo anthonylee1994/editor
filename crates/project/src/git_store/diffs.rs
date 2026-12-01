@@ -31,7 +31,6 @@ use super::Repository;
 use super::buffer_git_state::BufferGitState;
 use super::buffer_git_state::DiffBasesChange;
 use super::buffer_git_state::GitDiffOperations;
-use super::buffer_git_state::IndexTextFile;
 use super::conflict_set::ConflictSet;
 
 fn pending_hunks(hunks: &[DiffHunk], version: &clock::Global, sense: PendingSense) -> Vec<PendingHunk> {
@@ -44,7 +43,7 @@ fn pending_hunks(hunks: &[DiffHunk], version: &clock::Global, sense: PendingSens
 }
 
 impl GitStore {
-    pub(crate) fn open_unstaged_diff(
+    fn open_unstaged_diff(
         &mut self,
         buffer: Entity<Buffer>,
         cx: &mut Context<Self>,
@@ -53,16 +52,6 @@ impl GitStore {
         if let Some(diff_state) = self.diffs.get(&buffer_id)
             && let Some(unstaged_diff) = diff_state.read(cx).unstaged_diff.as_ref().and_then(WeakEntity::upgrade)
         {
-            // If this unstaged diff was first opened as the uncommitted diff's
-            // secondary, its index text wasn't highlighted. Enable it now and
-            // recalc so the language gets applied to the deleted (base) side.
-            diff_state.update(cx, |diff_state, cx| {
-                if !diff_state.index_text_buffer_language_enabled {
-                    diff_state.index_text_buffer_language_enabled = true;
-                    let buffer_snapshot = buffer.read(cx).text_snapshot();
-                    diff_state.recalculate_diffs(buffer_snapshot, cx);
-                }
-            });
             if let Some(task) = diff_state.update(cx, |diff_state, _| diff_state.wait_for_recalculation()) {
                 return cx.background_executor().spawn(async move {
                     task.await;
@@ -102,60 +91,6 @@ impl GitStore {
             .clone();
 
         cx.background_spawn(async move { task.await.map_err(|e| anyhow!("{e}")) })
-    }
-
-    /// Opens the staged (HEAD-vs-index) diff for the given buffer, along with
-    /// the index text buffer that is the diff's main buffer.
-    pub(crate) fn open_staged_diff(
-        &mut self,
-        buffer: Entity<Buffer>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(Entity<BufferDiff>, Entity<Buffer>)>> {
-        let buffer_id = buffer.read(cx).buffer_id();
-
-        if let Some(diff_state) = self.diffs.get(&buffer_id)
-            && let Some(staged_diff) = diff_state.read(cx).staged_diff_and_index_text_buffer()
-        {
-            if let Some(task) = diff_state.update(cx, |diff_state, _| diff_state.wait_for_recalculation()) {
-                return cx.background_executor().spawn(async move {
-                    task.await;
-                    Ok(staged_diff)
-                });
-            }
-            return Task::ready(Ok(staged_diff));
-        }
-
-        let Some((repo, repo_path)) = self.repository_and_path_for_buffer_id(buffer.read(cx).buffer_id(), cx) else {
-            return Task::ready(Err(anyhow!("failed to find git repository for buffer")));
-        };
-
-        let task = self
-            .loading_diffs
-            .entry((buffer_id, DiffKind::Staged))
-            .or_insert_with(|| {
-                let changes = repo.update(cx, |repo, cx| repo.load_committed_text(repo_path, cx));
-
-                cx.spawn(async move |this, cx| {
-                    Self::open_diff_internal(this, DiffKind::Staged, changes.await, buffer, cx).await.map_err(Arc::new)
-                })
-                .shared()
-            })
-            .clone();
-
-        cx.spawn(async move |this, cx| {
-            let diff = task.await.map_err(|e| anyhow!("{e}"))?;
-            this.update(cx, |this, cx| {
-                let index_text_buffer = this
-                    .diffs
-                    .get(&buffer_id)
-                    .and_then(|diff_state| {
-                        let (_, index_text_buffer) = diff_state.read(cx).staged_diff.as_ref()?;
-                        Some(index_text_buffer.clone())
-                    })
-                    .context("index text buffer missing after opening staged diff")?;
-                Ok((diff, index_text_buffer))
-            })?
-        })
     }
 
     /// Stages the worktree changes covered by `worktree_ranges`, acting on the
@@ -297,51 +232,6 @@ impl GitStore {
 
         uncommitted_diff.update(cx, |diff, cx| {
             diff.set_pending_hunks(&pending, &buffer_snapshot, cx);
-        });
-
-        self.write_optimistic_index(buffer_id, cx);
-        Ok(())
-    }
-
-    /// Unstages staged (HEAD-vs-index) hunks covered by `index_ranges` (in the
-    /// index text buffer's coordinates), acting on the given staged diff,
-    /// invoked from the staged-changes view. The acted-on hunks already carry
-    /// an index range, so no projection is needed; optimistically suppresses
-    /// them from the staged diff.
-    pub(crate) fn unstage_staged_hunks(
-        &self,
-        staged_diff: Entity<BufferDiff>,
-        index_ranges: Vec<Range<Anchor>>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        if index_ranges.is_empty() {
-            return Ok(());
-        }
-        let index_buffer_id = staged_diff.read(cx).buffer_id;
-        let buffer_id = *self
-            .buffer_ids_by_index_text_buffer_id
-            .get(&index_buffer_id)
-            .context("failed to find git state for index text buffer")?;
-        let diff_state = self.diffs.get(&buffer_id).cloned().context("failed to find git state for buffer")?;
-        let index_buffer = diff_state.read(cx).index_text_buffer().context("index text is not loaded")?;
-        let index_snapshot = index_buffer.read(cx).text_snapshot();
-        let staged_snapshot = staged_diff.read(cx).snapshot(cx);
-
-        let mut hunks = Vec::new();
-        for range in &index_ranges {
-            hunks.extend(staged_snapshot.hunks_intersecting_range(range.clone(), &index_snapshot));
-        }
-        hunks.sort_by_key(|hunk| hunk.buffer_range.start.to_offset(&index_snapshot));
-        hunks.dedup_by(|a, b| a.buffer_range.start == b.buffer_range.start);
-
-        let index_edits = staged_diff.read(cx).unstage_staged_hunks(&hunks, &index_snapshot);
-        let version = index_snapshot.version().clone();
-        let pending = pending_hunks(&hunks, &version, PendingSense::Suppress);
-        drop(staged_snapshot);
-
-        diff_state.update(cx, |diff_state, _| diff_state.insert_pending_index_edits(index_edits));
-        staged_diff.update(cx, |diff, cx| {
-            diff.set_pending_hunks(&pending, &index_snapshot, cx);
         });
 
         self.write_optimistic_index(buffer_id, cx);
@@ -526,8 +416,6 @@ impl GitStore {
             let buffer_id = buffer.buffer_id();
             let language = buffer.language().cloned();
             let language_registry = buffer.language_registry();
-            let index_text_file =
-                buffer.file().map(|file| Arc::new(IndexTextFile::new(file.as_ref(), cx)) as Arc<dyn language::File>);
             let text_snapshot = buffer.text_snapshot();
             this.loading_diffs.remove(&(buffer_id, kind));
 
@@ -538,7 +426,6 @@ impl GitStore {
 
             let existing_unstaged_diff = diff_state.read(cx).unstaged_diff();
 
-            let mut staged_index_text_buffer = None;
             let diff = if kind == DiffKind::Unstaged
                 && let Some(existing_unstaged_diff) = existing_unstaged_diff.clone()
             {
@@ -546,35 +433,10 @@ impl GitStore {
             } else {
                 match kind {
                     DiffKind::Unstaged => {
-                        let base_text_buffer = diff_state.update(cx, |diff_state, cx| {
-                            diff_state.get_or_create_index_text_buffer(index_text_file.clone(), cx)
-                        });
+                        let base_text_buffer =
+                            diff_state.update(cx, |diff_state, cx| diff_state.get_or_create_index_text_buffer(cx));
                         cx.new(|cx| {
                             let mut diff = BufferDiff::new_with_base_text_buffer(&text_snapshot, base_text_buffer, cx);
-                            if let Some(project) = project.clone() {
-                                diff.set_operations(Arc::new(GitDiffOperations { project, kind }));
-                            }
-                            diff
-                        })
-                    }
-                    DiffKind::Staged => {
-                        let (index_text_buffer, base_text_buffer) = diff_state.update(cx, |diff_state, cx| {
-                            (
-                                diff_state.get_or_create_index_text_buffer(index_text_file.clone(), cx),
-                                diff_state.get_or_create_head_text_buffer(cx),
-                            )
-                        });
-                        index_text_buffer.update(cx, |index_text_buffer, cx| {
-                            if let Some(language_registry) = language_registry.clone() {
-                                index_text_buffer.set_language_registry(language_registry);
-                            }
-                            index_text_buffer.set_language_async(language.clone(), cx);
-                        });
-                        let index_text_snapshot = index_text_buffer.read(cx).text_snapshot();
-                        staged_index_text_buffer = Some(index_text_buffer);
-                        cx.new(|cx| {
-                            let mut diff =
-                                BufferDiff::new_with_base_text_buffer(&index_text_snapshot, base_text_buffer, cx);
                             if let Some(project) = project.clone() {
                                 diff.set_operations(Arc::new(GitDiffOperations { project, kind }));
                             }
@@ -597,30 +459,17 @@ impl GitStore {
                     }
                 }
             };
-            let rx = diff_state.update(cx, |diff_state, cx| {
+            diff_state.update(cx, |diff_state, cx| {
                 diff_state.language = language;
                 diff_state.language_registry = language_registry;
 
                 match kind {
-                    DiffKind::Unstaged => {
-                        diff_state.unstaged_diff = Some(diff.downgrade());
-                        // The deleted (base) side of a standalone unstaged diff
-                        // is the index, so highlight it. The recalc kicked off by
-                        // `diff_bases_changed` below applies the language.
-                        diff_state.index_text_buffer_language_enabled = true;
-                    }
-                    DiffKind::Staged => {
-                        diff_state.index_text_buffer_language_enabled = true;
-                        let index_text_buffer = staged_index_text_buffer
-                            .take()
-                            .context("index text buffer was not created for staged diff")?;
-                        diff_state.staged_diff = Some((diff.downgrade(), index_text_buffer));
-                    }
+                    DiffKind::Unstaged => diff_state.unstaged_diff = Some(diff.downgrade()),
                     DiffKind::Uncommitted => {
                         let unstaged_diff = if let Some(diff) = existing_unstaged_diff {
                             diff
                         } else {
-                            let base_text_buffer = diff_state.get_or_create_index_text_buffer(index_text_file, cx);
+                            let base_text_buffer = diff_state.get_or_create_index_text_buffer(cx);
                             let unstaged_diff = cx.new(|cx| {
                                 let mut diff =
                                     BufferDiff::new_with_base_text_buffer(&text_snapshot, base_text_buffer, cx);
@@ -653,12 +502,7 @@ impl GitStore {
                     }
                     Ok(diff)
                 })
-            });
-            let diff_state = this.diffs.get(&buffer_id).cloned();
-            if let Some(index_text_buffer) = diff_state.and_then(|diff_state| diff_state.read(cx).index_text_buffer()) {
-                this.buffer_ids_by_index_text_buffer_id.insert(index_text_buffer.read(cx).buffer_id(), buffer_id);
-            }
-            rx
+            })
         })??
         .await
     }

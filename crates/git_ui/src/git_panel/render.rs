@@ -17,7 +17,6 @@ use git::SkipHooks;
 use git::StageAll;
 use git::StashAll;
 use git::StashPop;
-use git::StashStaged;
 use git::StashTracked;
 use git::ToggleStaged;
 use git::UnstageAll;
@@ -73,7 +72,6 @@ use ui::ButtonLike;
 use ui::ButtonSize;
 use ui::ButtonStyle;
 use ui::Checkbox;
-use ui::Chip;
 use ui::Clickable as _;
 use ui::Color;
 use ui::ContextMenu;
@@ -108,7 +106,6 @@ use workspace::CopyPath;
 use workspace::CopyRelativePath;
 use workspace::dock::Panel as _;
 
-use super::GitHeaderEntry;
 use super::GitListEntry;
 use super::GitPanel;
 use super::GitPanelContextMenu;
@@ -116,20 +113,13 @@ use super::GitPanelViewMode;
 use super::GitTreeDirEntry;
 use super::GitTreeStatusEntry;
 use super::MAX_PANEL_EDITOR_LINES;
-use super::Section;
 use super::SelectionTargetKind;
-use super::SetGroupByNone;
-use super::SetGroupByStaging;
-use super::SetGroupByStatus;
 use super::SetSortByName;
 use super::SetSortByPath;
 use super::ToggleTreeView;
-use super::ViewStagedChanges;
-use super::ViewUnstagedChanges;
 use super::git_commit_editor_style;
 use super::git_commit_font_size;
 use super::panel_editor_container;
-use super::staging::StageIntent;
 use crate::commit_tooltip;
 use crate::commit_tooltip::CommitTooltip;
 use crate::commit_view::CommitView;
@@ -137,7 +127,6 @@ use crate::file_list::GitStatusEntry;
 use crate::file_list::INDENT_GUIDE_LEFT_OFFSET;
 use crate::file_list::LIST_ITEM_HEIGHT;
 use crate::file_list::TREE_INDENT;
-use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 use crate::git_status_icon;
@@ -171,7 +160,6 @@ fn git_panel_context_menu(
     has_new_changes: bool,
     has_stash_items: bool,
     can_stash: bool,
-    group_by: GitPanelGroupBy,
     include_copy_paths: bool,
     focus_handle: FocusHandle,
     window: &mut Window,
@@ -189,22 +177,7 @@ fn git_panel_context_menu(
                 "Stash All",
                 StashAll.boxed_clone(),
             )
-            // Offer the stash variant that matches how the list is currently grouped,
-            // so the menu mirrors the sections the user can actually see.
-            .when(group_by == GitPanelGroupBy::Status, |context_menu| {
-                context_menu.action_disabled_when(
-                    !(can_stash && has_tracked_changes),
-                    "Stash Tracked",
-                    StashTracked.boxed_clone(),
-                )
-            })
-            .when(group_by == GitPanelGroupBy::Staging, |context_menu| {
-                context_menu.action_disabled_when(
-                    !(can_stash && has_staged_changes),
-                    "Stash Staged",
-                    StashStaged.boxed_clone(),
-                )
-            })
+            .action_disabled_when(!(can_stash && has_tracked_changes), "Stash Tracked", StashTracked.boxed_clone())
             .action_disabled_when(!(can_stash && has_stash_items), "Stash Pop", StashPop.boxed_clone())
             .action("View Stash", ViewStash.boxed_clone())
             .when(include_copy_paths, |context_menu| {
@@ -278,44 +251,6 @@ fn git_panel_view_options_menu(focus_handle: FocusHandle, window: &mut Window, c
                             })
                     })
             })
-            .separator()
-            .header("Group By")
-            .item({
-                let view_options_menu_state = Rc::clone(&view_options_menu_state);
-                ContextMenuEntry::new("None")
-                    .toggle(IconPosition::End, state.group_by == GitPanelGroupBy::None)
-                    .handler(move |window, cx| {
-                        if state.group_by != GitPanelGroupBy::None {
-                            view_options_menu_state
-                                .set(GitPanelViewOptions { group_by: GitPanelGroupBy::None, ..state });
-                            window.dispatch_action(Box::new(SetGroupByNone), cx);
-                        }
-                    })
-            })
-            .item({
-                let view_options_menu_state = Rc::clone(&view_options_menu_state);
-                ContextMenuEntry::new("Tracked & Untracked")
-                    .toggle(IconPosition::End, state.group_by == GitPanelGroupBy::Status)
-                    .handler(move |window, cx| {
-                        if state.group_by != GitPanelGroupBy::Status {
-                            view_options_menu_state
-                                .set(GitPanelViewOptions { group_by: GitPanelGroupBy::Status, ..state });
-                            window.dispatch_action(Box::new(SetGroupByStatus), cx);
-                        }
-                    })
-            })
-            .item({
-                let view_options_menu_state = Rc::clone(&view_options_menu_state);
-                ContextMenuEntry::new("Staged & Unstaged")
-                    .toggle(IconPosition::End, state.group_by == GitPanelGroupBy::Staging)
-                    .handler(move |window, cx| {
-                        if state.group_by != GitPanelGroupBy::Staging {
-                            view_options_menu_state
-                                .set(GitPanelViewOptions { group_by: GitPanelGroupBy::Staging, ..state });
-                            window.dispatch_action(Box::new(SetGroupByStaging), cx);
-                        }
-                    })
-            })
     })
 }
 
@@ -338,8 +273,6 @@ static GIT_PANEL_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitPanel>> = std
     t.add(GitPanel::unstage_all);
     t.add(GitPanel::stage_selected);
     t.add(GitPanel::unstage_selected);
-    t.add(GitPanel::stage_section);
-    t.add(GitPanel::unstage_section);
     t.add(GitPanel::restore_tracked_files);
     t.add(GitPanel::revert_selected);
     t.add(GitPanel::add_to_gitignore);
@@ -347,7 +280,6 @@ static GIT_PANEL_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitPanel>> = std
     t.add(GitPanel::clean_all);
     t.add(GitPanel::stash_all);
     t.add(GitPanel::stash_tracked);
-    t.add(GitPanel::stash_staged);
     t.add(GitPanel::stash_pop);
     t.add(GitPanel::toggle_staged_for_selected);
     t.add(GitPanel::cancel);
@@ -368,16 +300,11 @@ static GIT_PANEL_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitPanel>> = std
     t.add(GitPanel::view_file_history);
     t.add(GitPanel::copy_path);
     t.add(GitPanel::copy_relative_path);
-    t.add(GitPanel::view_unstaged_changes);
-    t.add(GitPanel::view_staged_changes);
     t.add(GitPanel::focus_changes_list);
     t.add(GitPanel::focus_editor);
     t.add(GitPanel::toggle_commit_editor);
     t.add(GitPanel::set_sort_by_path);
     t.add(GitPanel::set_sort_by_name);
-    t.add(GitPanel::set_group_by_none);
-    t.add(GitPanel::set_group_by_status);
-    t.add(GitPanel::set_group_by_staging);
     t.add(GitPanel::toggle_tree_view);
     t.add(GitPanel::increase_font_size);
     t.add(GitPanel::decrease_font_size);
@@ -505,14 +432,11 @@ impl GitPanel {
         }
     }
 
-    pub(super) fn width_estimate_for_list_entry(&self, tree_view: bool, entry: &GitListEntry) -> Option<usize> {
+    pub(super) fn width_estimate_for_list_entry(&self, tree_view: bool, entry: &GitListEntry) -> usize {
         match entry {
-            GitListEntry::Status(status) => Some(Self::status_width_estimate(tree_view, status, 0)),
-            GitListEntry::TreeStatus(status) => {
-                Some(Self::status_width_estimate(tree_view, &status.entry, status.depth))
-            }
-            GitListEntry::Directory(dir) => Some(Self::item_width_estimate(0, dir.name.len(), dir.depth)),
-            GitListEntry::Header(_) | GitListEntry::EmptySection(_) => None,
+            GitListEntry::Status(status) => Self::status_width_estimate(tree_view, status, 0),
+            GitListEntry::TreeStatus(status) => Self::status_width_estimate(tree_view, &status.entry, status.depth),
+            GitListEntry::Directory(dir) => Self::item_width_estimate(0, dir.name.len(), dir.depth),
         }
     }
 
@@ -600,7 +524,6 @@ impl GitPanel {
         let has_new_changes = self.new_count > 0;
         let has_stash_items = !self.stash_entries.entries.is_empty();
         let can_stash = !self.rebase_in_progress(cx);
-        let group_by = GitPanelViewOptions::get(cx).group_by;
 
         let focus_handle = self.focus_handle.clone();
         let menu_open = self.changes_actions_menu_handle.is_deployed();
@@ -617,7 +540,6 @@ impl GitPanel {
                     has_new_changes,
                     has_stash_items,
                     can_stash,
-                    group_by,
                     false,
                     focus_handle.clone(),
                     window,
@@ -1212,7 +1134,7 @@ impl GitPanel {
                 move |_, window, cx| {
                     git_panel
                         .update(cx, |this, cx| {
-                            this.toggle_staged_for_entry(&entry, StageIntent::Toggle, window, cx);
+                            this.toggle_staged_for_entry(&entry, window, cx);
                             cx.stop_propagation();
                         })
                         .ok();
@@ -1239,7 +1161,7 @@ impl GitPanel {
     ) -> impl IntoElement {
         let (is_tree_view, entry_count) = match &self.view_mode {
             GitPanelViewMode::Tree(state) => (true, state.logical_indices.len()),
-            GitPanelViewMode::Flat => (false, self.visible_flat_entry_indices().len()),
+            GitPanelViewMode::Flat => (false, self.entries.len()),
         };
         let repo = repo.downgrade();
 
@@ -1261,13 +1183,9 @@ impl GitPanel {
 
                             let mut items = Vec::with_capacity(range.end - range.start);
 
-                            let visible_flat_entry_indices = matches!(this.view_mode, GitPanelViewMode::Flat)
-                                .then(|| this.visible_flat_entry_indices());
                             for ix in range.into_iter().filter_map(|ix| match &this.view_mode {
                                 GitPanelViewMode::Tree(state) => state.logical_indices.get(ix).copied(),
-                                GitPanelViewMode::Flat => {
-                                    visible_flat_entry_indices.as_ref().and_then(|indices| indices.get(ix)).copied()
-                                }
+                                GitPanelViewMode::Flat => Some(ix),
                             }) {
                                 match &this.entries.get(ix) {
                                     Some(GitListEntry::Status(entry)) => {
@@ -1285,12 +1203,6 @@ impl GitPanel {
                                     }
                                     Some(GitListEntry::Directory(entry)) => {
                                         items.push(this.render_directory_entry(ix, entry, window, cx));
-                                    }
-                                    Some(GitListEntry::Header(header)) => {
-                                        items.push(this.render_list_header(ix, header, window, cx));
-                                    }
-                                    Some(GitListEntry::EmptySection(section)) => {
-                                        items.push(this.render_empty_section(*section));
                                     }
                                     None => {}
                                 }
@@ -1338,119 +1250,6 @@ impl GitPanel {
         LIST_ITEM_HEIGHT
     }
 
-    fn render_list_header(
-        &self,
-        ix: usize,
-        header: &GitHeaderEntry,
-        _window: &Window,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let id = ElementId::Name(format!("header_{ix}").into());
-        let checkbox_id = ElementId::Name(format!("header_{ix}_checkbox").into());
-        let group_name: SharedString = format!("header_{ix}").into();
-        let section = header.header;
-        let weak = cx.weak_entity();
-        let checkbox_weak = weak.clone();
-        let stage_intent = StageIntent::for_section(section);
-        let toggle_state = stage_intent.checkbox_state(|| self.header_state(header.header));
-        let is_collapsed = self.collapsed_sections.contains(&section);
-
-        let all_conflicts_resolved = section == Section::Conflict
-            && self.conflicted_count > 0
-            && self.conflicted_staged_count == self.conflicted_count;
-
-        let section_is_empty = !self.entries.get(ix + 1).is_some_and(GitListEntry::is_selectable);
-        let file_count = self.section_file_counts.get(&section).copied().unwrap_or_default();
-
-        h_flex()
-            .id(id)
-            .group(group_name)
-            .h(self.list_item_height())
-            .w_full()
-            .pl_2p5()
-            .pr_1()
-            .gap_2()
-            .justify_between()
-            .cursor_pointer()
-            .hover(|style| style.bg(theme::theme().colors().ghost_element_hover))
-            .border_1()
-            .border_r_2()
-            .child(
-                h_flex()
-                    .flex_1()
-                    .gap_1()
-                    .child(
-                        Icon::new(if is_collapsed { IconName::ChevronRight } else { IconName::ChevronDown })
-                            .size(IconSize::XSmall)
-                            .color(Color::Muted),
-                    )
-                    .child(Label::new(header.title()).color(Color::Muted).size(LabelSize::Small)),
-            )
-            .when(file_count > 0, |this| this.child(Chip::new(file_count.to_string()).label_color(Color::Muted)))
-            .child(if section_is_empty {
-                Empty.into_any_element()
-            } else {
-                let checkbox = Checkbox::new(checkbox_id, toggle_state)
-                    .disabled(all_conflicts_resolved)
-                    .fill()
-                    .elevation(ElevationIndex::Surface)
-                    .on_click(move |_, window, cx| {
-                        cx.stop_propagation();
-                        if all_conflicts_resolved {
-                            return;
-                        }
-
-                        checkbox_weak
-                            .update(cx, |this, cx| {
-                                this.toggle_staged_for_entry(
-                                    &GitListEntry::Header(GitHeaderEntry { header: section }),
-                                    stage_intent,
-                                    window,
-                                    cx,
-                                );
-                            })
-                            .ok();
-                    });
-                let tooltip_label = if all_conflicts_resolved {
-                    Some("All conflicts marked as resolved")
-                } else {
-                    match stage_intent {
-                        StageIntent::Stage => Some("Stage All"),
-                        StageIntent::Unstage => Some("Unstage All"),
-                        StageIntent::Toggle => None,
-                    }
-                };
-                if let Some(label) = tooltip_label {
-                    checkbox.tooltip(move |_window, cx| Tooltip::simple(label, cx)).into_any_element()
-                } else {
-                    checkbox.into_any_element()
-                }
-            })
-            .on_click(move |_, window, cx| {
-                weak.update(cx, |this, cx| {
-                    this.toggle_section_collapsed(section, window, cx);
-                })
-                .ok();
-            })
-            .into_any_element()
-    }
-
-    fn render_empty_section(&self, section: Section) -> AnyElement {
-        let message = match section {
-            Section::Staged => "No staged changes yet",
-            Section::Unstaged => "No unstaged changes",
-            Section::Conflict | Section::Tracked | Section::New => "No changes",
-        };
-        h_flex()
-            .h(self.list_item_height())
-            .w_full()
-            .pl_2p5()
-            .pr_1()
-            .opacity(0.8)
-            .child(Label::new(message).color(Color::Placeholder).size(LabelSize::Small))
-            .into_any_element()
-    }
-
     fn build_context_menu(
         &self,
         will_unstage: bool,
@@ -1495,9 +1294,6 @@ impl GitPanel {
                 .context(self.focus_handle.clone())
                 .action(stage_title, ToggleStaged.boxed_clone())
                 .action(restore_title.as_str(), RestoreFile::default().boxed_clone())
-                .separator()
-                .action("Unstaged Changes", ViewUnstagedChanges.boxed_clone())
-                .action("Staged Changes", ViewStagedChanges.boxed_clone())
                 .separator()
                 .action(copy_path_title, CopyPath.boxed_clone())
                 .action(copy_relative_path_title, CopyRelativePath.boxed_clone())
@@ -1586,7 +1382,6 @@ impl GitPanel {
             has_new_changes,
             has_stash_items,
             !self.rebase_in_progress(cx),
-            GitPanelViewOptions::get(cx).group_by,
             include_copy_paths,
             self.focus_handle.clone(),
             window,
@@ -1648,9 +1443,8 @@ impl GitPanel {
         let checkbox_id = ElementId::Name(format!("entry_{display_name}_{ix}_checkbox").into());
 
         let stage_status = GitPanel::stage_status_for_entry(entry, repo);
-        let stage_intent = self.stage_intent_for_entry_index(ix);
         let resolved_conflict = self.is_resolved_conflict(ix, cx);
-        let toggle_state = stage_intent.checkbox_state(|| {
+        let toggle_state = {
             if self.show_placeholders && !self.has_staged_changes() && !entry.status.is_created() {
                 ToggleState::Selected
             } else {
@@ -1660,7 +1454,7 @@ impl GitPanel {
                     StageStatus::PartiallyStaged => ToggleState::Indeterminate,
                 }
             }
-        });
+        };
 
         let handle = cx.weak_entity();
 
@@ -1742,14 +1536,14 @@ impl GitPanel {
                                         return;
                                     }
                                     if click.modifiers().shift {
-                                        this.stage_bulk(ix, stage_intent != StageIntent::Unstage, cx);
+                                        this.stage_bulk(ix, true, cx);
                                     } else {
                                         let list_entry = if GitPanelViewOptions::get(cx).tree_view {
                                             GitListEntry::TreeStatus(GitTreeStatusEntry { entry: entry.clone(), depth })
                                         } else {
                                             GitListEntry::Status(entry.clone())
                                         };
-                                        this.toggle_staged_for_entry(&list_entry, stage_intent, window, cx);
+                                        this.toggle_staged_for_entry(&list_entry, window, cx);
                                     }
                                     cx.stop_propagation();
                                 })
@@ -1760,7 +1554,7 @@ impl GitPanel {
                             if resolved_conflict {
                                 Tooltip::simple("Conflict marked as resolved", cx)
                             } else {
-                                let action = stage_intent.label(|| stage_status);
+                                let action = if stage_status == StageStatus::Staged { "Unstage" } else { "Stage" };
                                 Tooltip::for_action(action, &ToggleStaged, cx)
                             }
                         }),
@@ -1806,7 +1600,7 @@ impl GitPanel {
         cx: &Context<Self>,
     ) -> AnyElement {
         let selected = self.selected_entry == Some(ix);
-        let marked = self.marked_directories.contains(&entry.key);
+        let marked = self.marked_directories.contains(&entry.path);
         let label_color = Color::Muted;
         let id = ElementId::Name(format!("dir_{}_{}", entry.name, ix).into());
         let checkbox_id = ElementId::Name(format!("dir_checkbox_{}_{}", entry.name, ix).into());
@@ -1835,7 +1629,7 @@ impl GitPanel {
             (colors.ghost_element_hover, colors.ghost_element_active)
         };
 
-        let folder_icon = FileIcons::get_folder_icon(entry.expanded, entry.key.path.as_std_path(), cx);
+        let folder_icon = FileIcons::get_folder_icon(entry.expanded, entry.path.as_std_path(), cx);
         let fallback_folder_icon = if entry.expanded { IconName::FolderOpen } else { IconName::Folder };
 
         let stage_status = if let Some(repo) = &self.active_repository {
@@ -1845,13 +1639,12 @@ impl GitPanel {
             StageStatus::PartiallyStaged
         };
 
-        let stage_intent = StageIntent::for_section(entry.key.section);
         let resolved_conflict = self.is_resolved_conflict(ix, cx);
-        let toggle_state = stage_intent.checkbox_state(|| match stage_status {
+        let toggle_state = match stage_status {
             StageStatus::Staged => ToggleState::Selected,
             StageStatus::Unstaged => ToggleState::Unselected,
             StageStatus::PartiallyStaged => ToggleState::Indeterminate,
-        });
+        };
 
         let name_row = h_flex()
             .min_w_0()
@@ -1900,12 +1693,7 @@ impl GitPanel {
                                     if resolved_conflict {
                                         return;
                                     }
-                                    this.toggle_staged_for_entry(
-                                        &GitListEntry::Directory(entry.clone()),
-                                        stage_intent,
-                                        window,
-                                        cx,
-                                    );
+                                    this.toggle_staged_for_entry(&GitListEntry::Directory(entry.clone()), window, cx);
                                     cx.stop_propagation();
                                 })
                                 .ok();
@@ -1915,14 +1703,14 @@ impl GitPanel {
                             if resolved_conflict {
                                 Tooltip::simple("Conflicts marked as resolved", cx)
                             } else {
-                                let action = stage_intent.label(|| stage_status);
+                                let action = if stage_status == StageStatus::Staged { "Unstage" } else { "Stage" };
                                 Tooltip::simple(format!("{action} Folder"), cx)
                             }
                         }),
                 ),
             )
             .on_click({
-                let key = entry.key.clone();
+                let key = entry.path.clone();
                 cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if event.modifiers().shift {
                         let anchor_ix = this.selected_entry.unwrap_or(ix);

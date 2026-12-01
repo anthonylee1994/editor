@@ -108,10 +108,8 @@ pub mod project_diff;
 pub(crate) mod remote_output;
 mod revision_semantics;
 pub mod solo_diff_view;
-pub mod staged_diff;
 pub mod stash_picker;
 mod text_diff_view;
-pub mod unstaged_diff;
 
 pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
     editor::set_blame_renderer(blame_ui::GitBlameRenderer, cx);
@@ -146,8 +144,6 @@ pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
     .detach();
 
     ProjectDiff::register(workspace_actions, cx);
-    staged_diff::StagedDiff::register(cx);
-    unstaged_diff::UnstagedDiff::register(cx);
     branch_diff::BranchDiff::register(workspace_actions, cx);
     git_panel::register(workspace_actions);
     git_picker::register(workspace_actions);
@@ -241,14 +237,6 @@ pub fn init(workspace_actions: &mut WorkspaceActions, cx: &mut App) {
         };
         panel.update(cx, |panel, cx| {
             panel.stash_all(action, window, cx);
-        });
-    });
-    workspace_actions.register_action(|workspace, action: &git::StashStaged, window, cx| {
-        let Some(panel) = workspace.panel::<GitPanel>(cx) else {
-            return;
-        };
-        panel.update(cx, |panel, cx| {
-            panel.stash_staged(action, window, cx);
         });
     });
     workspace_actions.register_action(|workspace, action: &git::StashTracked, window, cx| {

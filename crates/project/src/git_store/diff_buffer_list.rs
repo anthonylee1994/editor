@@ -36,8 +36,6 @@ use crate::git_store::StatusEntry;
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DiffBase {
     Head,
-    Index,
-    Staged,
     Merge { base_ref: SharedString },
 }
 
@@ -267,8 +265,6 @@ impl DiffBufferList {
             for item in repo.read(cx).cached_status() {
                 let status = match self.diff_base {
                     DiffBase::Head => Some(item.status),
-                    DiffBase::Index => item.status.staging().has_unstaged().then_some(item.status),
-                    DiffBase::Staged => item.status.staging().has_staged().then_some(item.status),
                     DiffBase::Merge { .. } => status_overrides_tree(
                         item.status,
                         self.committed_tree_diff.as_ref().and_then(|diff| diff.entries.get(&item.repo_path)),
@@ -345,27 +341,12 @@ impl DiffBufferList {
                 })
                 .await?;
 
-            let main_buffer = buffer.clone();
-            let load_conflict_set = diff_base != DiffBase::Staged;
-            let (display_buffer, changes) = match diff_base {
+            let diff = match diff_base {
                 DiffBase::Head => {
-                    let diff = git_store
-                        .update(cx, |git_store, cx| git_store.open_uncommitted_diff(buffer.clone(), cx))
-                        .await?;
-                    (buffer, diff)
-                }
-                DiffBase::Index => {
-                    let diff =
-                        git_store.update(cx, |git_store, cx| git_store.open_unstaged_diff(buffer.clone(), cx)).await?;
-                    (buffer, diff)
-                }
-                DiffBase::Staged => {
-                    let (diff, index_buffer) =
-                        git_store.update(cx, |git_store, cx| git_store.open_staged_diff(buffer.clone(), cx)).await?;
-                    (index_buffer, diff)
+                    git_store.update(cx, |git_store, cx| git_store.open_uncommitted_diff(buffer.clone(), cx)).await?
                 }
                 DiffBase::Merge { .. } => {
-                    let diff = if let Some(entry) = branch_diff {
+                    if let Some(entry) = branch_diff {
                         let oid = match entry {
                             TreeDiffStatus::Added => None,
                             TreeDiffStatus::Modified { old, .. } | TreeDiffStatus::Deleted { old } => Some(old),
@@ -377,16 +358,12 @@ impl DiffBufferList {
                         git_store
                             .update(cx, |git_store, cx| git_store.open_uncommitted_diff(buffer.clone(), cx))
                             .await?
-                    };
-                    (buffer, diff)
+                    }
                 }
             };
-            let conflict_set = if load_conflict_set {
-                Some(git_store.update(cx, |git_store, cx| git_store.open_conflict_set(main_buffer.clone(), cx)).await)
-            } else {
-                None
-            };
-            Ok(LoadedDiffBuffer { display_buffer, main_buffer, diff: changes, conflict_set })
+            let conflict_set =
+                git_store.update(cx, |git_store, cx| git_store.open_conflict_set(buffer.clone(), cx)).await;
+            Ok(LoadedDiffBuffer { buffer, diff, conflict_set })
         }
         .boxed_local()
     }
@@ -407,8 +384,6 @@ fn build_statuses(
                     repo_path: repo_path.clone(),
                     status: diff_status_to_file_status(status),
                     diff_stat: None,
-                    staged_diff_stat: None,
-                    unstaged_diff_stat: None,
                 },
             )
         })
@@ -445,10 +420,9 @@ const fn diff_status_to_file_status(branch_diff: &TreeDiffStatus) -> FileStatus 
 
 #[derive(Debug)]
 pub struct LoadedDiffBuffer {
-    pub display_buffer: Entity<Buffer>,
-    pub main_buffer: Entity<Buffer>,
+    pub buffer: Entity<Buffer>,
     pub diff: Entity<BufferDiff>,
-    pub conflict_set: Option<Entity<ConflictSet>>,
+    pub conflict_set: Entity<ConflictSet>,
 }
 
 pub struct DiffBuffer {

@@ -149,7 +149,7 @@ impl BranchDiff {
         };
         let selected_branch = workspace.active_item_as::<Self>(cx).and_then(|item| match item.read(cx).diff_base(cx) {
             DiffBase::Merge { base_ref } => Some(base_ref.clone()),
-            DiffBase::Head | DiffBase::Index | DiffBase::Staged => None,
+            DiffBase::Head => None,
         });
         let workspace_handle = workspace.weak_handle();
         let on_select = Arc::new({
@@ -322,7 +322,7 @@ impl Item for BranchDiff {
     fn tab_content_text(&self, _detail: usize, cx: &App) -> SharedString {
         match self.diff_base(cx) {
             DiffBase::Merge { base_ref } => format!("Changes since {base_ref}").into(),
-            DiffBase::Head | DiffBase::Index | DiffBase::Staged => "Changes".into(),
+            DiffBase::Head => "Changes".into(),
         }
     }
 

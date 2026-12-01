@@ -68,7 +68,6 @@ use git::repository::CommitDetails;
 use git::repository::CommitFileStatus;
 use git::repository::CommitOptions;
 use git::repository::CreateWorktreeTarget;
-use git::repository::DiffStatType;
 use git::repository::DiffType;
 use git::repository::FetchOptions;
 use git::repository::GitAccess;
@@ -158,7 +157,6 @@ pub struct GitStore {
     #[allow(clippy::type_complexity)]
     loading_diffs: FxHashMap<(BufferId, DiffKind), Shared<Task<Result<Entity<BufferDiff>, Arc<anyhow::Error>>>>>,
     diffs: FxHashMap<BufferId, Entity<BufferGitState>>,
-    buffer_ids_by_index_text_buffer_id: FxHashMap<BufferId, BufferId>,
     object_read_limiter: Arc<Semaphore>,
     _subscriptions: Vec<Subscription>,
 }
@@ -256,7 +254,6 @@ fn decode_commit_diff(diff: repository::CommitDiff) -> CommitDiff {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum DiffKind {
     Unstaged,
-    Staged,
     Uncommitted,
     SinceOid(Option<Oid>),
 }
@@ -273,8 +270,6 @@ pub struct StatusEntry {
     pub repo_path: RepoPath,
     pub status: FileStatus,
     pub diff_stat: Option<DiffStat>,
-    pub staged_diff_stat: Option<DiffStat>,
-    pub unstaged_diff_stat: Option<DiffStat>,
 }
 
 impl sum_tree::Item for StatusEntry {
@@ -560,7 +555,6 @@ impl GitStore {
             loading_diffs: FxHashMap::default(),
             object_read_limiter: Arc::new(Semaphore::new(MAX_CONCURRENT_OBJECT_READS)),
             diffs: FxHashMap::default(),
-            buffer_ids_by_index_text_buffer_id: FxHashMap::default(),
         }
     }
 
@@ -1144,7 +1138,6 @@ impl GitStore {
             }
             BufferStoreEvent::Dropped(buffer_id) => {
                 self.diffs.remove(buffer_id);
-                self.buffer_ids_by_index_text_buffer_id.retain(|_, main_buffer_id| main_buffer_id != buffer_id);
             }
             BufferStoreEvent::ChangedFilePath { buffer, .. } => {
                 self.activate_parked_repositories_for_buffer(buffer, cx);
@@ -1696,8 +1689,6 @@ impl Repository {
                             diff_state.update(cx, |diff_state, _| {
                                 let has_unstaged_diff =
                                     diff_state.unstaged_diff.as_ref().is_some_and(|diff| diff.is_upgradable());
-                                let has_staged_diff =
-                                    diff_state.staged_diff.as_ref().is_some_and(|(diff, _)| diff.is_upgradable());
                                 let has_uncommitted_diff =
                                     diff_state.uncommitted_diff.as_ref().is_some_and(|set| set.is_upgradable());
 
@@ -1705,8 +1696,8 @@ impl Repository {
                                     buffer,
                                     repo_path,
                                     is_symlink,
-                                    (has_unstaged_diff || has_staged_diff).then(|| diff_state.index_text.clone()),
-                                    (has_staged_diff || has_uncommitted_diff).then(|| diff_state.head_text.clone()),
+                                    has_unstaged_diff.then(|| diff_state.index_text.clone()),
+                                    has_uncommitted_diff.then(|| diff_state.head_text.clone()),
                                 ))
                             })
                         })
@@ -2209,21 +2200,6 @@ impl Repository {
                     {
                         let RepositoryState { backend, environment, .. } = git_repo;
                         backend.stash_paths(entries, message, environment).await
-                    }
-                })
-            })?
-            .await??;
-            Ok(())
-        })
-    }
-
-    pub fn stash_staged(&mut self, message: Option<String>, cx: &mut Context<Self>) -> Task<Result<()>> {
-        cx.spawn(async move |this, cx| {
-            this.update(cx, |this, _| {
-                this.send_job(None, move |git_repo, _cx| async move {
-                    {
-                        let RepositoryState { backend, environment, .. } = git_repo;
-                        backend.stash_staged(message, environment).await
                     }
                 })
             })?
@@ -3013,28 +2989,16 @@ impl Repository {
                     let changed_paths_vec = changed_paths.clone();
 
                     let status_task = backend.status(&changed_paths_vec);
-                    let diff_stat_future = |diff| {
-                        if has_head {
-                            backend.diff_stat(diff, &changed_paths_vec)
-                        } else {
-                            future::ready(Ok(status::GitDiffStat::default())).boxed()
-                        }
+                    let diff_stat_task = if has_head {
+                        backend.diff_stat(&changed_paths_vec)
+                    } else {
+                        future::ready(Ok(status::GitDiffStat::default())).boxed()
                     };
 
-                    let (statuses, diff_stats, staged_diff_stats, unstaged_diff_stats) = future::try_join4(
-                        status_task,
-                        diff_stat_future(DiffStatType::HeadToWorktree),
-                        diff_stat_future(DiffStatType::HeadToIndex),
-                        diff_stat_future(DiffStatType::IndexToWorktree),
-                    )
-                    .await?;
+                    let (statuses, diff_stats) = future::try_join(status_task, diff_stat_task).await?;
 
                     let diff_stats: FxHashMap<RepoPath, DiffStat> =
                         FxHashMap::from_iter(diff_stats.entries.iter().cloned());
-                    let staged_diff_stats: FxHashMap<RepoPath, DiffStat> =
-                        FxHashMap::from_iter(staged_diff_stats.entries.iter().cloned());
-                    let unstaged_diff_stats: FxHashMap<RepoPath, DiffStat> =
-                        FxHashMap::from_iter(unstaged_diff_stats.entries.iter().cloned());
 
                     let mut changed_path_statuses = Vec::new();
                     let prev_statuses = prev_snapshot.statuses_by_path.clone();
@@ -3060,16 +3024,11 @@ impl Repository {
 
                     for (repo_path, status) in &*statuses.entries {
                         let current_diff_stat = diff_stats.get(repo_path).copied();
-                        let current_staged_diff_stat = staged_diff_stats.get(repo_path).copied();
-                        let current_unstaged_diff_stat = unstaged_diff_stats.get(repo_path).copied();
 
                         if cursor.seek_forward(&PathTarget::Path(repo_path), Bias::Left)
-                            && cursor.item().is_some_and(|entry| {
-                                entry.status == *status
-                                    && entry.diff_stat == current_diff_stat
-                                    && entry.staged_diff_stat == current_staged_diff_stat
-                                    && entry.unstaged_diff_stat == current_unstaged_diff_stat
-                            })
+                            && cursor
+                                .item()
+                                .is_some_and(|entry| entry.status == *status && entry.diff_stat == current_diff_stat)
                         {
                             continue;
                         }
@@ -3078,8 +3037,6 @@ impl Repository {
                             repo_path: repo_path.clone(),
                             status: *status,
                             diff_stat: current_diff_stat,
-                            staged_diff_stat: current_staged_diff_stat,
-                            unstaged_diff_stat: current_unstaged_diff_stat,
                         }));
                     }
                     anyhow::Ok(changed_path_statuses)
@@ -3387,18 +3344,9 @@ async fn compute_snapshot(
         let backend = Arc::clone(&backend);
         async move {
             if snapshot.head_commit.is_some() {
-                future::join3(
-                    backend.diff_stat(DiffStatType::HeadToWorktree, &[]),
-                    backend.diff_stat(DiffStatType::HeadToIndex, &[]),
-                    backend.diff_stat(DiffStatType::IndexToWorktree, &[]),
-                )
-                .await
+                backend.diff_stat(&[]).await
             } else {
-                (
-                    Ok(status::GitDiffStat::default()),
-                    Ok(status::GitDiffStat::default()),
-                    Ok(status::GitDiffStat::default()),
-                )
+                Ok(status::GitDiffStat::default())
             }
         }
     };
@@ -3409,17 +3357,10 @@ async fn compute_snapshot(
 
     let (statuses, diff_stats, stash_entries) =
         future::join3(statuses_future, diff_stats_future, stash_entries_future).await;
-    let (diff_stats, staged_diff_stats, unstaged_diff_stats) = diff_stats;
     let diff_stats = diff_stats.log_err().unwrap_or_default();
-    let staged_diff_stats = staged_diff_stats.log_err().unwrap_or_default();
-    let unstaged_diff_stats = unstaged_diff_stats.log_err().unwrap_or_default();
     log::debug!("fetched statuses, diff stats, stash entries");
 
     let diff_stat_map: FxHashMap<&RepoPath, DiffStat> = diff_stats.entries.iter().map(|(p, s)| (p, *s)).collect();
-    let staged_diff_stat_map: FxHashMap<&RepoPath, DiffStat> =
-        staged_diff_stats.entries.iter().map(|(p, s)| (p, *s)).collect();
-    let unstaged_diff_stat_map: FxHashMap<&RepoPath, DiffStat> =
-        unstaged_diff_stats.entries.iter().map(|(p, s)| (p, *s)).collect();
     let mut conflicted_paths = Vec::new();
     let statuses_by_path = SumTree::from_iter(
         statuses.entries.iter().map(|(repo_path, status)| {
@@ -3430,8 +3371,6 @@ async fn compute_snapshot(
                 repo_path: repo_path.clone(),
                 status: *status,
                 diff_stat: diff_stat_map.get(repo_path).copied(),
-                staged_diff_stat: staged_diff_stat_map.get(repo_path).copied(),
-                unstaged_diff_stat: unstaged_diff_stat_map.get(repo_path).copied(),
             }
         }),
         (),

@@ -10,64 +10,14 @@ use gpui::Window;
 use itertools::Itertools as _;
 use project::git_store::Repository;
 use project::git_store::RepositoryId;
-use ui::ToggleState;
 
-use super::GitHeaderEntry;
 use super::GitListEntry;
 use super::GitPanel;
 use super::GitPanelViewMode;
 use super::GitTreeDirEntry;
 use super::GitTreeStatusEntry;
-use super::Section;
 use super::SelectionTargetKind;
 use crate::file_list::GitStatusEntry;
-
-/// What clicking a staging control should do.
-///
-/// In the "staged & unstaged" grouping, a partially staged file appears in both the
-/// "Staged" and "Unstaged" sections at once, so a row's meaning comes from
-/// the section it is rendered in rather than from the file's own state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum StageIntent {
-    Stage,
-    Unstage,
-    Toggle,
-}
-
-impl StageIntent {
-    pub(super) const fn for_section(section: Section) -> Self {
-        match section {
-            Section::Staged => StageIntent::Unstage,
-            Section::Unstaged => StageIntent::Stage,
-            Section::Conflict | Section::Tracked | Section::New => StageIntent::Toggle,
-        }
-    }
-
-    /// Resolves to a concrete direction (`true` = stage), consulting the
-    /// current stage status only when no section dictates one.
-    fn resolve_with(self, stage_status: impl FnOnce() -> StageStatus) -> bool {
-        match self {
-            StageIntent::Stage => true,
-            StageIntent::Unstage => false,
-            StageIntent::Toggle => match stage_status() {
-                StageStatus::Staged => false,
-                StageStatus::Unstaged | StageStatus::PartiallyStaged => true,
-            },
-        }
-    }
-
-    pub(super) fn checkbox_state(self, entry_state: impl FnOnce() -> ToggleState) -> ToggleState {
-        match self {
-            StageIntent::Stage => ToggleState::Unselected,
-            StageIntent::Unstage => ToggleState::Selected,
-            StageIntent::Toggle => entry_state(),
-        }
-    }
-
-    pub(super) fn label(self, stage_status: impl FnOnce() -> StageStatus) -> &'static str {
-        if self.resolve_with(stage_status) { "Stage" } else { "Unstage" }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct BulkStaging {
@@ -123,8 +73,7 @@ impl GitPanel {
             }
         };
 
-        let stage_intent = self.stage_intent_for_entry_index(ix);
-        !stage_intent.resolve_with(|| stage_status)
+        stage_status == StageStatus::Staged
     }
 
     const fn is_staged_tracked(entry: &GitStatusEntry) -> bool {
@@ -200,7 +149,7 @@ impl GitPanel {
             return StageStatus::Unstaged;
         };
 
-        let Some(descendants) = tree_state.directory_descendants.get(&entry.key) else {
+        let Some(descendants) = tree_state.directory_descendants.get(&entry.path) else {
             return StageStatus::Unstaged;
         };
 
@@ -245,13 +194,7 @@ impl GitPanel {
         self.change_all_files_stage(false, cx);
     }
 
-    pub(super) fn toggle_staged_for_entry(
-        &mut self,
-        entry: &GitListEntry,
-        intent: StageIntent,
-        _window: &mut Window,
-        cx: &Context<Self>,
-    ) {
+    pub(super) fn toggle_staged_for_entry(&mut self, entry: &GitListEntry, _window: &mut Window, cx: &Context<Self>) {
         let Some(active_repository) = self.active_repository.clone() else {
             return;
         };
@@ -264,7 +207,7 @@ impl GitPanel {
                 GitListEntry::Status(status_entry)
                 | GitListEntry::TreeStatus(GitTreeStatusEntry { entry: status_entry, .. }) => {
                     let repo_paths = vec![status_entry.clone()];
-                    let stage = intent.resolve_with(|| GitPanel::stage_status_for_entry(status_entry, repo));
+                    let stage = GitPanel::stage_status_for_entry(status_entry, repo) != StageStatus::Staged;
 
                     if stage {
                         set_anchor = Some(status_entry.repo_path.clone());
@@ -275,42 +218,26 @@ impl GitPanel {
                     }
                     (stage, repo_paths)
                 }
-                GitListEntry::Header(section) => {
-                    let goal_staged_state = match intent {
-                        StageIntent::Stage => true,
-                        StageIntent::Unstage => false,
-                        StageIntent::Toggle => !self.header_state(section.header).selected(),
-                    };
-                    let entries = self
-                        .change_entries_by_path()
-                        .filter(|status_entry| {
-                            section.contains(status_entry, repo)
-                                && GitPanel::stage_status_for_entry(status_entry, repo).as_bool()
-                                    != Some(goal_staged_state)
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>();
-
-                    (goal_staged_state, entries)
-                }
                 GitListEntry::Directory(entry) => {
-                    let goal_stage = intent.resolve_with(|| self.stage_status_for_directory(entry, repo));
+                    let goal_stage = self.stage_status_for_directory(entry, repo) != StageStatus::Staged;
                     let goal_staged_state = if goal_stage { StageStatus::Staged } else { StageStatus::Unstaged };
 
                     let entries = self
                         .view_mode
                         .tree_state()
-                        .and_then(|state| state.directory_descendants.get(&entry.key))
+                        .and_then(|state| state.directory_descendants.get(&entry.path))
                         .cloned()
                         .unwrap_or_default()
                         .into_iter()
+                        // Unstaging a resolved conflict would rebuild its index entry
+                        // from HEAD and drop the unmerged stages, so a folder never does.
                         .filter(|status_entry| {
                             GitPanel::stage_status_for_entry(status_entry, repo) != goal_staged_state
+                                && (goal_stage || !repo.had_conflict_on_last_merge_head_change(&status_entry.repo_path))
                         })
                         .collect::<Vec<_>>();
                     (goal_stage, entries)
                 }
-                GitListEntry::EmptySection(_) => return,
             }
         };
         if let Some(anchor) = clear_anchor
@@ -361,7 +288,7 @@ impl GitPanel {
     }
 
     pub(crate) const fn total_staged_count(&self) -> usize {
-        self.tracked_staged_count + self.new_staged_count + self.conflicted_staged_count
+        self.staged_count
     }
 
     pub(super) fn toggle_staged_for_selected(
@@ -392,16 +319,14 @@ impl GitPanel {
             return;
         }
 
-        let intent = self.stage_intent_for_entry_index(selected_index);
-        self.toggle_staged_for_entry(&selected_entry, intent, window, cx);
+        self.toggle_staged_for_entry(&selected_entry, window, cx);
     }
 
     pub(super) fn stage_range(&mut self, _: &git::StageRange, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(index) = self.selected_entry else {
             return;
         };
-        let stage = self.stage_intent_for_entry_index(index) != StageIntent::Unstage;
-        self.stage_bulk(index, stage, cx);
+        self.stage_bulk(index, true, cx);
     }
 
     pub(super) fn stage_selected(&mut self, _: &git::StageFile, _window: &mut Window, cx: &mut Context<Self>) {
@@ -424,24 +349,6 @@ impl GitPanel {
         if !to_unstage.is_empty() {
             self.change_file_stage(false, to_unstage, cx);
         }
-    }
-
-    pub(super) fn stage_section(&mut self, _: &git::StageSection, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_selected_section_stage(StageIntent::Stage, window, cx);
-    }
-
-    pub(super) fn unstage_section(&mut self, _: &git::UnstageSection, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_selected_section_stage(StageIntent::Unstage, window, cx);
-    }
-
-    fn change_selected_section_stage(&mut self, intent: StageIntent, window: &mut Window, cx: &Context<Self>) {
-        let Some(selected_index) = self.selected_entry else {
-            return;
-        };
-        let Some(section) = self.section_for_entry_index(selected_index) else {
-            return;
-        };
-        self.toggle_staged_for_entry(&GitListEntry::Header(GitHeaderEntry { header: section }), intent, window, cx);
     }
 
     pub(super) fn primary_changes_action_stages(&self) -> bool {

@@ -1458,36 +1458,6 @@ impl BufferDiff {
         self.set_pending_hunks(&hunks, buffer, cx);
     }
 
-    /// Computes the index-text edits for unstaging the given staged (HEAD-vs-index)
-    /// hunks. `index_buffer` is this diff's main buffer (the index text). The
-    /// returned edits are in index coordinates.
-    pub fn unstage_staged_hunks(
-        &self,
-        hunks: &[DiffHunk],
-        index_buffer: &text::BufferSnapshot,
-    ) -> Option<Vec<(Range<usize>, Arc<str>)>> {
-        let Some(diff_snapshot) = self.diff_snapshot.as_ref() else {
-            return Some(Vec::new());
-        };
-        // With no HEAD, the whole file is one staged addition; unstaging it
-        // removes the file from the index entirely.
-        if !diff_snapshot.base_text_exists {
-            return None;
-        }
-        let head_text = diff_snapshot.base_text.as_rope();
-        let mut edits = hunks
-            .iter()
-            .map(|hunk| {
-                let index_range = hunk.buffer_range.to_offset(index_buffer);
-                let replacement_text: Arc<str> =
-                    Arc::from(head_text.chunks_in_range(hunk.diff_base_byte_range.clone()).collect::<String>());
-                (index_range, replacement_text)
-            })
-            .collect::<Vec<_>>();
-        edits.sort_by_key(|(range, _)| range.start);
-        Some(edits)
-    }
-
     pub fn update_diff(
         &self,
         buffer: text::BufferSnapshot,

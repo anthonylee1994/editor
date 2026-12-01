@@ -58,10 +58,6 @@ actions!(
         pub Branch,
         /// Shows uncommitted changes across the project.
         pub ViewUncommittedChanges,
-        /// Shows unstaged changes across the project.
-        pub ViewUnstagedChanges,
-        /// Shows staged changes across the project.
-        pub ViewStagedChanges,
         /// Opens the git stash selector.
         pub ViewStash,
         /// Opens the git worktree selector.
@@ -91,11 +87,6 @@ actions!(
         pub StageFile,
         /// Unstages the current file.
         pub UnstageFile,
-        // per-section
-        /// Stages every entry in the section containing the selected entry.
-        pub StageSection,
-        /// Unstages every entry in the section containing the selected entry.
-        pub UnstageSection,
         // repo-wide
         /// Stages all changes in the repository.
         pub StageAll,
@@ -105,8 +96,6 @@ actions!(
         pub StashAll,
         /// Stashes tracked changes in the repository, leaving untracked files in place.
         pub StashTracked,
-        /// Stashes staged changes in the repository, leaving unstaged changes in place.
-        pub StashStaged,
         /// Pops the most recent stash.
         pub StashPop,
         /// Apply the most recent stash.

@@ -67,13 +67,11 @@ use project::git_store::RepositoryEvent;
 use project::git_store::pending_op;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use smallvec::SmallVec;
 use strum::IntoEnumIterator;
 use strum::VariantNames;
 use theme::built_in::BUFFER_LINE_HEIGHT;
 use ui::ContextMenu;
 use ui::PopoverMenuHandle;
-use ui::ToggleState;
 use ui::font;
 use ui::v_flex;
 use workspace::CopyPath;
@@ -89,16 +87,11 @@ use workspace::notifications::NotifyTaskExt as _;
 
 use crate::file_list::GitStatusEntry;
 use crate::git_graph;
-use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 // lint: expect(module_cycle)
 use crate::project_diff::ProjectDiff;
 use crate::solo_diff_view::SoloDiffView;
-// lint: expect(module_cycle)
-use crate::staged_diff::StagedDiff;
-// lint: expect(module_cycle)
-use crate::unstaged_diff::UnstagedDiff;
 
 mod commit;
 mod discard;
@@ -110,7 +103,6 @@ mod stash;
 
 use selection::MarkRangeGesture;
 use staging::BulkStaging;
-use staging::StageIntent;
 
 const GIT_PANEL_KEY: &str = "GitPanel";
 const UPDATE_DEBOUNCE: Duration = Duration::from_millis(50);
@@ -143,22 +135,12 @@ actions!(
         SetSortByPath,
         /// Sorts entries by name.
         SetSortByName,
-        /// Disables grouping entries by status.
-        SetGroupByNone,
-        /// Groups entries by status.
-        SetGroupByStatus,
-        /// Groups entries by staging state.
-        SetGroupByStaging,
         /// Toggles showing entries in tree vs flat view.
         ToggleTreeView,
         /// Expands the selected entry to show its children.
         pub ExpandSelectedEntry,
         /// Collapses the selected entry to hide its children.
         pub CollapseSelectedEntry,
-        /// View unstaged changes
-        ViewUnstagedChanges,
-        /// View staged changes
-        ViewStagedChanges,
     ]
 );
 
@@ -235,73 +217,11 @@ fn focus_commit_editor(workspace: &mut Workspace, amend: bool, window: &mut Wind
     });
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
-enum Section {
-    Conflict,
-    Tracked,
-    New,
-    Staged,
-    Unstaged,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone)]
-struct GitHeaderEntry {
-    header: Section,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-struct ProjectedChangeEntry {
-    section: Section,
-    index: usize,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DiffTarget {
-    Uncommitted,
-    Staged,
-    Unstaged,
-}
-
-impl GitHeaderEntry {
-    fn contains(&self, status_entry: &GitStatusEntry, repo: &Repository) -> bool {
-        let this = &self.header;
-        let status = status_entry.status;
-        match this {
-            Section::Conflict => repo.had_conflict_on_last_merge_head_change(&status_entry.repo_path),
-            Section::Tracked => !status.is_created(),
-            Section::New => status.is_created(),
-            // Conflicted files render only under the Conflict section, so the
-            // Staged/Unstaged bulk operations must not sweep them up: "Unstage
-            // All" would silently un-resolve conflicts, and "Stage All" would
-            // silently mark them resolved.
-            Section::Staged => {
-                !repo.had_conflict_on_last_merge_head_change(&status_entry.repo_path)
-                    && GitPanel::stage_status_for_entry(status_entry, repo).has_staged()
-            }
-            Section::Unstaged => {
-                !repo.had_conflict_on_last_merge_head_change(&status_entry.repo_path)
-                    && GitPanel::stage_status_for_entry(status_entry, repo).has_unstaged()
-            }
-        }
-    }
-    const fn title(&self) -> &'static str {
-        match self.header {
-            Section::Conflict => "Conflicts",
-            Section::Tracked => "Tracked",
-            Section::New => "Untracked",
-            Section::Staged => "Staged",
-            Section::Unstaged => "Unstaged",
-        }
-    }
-}
-
 #[derive(Debug, PartialEq, Eq, Clone)]
 enum GitListEntry {
     Status(GitStatusEntry),
     TreeStatus(GitTreeStatusEntry),
     Directory(GitTreeDirEntry),
-    Header(GitHeaderEntry),
-    EmptySection(Section),
 }
 
 impl GitListEntry {
@@ -309,17 +229,14 @@ impl GitListEntry {
         match self {
             GitListEntry::Status(entry) => Some(entry),
             GitListEntry::TreeStatus(entry) => Some(&entry.entry),
-            GitListEntry::Directory(..) | GitListEntry::Header(..) | GitListEntry::EmptySection(..) => None,
+            GitListEntry::Directory(..) => None,
         }
     }
 
     const fn directory_entry(&self) -> Option<&GitTreeDirEntry> {
         match self {
             GitListEntry::Directory(entry) => Some(entry),
-            GitListEntry::Status(..)
-            | GitListEntry::TreeStatus(..)
-            | GitListEntry::Header(..)
-            | GitListEntry::EmptySection(..) => None,
+            GitListEntry::Status(..) | GitListEntry::TreeStatus(..) => None,
         }
     }
 
@@ -328,7 +245,7 @@ impl GitListEntry {
         match self {
             GitListEntry::Directory(dir) => dir.depth,
             GitListEntry::TreeStatus(status) => status.depth,
-            GitListEntry::Status(..) | GitListEntry::Header(..) | GitListEntry::EmptySection(..) => 0,
+            GitListEntry::Status(..) => 0,
         }
     }
 
@@ -336,12 +253,11 @@ impl GitListEntry {
         matches!(self, GitListEntry::Status(_) | GitListEntry::TreeStatus(_) | GitListEntry::Directory(_))
     }
 
-    const fn repo_path(&self) -> Option<&RepoPath> {
+    const fn repo_path(&self) -> &RepoPath {
         match self {
-            GitListEntry::Status(entry) => Some(&entry.repo_path),
-            GitListEntry::TreeStatus(entry) => Some(&entry.entry.repo_path),
-            GitListEntry::Directory(entry) => Some(&entry.key.path),
-            GitListEntry::Header(_) | GitListEntry::EmptySection(_) => None,
+            GitListEntry::Status(entry) => &entry.repo_path,
+            GitListEntry::TreeStatus(entry) => &entry.entry.repo_path,
+            GitListEntry::Directory(entry) => &entry.path,
         }
     }
 }
@@ -390,16 +306,15 @@ struct TreeViewState {
     // Length equals the number of visible entries.
     // This is needed because some entries (like collapsed directories) may be hidden.
     logical_indices: Vec<usize>,
-    expanded_dirs: FxHashMap<TreeKey, bool>,
-    directory_descendants: FxHashMap<TreeKey, Vec<GitStatusEntry>>,
+    expanded_dirs: FxHashMap<RepoPath, bool>,
+    directory_descendants: FxHashMap<RepoPath, Vec<GitStatusEntry>>,
 }
 
 impl TreeViewState {
     fn build_tree_entries(
         &mut self,
-        section: Section,
         mut entries: Vec<GitStatusEntry>,
-        seen_directories: &mut FxHashSet<TreeKey>,
+        seen_directories: &mut FxHashSet<RepoPath>,
     ) -> Vec<(GitListEntry, bool)> {
         if entries.is_empty() {
             return Vec::new();
@@ -439,16 +354,15 @@ impl TreeViewState {
             }
         }
 
-        let (flattened, _) = self.flatten_tree(&root, section, 0, seen_directories);
+        let (flattened, _) = self.flatten_tree(&root, 0, seen_directories);
         flattened
     }
 
     fn flatten_tree(
         &mut self,
         node: &TreeNode,
-        section: Section,
         depth: usize,
-        seen_directories: &mut FxHashSet<TreeKey>,
+        seen_directories: &mut FxHashSet<RepoPath>,
     ) -> (Vec<(GitListEntry, bool)>, Vec<GitStatusEntry>) {
         let mut all_statuses = Vec::new();
         let mut flattened = Vec::new();
@@ -458,16 +372,15 @@ impl TreeViewState {
             let Some(path) = terminal.path.clone().or_else(|| child.path.clone()) else {
                 continue;
             };
-            let (child_flattened, mut child_statuses) =
-                self.flatten_tree(terminal, section, depth + 1, seen_directories);
-            let key = TreeKey { section, path };
+            let (child_flattened, mut child_statuses) = self.flatten_tree(terminal, depth + 1, seen_directories);
+            let key = path;
             let expanded = *self.expanded_dirs.get(&key).unwrap_or(&true);
             self.expanded_dirs.entry(key.clone()).or_insert(true);
             seen_directories.insert(key.clone());
 
             self.directory_descendants.insert(key.clone(), child_statuses.clone());
 
-            flattened.push((GitListEntry::Directory(GitTreeDirEntry { key, name, depth, expanded }), true));
+            flattened.push((GitListEntry::Directory(GitTreeDirEntry { path: key, name, depth, expanded }), true));
 
             if expanded {
                 flattened.extend(child_flattened);
@@ -509,15 +422,9 @@ struct GitTreeStatusEntry {
     depth: usize,
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Hash)]
-struct TreeKey {
-    section: Section,
-    path: RepoPath,
-}
-
 #[derive(Debug, PartialEq, Eq, Clone)]
 struct GitTreeDirEntry {
-    key: TreeKey,
+    path: RepoPath,
     name: SharedString,
     depth: usize,
     expanded: bool,
@@ -545,14 +452,12 @@ pub struct GitPanel {
     commit_editor_expanded: bool,
     /// Whether the commit editor is hidden, leaving only the commit button row.
     commit_editor_collapsed: bool,
-    conflicted_count: usize,
-    conflicted_staged_count: usize,
+    staged_count: usize,
 
     entries: Vec<GitListEntry>,
-    collapsed_sections: FxHashSet<Section>,
     view_mode: GitPanelViewMode,
-    tree_expanded_dirs: FxHashMap<TreeKey, bool>,
-    projected_entries_by_path: FxHashMap<RepoPath, SmallVec<[ProjectedChangeEntry; 2]>>,
+    tree_expanded_dirs: FxHashMap<RepoPath, bool>,
+    entry_index_by_path: FxHashMap<RepoPath, usize>,
     single_staged_entry: Option<GitStatusEntry>,
     single_tracked_entry: Option<GitStatusEntry>,
     focus_handle: FocusHandle,
@@ -560,7 +465,6 @@ pub struct GitPanel {
     entry_count: usize,
     changes_count: usize,
     diff_stat_total: DiffStat,
-    new_staged_count: usize,
     pending_commit: Option<Task<()>>,
     pending_remote_operation: Option<RemoteOperationKind>,
     amend_pending: bool,
@@ -572,11 +476,9 @@ pub struct GitPanel {
     max_width_item_index: Option<usize>,
     selected_entry: Option<usize>,
     marked_entries: FxHashSet<RepoPath>,
-    marked_directories: FxHashSet<TreeKey>,
+    marked_directories: FxHashSet<RepoPath>,
     mark_range_gesture: Option<MarkRangeGesture>,
     tracked_count: usize,
-    tracked_staged_count: usize,
-    section_file_counts: FxHashMap<Section, usize>,
     update_visible_entries_task: Task<()>,
     reopen_commit_buffer_task: Task<()>,
     workspace: WeakEntity<Workspace>,
@@ -726,17 +628,14 @@ impl GitPanel {
                 commit_editor,
                 commit_editor_expanded: false,
                 commit_editor_collapsed,
-                conflicted_count: 0,
-                conflicted_staged_count: 0,
+                staged_count: 0,
 
                 entries: Vec::new(),
-                collapsed_sections: FxHashSet::default(),
                 view_mode: GitPanelViewMode::from_settings(cx),
                 tree_expanded_dirs: FxHashMap::default(),
-                projected_entries_by_path: FxHashMap::default(),
+                entry_index_by_path: FxHashMap::default(),
                 focus_handle,
                 new_count: 0,
-                new_staged_count: 0,
                 changes_count: 0,
                 diff_stat_total: DiffStat::default(),
                 pending_commit: None,
@@ -755,8 +654,6 @@ impl GitPanel {
                 marked_directories: FxHashSet::default(),
                 mark_range_gesture: None,
                 tracked_count: 0,
-                tracked_staged_count: 0,
-                section_file_counts: FxHashMap::default(),
                 update_visible_entries_task: Task::ready(()),
                 reopen_commit_buffer_task: Task::ready(()),
                 show_placeholders: false,
@@ -823,7 +720,7 @@ impl GitPanel {
             && let Some(GitListEntry::Directory(dir_entry)) =
                 self.selected_entry.and_then(|i| self.entries.get(i)).cloned()
         {
-            self.toggle_directory(&dir_entry.key, window, cx);
+            self.toggle_directory(&dir_entry.path, window, cx);
             return;
         }
         (|| {
@@ -831,11 +728,9 @@ impl GitPanel {
             let entry = self.entries.get(selected_index)?.status_entry()?;
             let workspace = self.workspace.upgrade()?;
             let git_repo = self.active_repository.as_ref()?;
-            let target = Self::diff_target_for_section(self.section_for_entry_index(selected_index));
 
-            if target == DiffTarget::Uncommitted
-                // lint: expect(module_cycle)
-                && let Some(project_diff) = workspace.read(cx).active_item_as::<ProjectDiff>(cx)
+            // lint: expect(module_cycle)
+            if let Some(project_diff) = workspace.read(cx).active_item_as::<ProjectDiff>(cx)
                 && let Some(project_path) = project_diff.read(cx).active_project_path(cx)
                 && Some(&entry.repo_path) == git_repo.read(cx).project_path_to_repo_path(&project_path, cx).as_ref()
             {
@@ -846,19 +741,9 @@ impl GitPanel {
             }
 
             self.workspace
-                .update(cx, |workspace, cx| match target {
-                    DiffTarget::Uncommitted => {
-                        // lint: expect(module_cycle)
-                        ProjectDiff::deploy_at(workspace, Some(entry.clone()), window, cx);
-                    }
-                    DiffTarget::Staged => {
-                        // lint: expect(module_cycle)
-                        StagedDiff::deploy_at(workspace, Some(entry.clone()), window, cx);
-                    }
-                    DiffTarget::Unstaged => {
-                        // lint: expect(module_cycle)
-                        UnstagedDiff::deploy_at(workspace, Some(entry.clone()), window, cx);
-                    }
+                .update(cx, |workspace, cx| {
+                    // lint: expect(module_cycle)
+                    ProjectDiff::deploy_at(workspace, Some(entry.clone()), window, cx);
                 })
                 .ok();
             self.focus_handle.focus(window, cx);
@@ -991,46 +876,6 @@ impl GitPanel {
         GitPanelViewOptions::update(cx, |options| options.sort_by = GitPanelSortBy::Name);
     }
 
-    fn set_group_by_none(&mut self, _: &SetGroupByNone, _: &mut Window, cx: &mut Context<Self>) {
-        GitPanelViewOptions::update(cx, |options| options.group_by = GitPanelGroupBy::None);
-    }
-
-    fn set_group_by_status(&mut self, _: &SetGroupByStatus, _: &mut Window, cx: &mut Context<Self>) {
-        GitPanelViewOptions::update(cx, |options| options.group_by = GitPanelGroupBy::Status);
-    }
-
-    fn view_staged_changes(&mut self, _: &ViewStagedChanges, window: &mut Window, cx: &mut Context<Self>) {
-        let entry = if self.effective_status_entries().len() > 1 {
-            None
-        } else {
-            self.get_selected_entry().and_then(GitListEntry::status_entry).cloned()
-        };
-        if let Some(workspace) = self.workspace.upgrade() {
-            workspace.update(cx, |workspace, cx| {
-                // lint: expect(module_cycle)
-                StagedDiff::deploy_at(workspace, entry, window, cx);
-            });
-        }
-    }
-
-    fn view_unstaged_changes(&mut self, _: &ViewUnstagedChanges, window: &mut Window, cx: &mut Context<Self>) {
-        let entry = if self.effective_status_entries().len() > 1 {
-            None
-        } else {
-            self.get_selected_entry().and_then(GitListEntry::status_entry).cloned()
-        };
-        if let Some(workspace) = self.workspace.upgrade() {
-            workspace.update(cx, |workspace, cx| {
-                // lint: expect(module_cycle)
-                UnstagedDiff::deploy_at(workspace, entry, window, cx);
-            });
-        }
-    }
-
-    fn set_group_by_staging(&mut self, _: &SetGroupByStaging, _: &mut Window, cx: &mut Context<Self>) {
-        GitPanelViewOptions::update(cx, |options| options.group_by = GitPanelGroupBy::Staging);
-    }
-
     fn toggle_tree_view(&mut self, _: &ToggleTreeView, _: &mut Window, cx: &mut Context<Self>) {
         GitPanelViewOptions::update(cx, |options| options.tree_view = !options.tree_view);
     }
@@ -1056,7 +901,7 @@ impl GitPanel {
         }
     }
 
-    fn toggle_directory(&mut self, key: &TreeKey, window: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_directory(&mut self, key: &RepoPath, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(state) = self.view_mode.tree_state_mut() {
             let expanded = state.expanded_dirs.entry(key.clone()).or_insert(true);
             *expanded = !*expanded;
@@ -1105,10 +950,8 @@ impl GitPanel {
     }
 
     fn update_visible_entries(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let selected_change = self.selected_entry.and_then(|index| {
-            let entry = self.entries.get(index)?.status_entry()?;
-            Some((entry.repo_path.clone(), self.section_for_entry_index(index)))
-        });
+        let selected_path =
+            self.selected_entry.and_then(|index| Some(self.entries.get(index)?.status_entry()?.repo_path.clone()));
         let bulk_staging = self.bulk_staging.take();
         let last_staged_path_prev_index = bulk_staging.as_ref().and_then(|op| self.entry_by_path(&op.anchor));
 
@@ -1119,24 +962,18 @@ impl GitPanel {
             self.clear_marks();
         }
         self.entries.clear();
-        self.projected_entries_by_path.clear();
+        self.entry_index_by_path.clear();
         self.single_staged_entry.take();
         self.single_tracked_entry.take();
-        self.conflicted_count = 0;
-        self.conflicted_staged_count = 0;
+        self.staged_count = 0;
         self.changes_count = 0;
         self.diff_stat_total = DiffStat::default();
         self.new_count = 0;
         self.tracked_count = 0;
-        self.new_staged_count = 0;
-        self.tracked_staged_count = 0;
         self.entry_count = 0;
-        self.section_file_counts.clear();
         self.max_width_item_index = None;
 
-        let GitPanelViewOptions { sort_by, group_by, .. } = GitPanelViewOptions::get(cx);
-        let group_by_file_status = group_by == GitPanelGroupBy::Status;
-        let group_by_staging_state = group_by == GitPanelGroupBy::Staging;
+        let GitPanelViewOptions { sort_by, .. } = GitPanelViewOptions::get(cx);
         let is_tree_view = matches!(self.view_mode, GitPanelViewMode::Tree(_));
 
         if let Some(active_repo) = self.active_repository.as_ref()
@@ -1154,11 +991,8 @@ impl GitPanel {
             }));
         }
 
-        let mut changed_entries = Vec::new();
-        let mut new_entries = Vec::new();
-        let mut conflict_entries = Vec::new();
-        let mut staged_entries = Vec::new();
-        let mut unstaged_entries = Vec::new();
+        let mut entries = Vec::new();
+        let mut has_conflict = false;
         let mut tracked_entries = Vec::new();
         let mut single_staged_entry = None;
         let mut staged_count = 0;
@@ -1204,25 +1038,11 @@ impl GitPanel {
                 single_staged_entry = Some(entry.clone());
             }
 
-            if group_by_staging_state && is_conflict {
-                conflict_entries.push(entry);
-            } else if group_by_staging_state {
-                if staging.has_staged() {
-                    staged_entries.push(GitStatusEntry { diff_stat: status_entry.staged_diff_stat, ..entry.clone() });
-                }
-                if staging.has_unstaged() {
-                    unstaged_entries.push(GitStatusEntry { diff_stat: status_entry.unstaged_diff_stat, ..entry });
-                }
-            } else if group_by_file_status && is_conflict {
-                conflict_entries.push(entry);
-            } else if group_by_file_status && is_new {
-                new_entries.push(entry);
-            } else {
-                changed_entries.push(entry);
-            }
+            has_conflict |= is_conflict;
+            entries.push(entry);
         }
 
-        if conflict_entries.is_empty() {
+        if !has_conflict {
             if staged_count == 1
                 && let Some(entry) = single_staged_entry.as_ref()
             {
@@ -1257,60 +1077,27 @@ impl GitPanel {
                 }),
             };
 
-            sort_entries(&mut conflict_entries);
-            sort_entries(&mut changed_entries);
-            sort_entries(&mut new_entries);
-            sort_entries(&mut staged_entries);
-            sort_entries(&mut unstaged_entries);
+            sort_entries(&mut entries);
         }
 
-        let mut push_entry = |this: &mut Self,
-                              entry: GitListEntry,
-                              section: Section,
-                              is_visible: bool,
-                              logical_indices: Option<&mut Vec<usize>>| {
-            if let Some(estimate) = this.width_estimate_for_list_entry(is_tree_view, &entry)
-                && estimate > max_width_estimate
-            {
-                max_width_estimate = estimate;
-                max_width_item_index = Some(this.entries.len());
-            }
+        let mut push_entry =
+            |this: &mut Self, entry: GitListEntry, is_visible: bool, logical_indices: Option<&mut Vec<usize>>| {
+                let estimate = this.width_estimate_for_list_entry(is_tree_view, &entry);
+                if estimate > max_width_estimate {
+                    max_width_estimate = estimate;
+                    max_width_item_index = Some(this.entries.len());
+                }
 
-            if let Some(repo_path) = entry.status_entry().map(|status| status.repo_path.clone()) {
-                this.projected_entries_by_path
-                    .entry(repo_path)
-                    .or_default()
-                    .push(ProjectedChangeEntry { section, index: this.entries.len() });
-            }
+                if let Some(repo_path) = entry.status_entry().map(|status| status.repo_path.clone()) {
+                    this.entry_index_by_path.insert(repo_path, this.entries.len());
+                }
 
-            if let (Some(indices), true) = (logical_indices, is_visible) {
-                indices.push(this.entries.len());
-            }
+                if let (Some(indices), true) = (logical_indices, is_visible) {
+                    indices.push(this.entries.len());
+                }
 
-            this.entries.push(entry);
-        };
-
-        let section_entries = if group_by_staging_state {
-            vec![
-                (Section::Conflict, mem::take(&mut conflict_entries)),
-                (Section::Staged, mem::take(&mut staged_entries)),
-                (Section::Unstaged, mem::take(&mut unstaged_entries)),
-            ]
-        } else {
-            vec![
-                (Section::Conflict, mem::take(&mut conflict_entries)),
-                (Section::Tracked, mem::take(&mut changed_entries)),
-                (Section::New, mem::take(&mut new_entries)),
-            ]
-        };
-
-        // Keep Staged/Unstaged headers pinned even when empty (as long as there's
-        // anything to show at all) so the layout stays stable while staging.
-        let has_any_section_entries = section_entries.iter().any(|(_, entries)| !entries.is_empty());
-        self.section_file_counts.extend(section_entries.iter().map(|(section, entries)| (*section, entries.len())));
-        let show_when_empty = |section: Section| {
-            group_by_staging_state && has_any_section_entries && matches!(section, Section::Staged | Section::Unstaged)
-        };
+                this.entries.push(entry);
+            };
 
         match &mut self.view_mode {
             GitPanelViewMode::Tree(tree_state) => {
@@ -1321,43 +1108,8 @@ impl GitPanel {
                 // because push_entry mutably borrows self
                 let mut tree_state = mem::take(tree_state);
 
-                for (section, entries) in section_entries {
-                    if entries.is_empty() && !show_when_empty(section) {
-                        continue;
-                    }
-
-                    let section_has_header = section != Section::Tracked || group_by != GitPanelGroupBy::None;
-                    let section_is_collapsed = section_has_header && self.collapsed_sections.contains(&section);
-
-                    if section_has_header {
-                        push_entry(
-                            self,
-                            GitListEntry::Header(GitHeaderEntry { header: section }),
-                            section,
-                            true,
-                            Some(&mut tree_state.logical_indices),
-                        );
-                    }
-
-                    if entries.is_empty() {
-                        push_entry(
-                            self,
-                            GitListEntry::EmptySection(section),
-                            section,
-                            !section_is_collapsed,
-                            Some(&mut tree_state.logical_indices),
-                        );
-                    }
-
-                    for (entry, is_visible) in tree_state.build_tree_entries(section, entries, &mut seen_directories) {
-                        push_entry(
-                            self,
-                            entry,
-                            section,
-                            is_visible && !section_is_collapsed,
-                            Some(&mut tree_state.logical_indices),
-                        );
-                    }
+                for (entry, is_visible) in tree_state.build_tree_entries(entries, &mut seen_directories) {
+                    push_entry(self, entry, is_visible, Some(&mut tree_state.logical_indices));
                 }
 
                 tree_state.expanded_dirs.retain(|key, _| seen_directories.contains(key));
@@ -1365,22 +1117,8 @@ impl GitPanel {
                 self.view_mode = GitPanelViewMode::Tree(tree_state);
             }
             GitPanelViewMode::Flat => {
-                for (section, entries) in section_entries {
-                    if entries.is_empty() && !show_when_empty(section) {
-                        continue;
-                    }
-
-                    if section != Section::Tracked || group_by != GitPanelGroupBy::None {
-                        push_entry(self, GitListEntry::Header(GitHeaderEntry { header: section }), section, true, None);
-                    }
-
-                    if entries.is_empty() {
-                        push_entry(self, GitListEntry::EmptySection(section), section, true, None);
-                    }
-
-                    for entry in entries {
-                        push_entry(self, GitListEntry::Status(entry), section, true, None);
-                    }
+                for entry in entries {
+                    push_entry(self, GitListEntry::Status(entry), true, None);
                 }
             }
         }
@@ -1419,10 +1157,8 @@ impl GitPanel {
         // The rebuild may have reordered rows, invalidating the anchor index.
         self.mark_range_gesture = None;
 
-        if let Some((path, section)) = selected_change {
-            self.selected_entry = section
-                .and_then(|section| self.entry_by_path_in_section(&path, section))
-                .or_else(|| self.entry_by_path(&path));
+        if let Some(path) = selected_path {
+            self.selected_entry = self.entry_by_path(&path);
         }
         self.select_first_entry_if_none(window, cx);
         self.select_last_entry_if_out_of_bounds(window, cx);
@@ -1435,107 +1171,28 @@ impl GitPanel {
         cx.notify();
     }
 
-    const fn header_state(&self, header_type: Section) -> ToggleState {
-        let (staged_count, count) = match header_type {
-            Section::New => (self.new_staged_count, self.new_count),
-            Section::Tracked => (self.tracked_staged_count, self.tracked_count),
-            Section::Conflict => (self.conflicted_staged_count, self.conflicted_count),
-            Section::Staged => (self.entry_count, self.entry_count),
-            Section::Unstaged => (0, self.entry_count),
-        };
-        if staged_count == 0 {
-            ToggleState::Unselected
-        } else if count == staged_count {
-            ToggleState::Selected
-        } else {
-            ToggleState::Indeterminate
-        }
-    }
-
-    fn section_for_entry_index(&self, ix: usize) -> Option<Section> {
-        self.entries
-            .get(..=ix)?
-            .iter()
-            .rev()
-            .find_map(|entry| if let GitListEntry::Header(header) = entry { Some(header.header) } else { None })
-    }
-
-    fn visible_flat_entry_indices(&self) -> Vec<usize> {
-        let mut section = None;
-        self.entries
-            .iter()
-            .enumerate()
-            .filter_map(|(index, entry)| {
-                if let GitListEntry::Header(header) = entry {
-                    section = Some(header.header);
-                    return Some(index);
-                }
-
-                if section.is_some_and(|section| self.collapsed_sections.contains(&section)) {
-                    None
-                } else {
-                    Some(index)
-                }
-            })
-            .collect()
-    }
-
-    fn toggle_section_collapsed(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.collapsed_sections.remove(&section) {
-            self.collapsed_sections.insert(section);
-        }
-        self.update_visible_entries(window, cx);
-    }
-
-    fn stage_intent_for_entry_index(&self, ix: usize) -> StageIntent {
-        self.section_for_entry_index(ix).map_or(StageIntent::Toggle, StageIntent::for_section)
-    }
-
     // A conflict that has been marked resolved (fully staged) is locked
     // against toggling: unstaging would rebuild the index entry from HEAD,
     // silently discarding the unmerged (base/ours/theirs) stages — a
     // round-trip git can't actually perform. The explicit git::UnstageFile
     // action remains as an escape hatch.
     fn is_resolved_conflict(&self, ix: usize, cx: &App) -> bool {
-        if self.section_for_entry_index(ix) != Some(Section::Conflict) {
-            return false;
-        }
-        let Some(entry) = self.entries.get(ix) else {
+        let Some(entry) = self.entries.get(ix).and_then(GitListEntry::status_entry) else {
             return false;
         };
         let Some(repo) = self.active_repository.as_ref() else {
             return false;
         };
         let repo = repo.read(cx);
-        match entry {
-            GitListEntry::Directory(directory) => {
-                self.stage_status_for_directory(directory, repo) == StageStatus::Staged
-            }
-            entry @ (GitListEntry::Status(..)
-            | GitListEntry::TreeStatus(..)
-            | GitListEntry::Header(..)
-            | GitListEntry::EmptySection(..)) => entry.status_entry().is_some_and(|status_entry| {
-                GitPanel::stage_status_for_entry(status_entry, repo) == StageStatus::Staged
-            }),
-        }
-    }
-
-    const fn diff_target_for_section(section: Option<Section>) -> DiffTarget {
-        match section {
-            Some(Section::Staged) => DiffTarget::Staged,
-            Some(Section::Unstaged) => DiffTarget::Unstaged,
-            _ => DiffTarget::Uncommitted,
-        }
+        repo.had_conflict_on_last_merge_head_change(&entry.repo_path)
+            && GitPanel::stage_status_for_entry(entry, repo) == StageStatus::Staged
     }
 
     fn update_counts(&mut self, repo: &Repository) {
         self.show_placeholders = false;
-        self.conflicted_count = 0;
-        self.conflicted_staged_count = 0;
+        self.staged_count = 0;
         self.new_count = 0;
         self.tracked_count = 0;
-        self.new_staged_count = 0;
-        self.tracked_staged_count = 0;
         self.entry_count = 0;
         self.diff_stat_total = DiffStat::default();
 
@@ -1547,29 +1204,23 @@ impl GitPanel {
                 self.diff_stat_total.deleted = self.diff_stat_total.deleted.saturating_add(diff_stat.deleted);
             }
 
-            let stage_status = GitPanel::stage_status_for_entry(&status_entry, repo);
+            if GitPanel::stage_status_for_entry(&status_entry, repo).has_staged() {
+                self.staged_count += 1;
+            }
 
             if repo.had_conflict_on_last_merge_head_change(&status_entry.repo_path) {
-                self.conflicted_count += 1;
-                if stage_status.has_staged() {
-                    self.conflicted_staged_count += 1;
-                }
-            } else if status_entry.status.is_created() {
+                continue;
+            }
+            if status_entry.status.is_created() {
                 self.new_count += 1;
-                if stage_status.has_staged() {
-                    self.new_staged_count += 1;
-                }
             } else {
                 self.tracked_count += 1;
-                if stage_status.has_staged() {
-                    self.tracked_staged_count += 1;
-                }
             }
         }
     }
 
     const fn has_staged_changes(&self) -> bool {
-        self.tracked_staged_count > 0 || self.new_staged_count > 0 || self.conflicted_staged_count > 0
+        self.staged_count > 0
     }
 
     fn has_unstaged_changes(&self) -> bool {

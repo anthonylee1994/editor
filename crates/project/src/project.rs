@@ -1321,24 +1321,6 @@ impl Project {
         })
     }
 
-    pub fn open_unstaged_diff(
-        &mut self,
-        buffer: Entity<Buffer>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<Entity<BufferDiff>>> {
-        self.git_store.update(cx, |git_store, cx| git_store.open_unstaged_diff(buffer, cx))
-    }
-
-    /// Opens the staged (HEAD-vs-index) diff for the given buffer, along with
-    /// the index text buffer that is the diff's main buffer.
-    pub fn open_staged_diff(
-        &mut self,
-        buffer: Entity<Buffer>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(Entity<BufferDiff>, Entity<Buffer>)>> {
-        self.git_store.update(cx, |git_store, cx| git_store.open_staged_diff(buffer, cx))
-    }
-
     pub fn open_uncommitted_diff(
         &mut self,
         buffer: Entity<Buffer>,
@@ -1373,18 +1355,6 @@ impl Project {
         self.git_store.update(cx, |git_store, cx| {
             git_store.unstage_uncommitted_hunks(buffer, uncommitted_diff, worktree_ranges, cx)
         })
-    }
-
-    /// Unstages the staged changes covered by `index_ranges` (in the index
-    /// buffer's coordinates), acting on the given staged diff. Used by the
-    /// staged-changes view.
-    fn unstage_staged_hunks(
-        &self,
-        staged_diff: Entity<BufferDiff>,
-        index_ranges: Vec<Range<Anchor>>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        self.git_store.update(cx, |git_store, cx| git_store.unstage_staged_hunks(staged_diff, index_ranges, cx))
     }
 
     pub fn save_buffers(&self, buffers: FxHashSet<Entity<Buffer>>, cx: &mut Context<Self>) -> Task<Result<()>> {

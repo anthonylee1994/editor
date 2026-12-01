@@ -852,8 +852,6 @@ pub trait GitRepository: Send + Sync {
         env: Arc<FxHashMap<String, String>>,
     ) -> BoxFuture<'_, Result<()>>;
 
-    fn stash_staged(&self, message: Option<String>, env: Arc<FxHashMap<String, String>>) -> BoxFuture<'_, Result<()>>;
-
     fn stash_pop(&self, index: Option<usize>, env: Arc<FxHashMap<String, String>>) -> BoxFuture<'_, Result<()>>;
 
     fn stash_apply(&self, index: Option<usize>, env: Arc<FxHashMap<String, String>>) -> BoxFuture<'_, Result<()>>;
@@ -913,7 +911,8 @@ pub trait GitRepository: Send + Sync {
     /// Run git diff.
     fn diff(&self, diff: DiffType) -> BoxFuture<'_, Result<String>>;
 
-    fn diff_stat(&self, diff: DiffStatType, path_prefixes: &[RepoPath]) -> BoxFuture<'static, Result<GitDiffStat>>;
+    /// Line stats of the working tree against HEAD.
+    fn diff_stat(&self, path_prefixes: &[RepoPath]) -> BoxFuture<'static, Result<GitDiffStat>>;
 
     fn load_commit_template(&self) -> BoxFuture<'_, Result<Option<GitCommitTemplate>>>;
 
@@ -955,13 +954,6 @@ pub enum DiffType {
     HeadToIndex,
     HeadToWorktree,
     MergeBase { base_ref: SharedString },
-}
-
-#[derive(Clone, Copy)]
-pub enum DiffStatType {
-    HeadToIndex,
-    HeadToWorktree,
-    IndexToWorktree,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -2044,24 +2036,14 @@ impl GitRepository for RealGitRepository {
             .boxed()
     }
 
-    fn diff_stat(&self, diff: DiffStatType, path_prefixes: &[RepoPath]) -> BoxFuture<'static, Result<GitDiffStat>> {
+    fn diff_stat(&self, path_prefixes: &[RepoPath]) -> BoxFuture<'static, Result<GitDiffStat>> {
         let path_prefixes = path_prefixes.to_vec();
         let git_binary = self.git_binary_in_worktree();
 
         self.executor
             .spawn(async move {
                 let git_binary = git_binary?;
-                let mut args: Vec<String> = vec!["diff".into(), "--numstat".into(), "--no-renames".into()];
-                match diff {
-                    DiffStatType::HeadToIndex => args.extend(["--cached".into(), "HEAD".into()]),
-                    DiffStatType::HeadToWorktree => args.push("HEAD".into()),
-                    DiffStatType::IndexToWorktree => {}
-                }
-                if !path_prefixes.is_empty() {
-                    args.push("--".into());
-                    args.extend(path_prefixes.iter().map(|p| p.as_std_path().to_string_lossy().into_owned()));
-                }
-                let output = git_binary.run(&args).await?;
+                let output = git_binary.run(&diff_stat_args(&path_prefixes)).await?;
                 Ok(parse_numstat(&output))
             })
             .boxed()
@@ -2140,29 +2122,6 @@ impl GitRepository for RealGitRepository {
                 anyhow::ensure!(
                     output.status.success(),
                     "Failed to stash:\n{}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                Ok(())
-            })
-            .boxed()
-    }
-
-    fn stash_staged(&self, message: Option<String>, env: Arc<FxHashMap<String, String>>) -> BoxFuture<'_, Result<()>> {
-        let git = self.git_binary_in_worktree();
-        self.executor
-            .spawn(async move {
-                let git = git?;
-                // `--staged` cannot be expressed as a pathspec: a partially staged
-                // file would otherwise have its unstaged hunks stashed too.
-                let mut args = vec!["stash", "push", "--quiet", "--staged"];
-                if let Some(message) = message.as_deref() {
-                    args.extend_from_slice(&["--message", message]);
-                }
-                let output = git.build_command(&args).envs(env.iter()).output().await?;
-
-                anyhow::ensure!(
-                    output.status.success(),
-                    "Failed to stash staged changes (requires git 2.35 or newer):\n{}",
                     String::from_utf8_lossy(&output.stderr)
                 );
                 Ok(())
@@ -3033,6 +2992,16 @@ fn parse_upstream_track(upstream_track: &str) -> Result<UpstreamTracking> {
 /// ```text
 /// 24   12   dir/file.txt
 /// ```
+/// Arguments for the line stats of the working tree against HEAD.
+fn diff_stat_args(path_prefixes: &[RepoPath]) -> Vec<String> {
+    let mut args: Vec<String> = vec!["diff".into(), "--numstat".into(), "--no-renames".into(), "HEAD".into()];
+    if !path_prefixes.is_empty() {
+        args.push("--".into());
+        args.extend(path_prefixes.iter().map(|p| p.as_std_path().to_string_lossy().into_owned()));
+    }
+    args
+}
+
 fn parse_numstat(output: &str) -> GitDiffStat {
     let mut entries = Vec::new();
     for line in output.lines() {
@@ -3092,6 +3061,13 @@ mod tests {
         let git = GitBinary::new(PathBuf::from("git"), PathBuf::from("/repo"));
         let command = git.build_command(args);
         command.get_args().map(OsStr::to_string_lossy).map(String::from).collect()
+    }
+
+    #[test]
+    fn diff_stat_args_compare_worktree_with_head() {
+        assert_eq!(super::diff_stat_args(&[]), ["diff", "--numstat", "--no-renames", "HEAD"]);
+        let paths = [super::RepoPath::new("src/a.rs").unwrap(), super::RepoPath::new("b").unwrap()];
+        assert_eq!(super::diff_stat_args(&paths), ["diff", "--numstat", "--no-renames", "HEAD", "--", "src/a.rs", "b"]);
     }
 
     #[test]

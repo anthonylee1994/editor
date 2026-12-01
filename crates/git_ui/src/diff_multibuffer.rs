@@ -10,7 +10,6 @@ use editor::DiffViewStyle;
 use editor::EditorEvent;
 use editor::SelectionEffects;
 use editor::SplittableEditor;
-use editor::actions::GoToHunk;
 use editor::scroll::Autoscroll;
 use futures::FutureExt as _;
 use futures::StreamExt as _;
@@ -77,7 +76,6 @@ use workspace::item::SaveOptions;
 use crate::conflict_view;
 use crate::file_list::GitStatusEntry;
 use crate::git_panel::GitPanel;
-use crate::git_panel_view_options::GitPanelGroupBy;
 use crate::git_panel_view_options::GitPanelSortBy;
 use crate::git_panel_view_options::GitPanelViewOptions;
 
@@ -87,10 +85,10 @@ const MAX_CONCURRENT_BUFFER_LOADS: usize = 16;
 
 struct BufferSubscriptions {
     _diff: Entity<BufferDiff>,
-    display_buffer: Entity<Buffer>,
+    buffer: Entity<Buffer>,
     _diff_subscription: Subscription,
-    _conflict_set: Option<Entity<ConflictSet>>,
-    _conflict_set_subscription: Option<Subscription>,
+    _conflict_set: Entity<ConflictSet>,
+    _conflict_set_subscription: Subscription,
 }
 
 pub(crate) struct DiffMultibuffer {
@@ -212,11 +210,7 @@ impl DiffMultibuffer {
     }
 
     pub(crate) fn move_to_entry(&mut self, entry: GitStatusEntry, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(git_repo) = self.branch_diff.read(cx).repo() else {
-            return;
-        };
-        let repo = git_repo.read(cx);
-        let path_key = project_diff_path_key(repo, &entry.repo_path, entry.status, cx);
+        let path_key = project_diff_path_key(&entry.repo_path, cx);
 
         self.move_to_path(path_key, window, cx);
     }
@@ -281,50 +275,6 @@ impl DiffMultibuffer {
         (selection, ranges)
     }
 
-    /// Ranges for a toolbar stage/unstage action: the selection, or the cursor
-    /// (a zero-width range that resolves to the single hunk under it) when
-    /// there is no selection. Unlike [`Self::selected_ranges`], this never
-    /// widens to the whole excerpt, so actions affect one hunk at a time.
-    fn hunk_action_ranges(&self, cx: &App) -> Vec<Range<multi_buffer::Anchor>> {
-        self.editor.read(cx).rhs_editor().read(cx).selections.disjoint_anchor_ranges().collect()
-    }
-
-    pub(crate) fn stage_or_unstage_selected_hunks(
-        &self,
-        stage: bool,
-        move_to_next: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let editor = self.editor.read(cx).rhs_editor().clone();
-        let ranges = self.hunk_action_ranges(cx);
-        // Route through the editor's delegated stage path, the same path taken
-        // by the hunk buttons (on either side of a split) and the keyboard.
-        // For staging, dirty buffers are saved first, exactly as they are when
-        // staging from the uncommitted diff or a normal editor.
-        editor.update(cx, |editor, cx| {
-            editor.stage_or_unstage_diff_hunks(stage, ranges, window, cx);
-        });
-        if move_to_next {
-            editor.focus_handle(cx).dispatch_action(&GoToHunk, window, cx);
-        }
-    }
-
-    pub(crate) fn restore_selected_hunks(&self, move_to_next: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = self.editor.read(cx).rhs_editor().clone();
-        let ranges = self.hunk_action_ranges(cx);
-        editor.update(cx, |editor, cx| {
-            let snapshot = editor.buffer().read(cx).snapshot(cx);
-            let hunks: Vec<_> = editor.diff_hunks_in_ranges(&ranges, &snapshot).collect();
-            if !hunks.is_empty() {
-                editor.apply_restore(hunks, window, cx);
-            }
-        });
-        if move_to_next {
-            editor.focus_handle(cx).dispatch_action(&GoToHunk, window, cx);
-        }
-    }
-
     fn handle_editor_event(
         &mut self,
         editor: &Entity<SplittableEditor>,
@@ -370,18 +320,16 @@ impl DiffMultibuffer {
         repo_path: RepoPath,
         path_key: PathKey,
         file_status: FileStatus,
-        display_buffer: Entity<Buffer>,
-        main_buffer: Entity<Buffer>,
+        buffer: Entity<Buffer>,
         diff: Entity<BufferDiff>,
-        conflict_set: Option<Entity<ConflictSet>>,
+        conflict_set: Entity<ConflictSet>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<BufferId> {
         let diff_subscription = cx.subscribe_in(&diff, window, {
             let repo_path = repo_path.clone();
             let path_key = path_key.clone();
-            let display_buffer = display_buffer.clone();
-            let main_buffer = main_buffer.clone();
+            let buffer = buffer.clone();
             let diff = diff.clone();
             let conflict_set = conflict_set.clone();
             move |this, _, event, window, cx| match event {
@@ -390,8 +338,7 @@ impl DiffMultibuffer {
                         repo_path.clone(),
                         path_key.clone(),
                         file_status,
-                        display_buffer.clone(),
-                        main_buffer.clone(),
+                        buffer.clone(),
                         diff.clone(),
                         conflict_set.clone(),
                         window,
@@ -401,55 +348,48 @@ impl DiffMultibuffer {
                 buffer_diff::BufferDiffEvent::BaseTextChanged => {}
             }
         });
-        let conflict_set_subscription = conflict_set.as_ref().map(|conflict_set| {
-            cx.subscribe_in(conflict_set, window, {
-                let repo_path = repo_path.clone();
-                let path_key = path_key.clone();
-                let display_buffer = display_buffer.clone();
-                let main_buffer = main_buffer.clone();
-                let diff = diff.clone();
-                let conflict_set = Some(conflict_set.clone());
-                move |this, _, _, window, cx| {
-                    this.buffer_ranges_changed(
-                        repo_path.clone(),
-                        path_key.clone(),
-                        file_status,
-                        display_buffer.clone(),
-                        main_buffer.clone(),
-                        diff.clone(),
-                        conflict_set.clone(),
-                        window,
-                        cx,
-                    );
-                }
-            })
+        let conflict_set_subscription = cx.subscribe_in(&conflict_set, window, {
+            let repo_path = repo_path.clone();
+            let path_key = path_key.clone();
+            let buffer = buffer.clone();
+            let diff = diff.clone();
+            let conflict_set = conflict_set.clone();
+            move |this, _, _, window, cx| {
+                this.buffer_ranges_changed(
+                    repo_path.clone(),
+                    path_key.clone(),
+                    file_status,
+                    buffer.clone(),
+                    diff.clone(),
+                    conflict_set.clone(),
+                    window,
+                    cx,
+                );
+            }
         });
         self.buffer_subscriptions.insert(
             repo_path,
             BufferSubscriptions {
                 _diff: diff.clone(),
-                display_buffer: display_buffer.clone(),
+                buffer: buffer.clone(),
                 _diff_subscription: diff_subscription,
                 _conflict_set: conflict_set.clone(),
                 _conflict_set_subscription: conflict_set_subscription,
             },
         );
 
-        let snapshot = display_buffer.read(cx).snapshot();
+        let snapshot = buffer.read(cx).snapshot();
         let diff_snapshot = diff.read(cx).snapshot(cx);
 
         let excerpt_ranges = {
             let diff_hunk_ranges = diff_snapshot
                 .hunks_intersecting_range(Anchor::min_max_range_for_buffer(snapshot.buffer_id()), &snapshot)
                 .map(|diff_hunk| diff_hunk.buffer_range.to_point(&snapshot));
-            let conflict_ranges = conflict_set.as_ref().and_then(|conflict_set| {
-                let conflicts = conflict_set.read(cx).snapshot();
-                let conflicts =
-                    conflicts.conflicts.iter().map(|conflict| conflict.range.to_point(&snapshot)).collect::<Vec<_>>();
-                (!conflicts.is_empty()).then_some(conflicts)
-            });
+            let conflicts = conflict_set.read(cx).snapshot();
+            let conflict_ranges =
+                conflicts.conflicts.iter().map(|conflict| conflict.range.to_point(&snapshot)).collect::<Vec<_>>();
 
-            conflict_ranges.unwrap_or_else(|| diff_hunk_ranges.collect())
+            if conflict_ranges.is_empty() { diff_hunk_ranges.collect() } else { conflict_ranges }
         };
 
         let buffer_id = snapshot.text.buffer_id();
@@ -459,17 +399,15 @@ impl DiffMultibuffer {
             let was_empty = editor.rhs_editor().read(cx).buffer().read(cx).is_empty();
             let is_newly_added = editor.update_excerpts_for_path(
                 path_key.clone(),
-                display_buffer,
+                buffer,
                 excerpt_ranges,
                 EXCERPT_CONTEXT_LINES,
                 diff,
                 cx,
             );
-            if let Some(conflict_set) = conflict_set {
-                editor.rhs_editor().update(cx, |editor, cx| {
-                    conflict_view::buffer_ranges_updated(editor, conflict_set, cx);
-                });
-            }
+            editor.rhs_editor().update(cx, |editor, cx| {
+                conflict_view::buffer_ranges_updated(editor, conflict_set, cx);
+            });
             (was_empty, is_newly_added)
         });
 
@@ -505,27 +443,16 @@ impl DiffMultibuffer {
         repo_path: RepoPath,
         path_key: PathKey,
         file_status: FileStatus,
-        display_buffer: Entity<Buffer>,
-        main_buffer: Entity<Buffer>,
+        buffer: Entity<Buffer>,
         diff: Entity<BufferDiff>,
-        conflict_set: Option<Entity<ConflictSet>>,
+        conflict_set: Entity<ConflictSet>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if display_buffer.read(cx).is_dirty() {
+        if buffer.read(cx).is_dirty() {
             return;
         }
-        self.register_buffer(
-            repo_path,
-            path_key,
-            file_status,
-            display_buffer,
-            main_buffer,
-            diff,
-            conflict_set,
-            window,
-            cx,
-        );
+        self.register_buffer(repo_path, path_key, file_status, buffer, diff, conflict_set, window, cx);
     }
 
     async fn refresh(this: WeakEntity<Self>, cx: &mut AsyncWindowContext) -> Result<()> {
@@ -544,11 +471,10 @@ impl DiffMultibuffer {
 
             let mut entries = BTreeMap::new();
             let mut live_repo_paths = FxHashSet::default();
-            if let Some(repo) = repo {
-                let repo = repo.read(cx);
+            if repo.is_some() {
                 for diff_buffer in buffers_to_load {
                     live_repo_paths.insert(diff_buffer.repo_path.clone());
-                    let path_key = project_diff_path_key(repo, &diff_buffer.repo_path, diff_buffer.file_status, cx);
+                    let path_key = project_diff_path_key(&diff_buffer.repo_path, cx);
                     previous_paths.remove(&path_key);
                     entries.insert(path_key, diff_buffer);
                 }
@@ -557,7 +483,7 @@ impl DiffMultibuffer {
             let repo_path_by_display_id = this
                 .buffer_subscriptions
                 .iter()
-                .map(|(repo_path, sub)| (sub.display_buffer.read(cx).buffer_id(), repo_path.clone()))
+                .map(|(repo_path, sub)| (sub.buffer.read(cx).buffer_id(), repo_path.clone()))
                 .collect::<FxHashMap<_, _>>();
 
             this.editor.update(cx, |editor, cx| {
@@ -598,8 +524,7 @@ impl DiffMultibuffer {
                             repo_path,
                             path_key,
                             file_status,
-                            loaded_buffer.display_buffer,
-                            loaded_buffer.main_buffer,
+                            loaded_buffer.buffer,
                             loaded_buffer.diff,
                             loaded_buffer.conflict_set,
                             window,
@@ -765,36 +690,24 @@ impl Render for DiffMultibuffer {
     }
 }
 
-const CONFLICT_SORT_PREFIX: u64 = 1;
-const TRACKED_SORT_PREFIX: u64 = 2;
-const NEW_SORT_PREFIX: u64 = 3;
+const SORT_PREFIX: u64 = 1;
 
 /// Computes a stable [`PathKey`] for a buffer in the project diff.
 ///
-/// The key is an intrinsic function of the file's own repo path and status; it
+/// The key is an intrinsic function of the file's own repo path; it
 /// never depends on which other buffers happen to be present in the
 /// multibuffer. This is required because the multibuffer uses the path key both
 /// to order excerpts and to identify which excerpts belong to a given buffer, so
 /// a key that shifted as files were added or removed would break that identity.
 ///
-/// Status grouping is encoded in the `sort_prefix`, and the within-group order
-/// is encoded in the (possibly synthetic) path so that `PathKey`'s natural
-/// ordering reproduces the git panel's order. The path here is only ever used
+/// The order is encoded in the (possibly synthetic) path so that `PathKey`'s
+/// natural ordering reproduces the git panel's order. The path here is only ever used
 /// for sorting and multibuffer identity; the path shown in the UI comes from the
 /// buffer's own `File`.
-fn project_diff_path_key(repo: &Repository, repo_path: &RepoPath, status: FileStatus, cx: &App) -> PathKey {
+fn project_diff_path_key(repo_path: &RepoPath, cx: &App) -> PathKey {
     let view_options = GitPanelViewOptions::get(cx);
-    let sort_prefix = if view_options.group_by != GitPanelGroupBy::Status {
-        TRACKED_SORT_PREFIX
-    } else if repo.had_conflict_on_last_merge_head_change(repo_path) {
-        CONFLICT_SORT_PREFIX
-    } else if status.is_created() {
-        NEW_SORT_PREFIX
-    } else {
-        TRACKED_SORT_PREFIX
-    };
     let path = project_diff_sort_path(repo_path, view_options.tree_view, view_options.sort_by);
-    PathKey::with_sort_prefix(sort_prefix, path)
+    PathKey::with_sort_prefix(SORT_PREFIX, path)
 }
 
 fn project_diff_sort_path(repo_path: &RelPath, tree_view: bool, sort_by: GitPanelSortBy) -> Arc<RelPath> {

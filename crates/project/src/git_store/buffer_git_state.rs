@@ -1,6 +1,5 @@
 use std::mem;
 use std::ops::Range;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context as _;
@@ -20,8 +19,6 @@ use language::Buffer;
 use language::Capability;
 use language::Language;
 use language::LanguageRegistry;
-use language::WorktreeId;
-use path::rel_path::RelPath;
 use rope::Rope;
 use rustc_hash::FxHashMap;
 use text::Anchor;
@@ -33,7 +30,6 @@ use crate::Project;
 
 pub(super) struct BufferGitState {
     pub(super) unstaged_diff: Option<WeakEntity<BufferDiff>>,
-    pub(super) staged_diff: Option<(WeakEntity<BufferDiff>, Entity<Buffer>)>,
     pub(super) uncommitted_diff: Option<WeakEntity<BufferDiff>>,
     pub(super) oid_diffs: FxHashMap<Option<git::Oid>, WeakEntity<BufferDiff>>,
     pub(super) conflict_set: Option<WeakEntity<ConflictSet>>,
@@ -70,7 +66,6 @@ pub(super) struct BufferGitState {
     pub(super) oid_texts: FxHashMap<git::Oid, Arc<str>>,
     head_text_buffer: WeakEntity<Buffer>,
     index_text_buffer: WeakEntity<Buffer>,
-    pub(super) index_text_buffer_language_enabled: bool,
     /// Set once a diff against HEAD can show deleted lines; until then the
     /// HEAD text is kept unparsed.
     head_text_buffer_language_enabled: bool,
@@ -80,18 +75,10 @@ pub(super) struct BufferGitState {
 }
 
 /// Whether a diff against the HEAD text can show deleted lines, which then need
-/// syntax highlighting. When the buffer (and index) still match HEAD there are
-/// no hunks, so parsing HEAD would only duplicate the buffer's own syntax tree.
-fn head_text_shows_deletions(
-    buffer_text: &Rope,
-    head_text: Option<&str>,
-    index_matches_head: bool,
-    has_staged_diff: bool,
-) -> bool {
-    let Some(head_text) = head_text else {
-        return false;
-    };
-    (has_staged_diff && !index_matches_head) || !buffer_text.chunks().equals_str(head_text)
+/// syntax highlighting. When the buffer still matches HEAD there are no hunks,
+/// so parsing HEAD would only duplicate the buffer's own syntax tree.
+fn head_text_shows_deletions(buffer_text: &Rope, head_text: Option<&str>) -> bool {
+    head_text.is_some_and(|head_text| !buffer_text.chunks().equals_str(head_text))
 }
 
 #[derive(Clone, Debug)]
@@ -113,7 +100,7 @@ impl DiffOperations for GitDiffOperations {
     }
 
     fn supports_unstaging(&self) -> bool {
-        matches!(self.kind, DiffKind::Staged | DiffKind::Uncommitted)
+        self.kind == DiffKind::Uncommitted
     }
 
     fn supports_restore(&self) -> bool {
@@ -137,7 +124,7 @@ impl DiffOperations for GitDiffOperations {
                 let secondary_diff = diff.read(cx).secondary_diff().context("diff has no unstaged secondary")?;
                 project.stage_hunks(buffer, secondary_diff, buffer_ranges, cx)
             }
-            DiffKind::Staged | DiffKind::SinceOid(..) => Ok(()),
+            DiffKind::SinceOid(..) => Ok(()),
         });
         result.and_then(|result| result).log_err();
     }
@@ -150,7 +137,6 @@ impl DiffOperations for GitDiffOperations {
         cx: &mut App,
     ) {
         let result = self.project.update(cx, |project, cx| match self.kind {
-            DiffKind::Staged => project.unstage_staged_hunks(diff, buffer_ranges, cx),
             DiffKind::Uncommitted => {
                 let buffer = buffer.context("uncommitted diff has no worktree buffer")?;
                 project.unstage_uncommitted_hunks(buffer, diff, buffer_ranges, cx)
@@ -161,55 +147,10 @@ impl DiffOperations for GitDiffOperations {
     }
 }
 
-pub(super) struct IndexTextFile {
-    path: Arc<RelPath>,
-    full_path: PathBuf,
-    file_name: String,
-    worktree_id: WorktreeId,
-}
-
-impl IndexTextFile {
-    pub(super) fn new(file: &dyn language::File, cx: &App) -> Self {
-        Self {
-            path: Arc::clone(file.path()),
-            full_path: file.full_path(cx),
-            file_name: file.file_name(cx).to_owned(),
-            worktree_id: file.worktree_id(cx),
-        }
-    }
-}
-
-impl language::File for IndexTextFile {
-    fn as_local(&self) -> Option<&dyn language::LocalFile> {
-        None
-    }
-
-    fn disk_state(&self) -> language::DiskState {
-        language::DiskState::Historic { was_deleted: false }
-    }
-
-    fn path(&self) -> &Arc<RelPath> {
-        &self.path
-    }
-
-    fn full_path(&self, _: &App) -> PathBuf {
-        self.full_path.clone()
-    }
-
-    fn file_name<'a>(&'a self, _: &'a App) -> &'a str {
-        &self.file_name
-    }
-
-    fn worktree_id(&self, _: &App) -> WorktreeId {
-        self.worktree_id
-    }
-}
-
 impl BufferGitState {
     pub(super) fn new(_git_store: WeakEntity<GitStore>, _cx: &mut Context<Self>) -> Self {
         Self {
             unstaged_diff: Option::default(),
-            staged_diff: Option::default(),
             uncommitted_diff: Option::default(),
             oid_diffs: FxHashMap::default(),
             recalculate_diff_task: Option::default(),
@@ -224,7 +165,6 @@ impl BufferGitState {
             oid_texts: FxHashMap::default(),
             head_text_buffer: WeakEntity::new_invalid(),
             index_text_buffer: WeakEntity::new_invalid(),
-            index_text_buffer_language_enabled: Default::default(),
             head_text_buffer_language_enabled: Default::default(),
             head_changed: Default::default(),
             index_changed: Default::default(),
@@ -249,27 +189,15 @@ impl BufferGitState {
         buffer
     }
 
-    pub(super) fn index_text_buffer(&self) -> Option<Entity<Buffer>> {
-        self.index_text_buffer.upgrade()
-    }
-
-    pub(super) fn get_or_create_index_text_buffer(
-        &mut self,
-        file: Option<Arc<dyn language::File>>,
-        cx: &mut Context<Self>,
-    ) -> Entity<Buffer> {
+    /// The index text is never shown (it only backs hunk staging state), so
+    /// its buffer has no file and no language.
+    pub(super) fn get_or_create_index_text_buffer(&mut self, cx: &mut Context<Self>) -> Entity<Buffer> {
         if let Some(buffer) = self.index_text_buffer.upgrade() {
-            if let Some(file) = file {
-                buffer.update(cx, |buffer, cx| buffer.file_updated(file, cx));
-            }
             return buffer;
         }
         let index_text = self.index_text.clone();
         let buffer = cx.new(|cx| {
             let mut buffer = Buffer::local(index_text.as_deref().unwrap_or(""), cx);
-            if let Some(file) = file {
-                buffer.file_updated(file, cx);
-            }
             buffer.set_capability(Capability::ReadOnly, cx);
             buffer
         });
@@ -329,16 +257,6 @@ impl BufferGitState {
 
     pub(super) fn unstaged_diff(&self) -> Option<Entity<BufferDiff>> {
         self.unstaged_diff.as_ref().and_then(WeakEntity::upgrade)
-    }
-
-    fn staged_diff(&self) -> Option<Entity<BufferDiff>> {
-        let (set, _) = self.staged_diff.as_ref()?;
-        set.upgrade()
-    }
-
-    pub(super) fn staged_diff_and_index_text_buffer(&self) -> Option<(Entity<BufferDiff>, Entity<Buffer>)> {
-        let (diff, index_text_buffer) = self.staged_diff.as_ref()?;
-        Some((diff.upgrade()?, index_text_buffer.clone()))
     }
 
     fn uncommitted_diff(&self) -> Option<Entity<BufferDiff>> {
@@ -402,7 +320,7 @@ impl BufferGitState {
     }
 
     pub(super) fn clear_pending_hunks(&self, cx: &mut Context<Self>) {
-        for diff in [self.uncommitted_diff(), self.unstaged_diff(), self.staged_diff()].into_iter().flatten() {
+        for diff in [self.uncommitted_diff(), self.unstaged_diff()].into_iter().flatten() {
             diff.update(cx, BufferDiff::clear_pending_hunks);
         }
     }
@@ -419,18 +337,9 @@ impl BufferGitState {
             });
         }
 
-        if stage {
-            if let Some(unstaged_diff) = self.unstaged_diff() {
-                unstaged_diff.update(cx, |unstaged_diff, cx| {
-                    unstaged_diff.suppress_all_hunks_pending(buffer_snapshot, cx);
-                });
-            }
-        } else if let Some(staged_diff) = self.staged_diff()
-            && let Some(index_text_buffer) = self.index_text_buffer()
-        {
-            let index_snapshot = index_text_buffer.read(cx).text_snapshot();
-            staged_diff.update(cx, |staged_diff, cx| {
-                staged_diff.suppress_all_hunks_pending(&index_snapshot, cx);
+        if stage && let Some(unstaged_diff) = self.unstaged_diff() {
+            unstaged_diff.update(cx, |unstaged_diff, cx| {
+                unstaged_diff.suppress_all_hunks_pending(buffer_snapshot, cx);
             });
         }
     }
@@ -502,13 +411,11 @@ impl BufferGitState {
         let language = self.language.clone();
         let language_registry = self.language_registry.clone();
         let unstaged_diff = self.unstaged_diff();
-        let staged_diff = self.staged_diff();
         let uncommitted_diff = self.uncommitted_diff();
         let head = self.head_text.clone();
         let index = self.index_text.clone();
         let head_text_buffer = self.head_text_buffer.upgrade();
         let index_text_buffer = self.index_text_buffer.upgrade();
-        let index_text_buffer_language_enabled = self.index_text_buffer_language_enabled;
         let head_text_buffer_language_enabled = self.head_text_buffer_language_enabled;
         let index_changed = self.index_changed;
         let head_changed = self.head_changed;
@@ -538,34 +445,18 @@ impl BufferGitState {
             }
             alive
         });
-        if self.staged_diff.as_ref().is_some_and(|(weak, _)| !weak.is_upgradable()) {
-            self.staged_diff = None;
-        }
         self.recalculate_diff_task = Some(cx.spawn(async move |this, cx| {
             log::debug!("start recalculating diffs for buffer {}", buffer.buffer_id());
 
-            if index_text_buffer_language_enabled && let Some(index_text_buffer) = &index_text_buffer {
-                index_text_buffer.update(cx, |index_text_buffer, cx| {
-                    if let Some(language_registry) = language_registry.clone() {
-                        index_text_buffer.set_language_registry(language_registry);
-                    }
-                    index_text_buffer.set_language_async(language.clone(), cx);
-                });
-            }
-            let enable_head_text_language = if !head_text_buffer_language_enabled
-                && head_text_buffer.is_some()
-                && (staged_diff.is_some() || uncommitted_diff.is_some())
-            {
-                let buffer_text = buffer.as_rope().clone();
-                let head_text = head.clone();
-                let has_staged_diff = staged_diff.is_some();
-                cx.background_spawn(async move {
-                    head_text_shows_deletions(&buffer_text, head_text.as_deref(), index_matches_head, has_staged_diff)
-                })
-                .await
-            } else {
-                false
-            };
+            let enable_head_text_language =
+                if !head_text_buffer_language_enabled && head_text_buffer.is_some() && uncommitted_diff.is_some() {
+                    let buffer_text = buffer.as_rope().clone();
+                    let head_text = head.clone();
+                    cx.background_spawn(async move { head_text_shows_deletions(&buffer_text, head_text.as_deref()) })
+                        .await
+                } else {
+                    false
+                };
             if enable_head_text_language {
                 this.update(cx, |this, _| this.head_text_buffer_language_enabled = true)?;
             }
@@ -592,9 +483,9 @@ impl BufferGitState {
             let mut edited_index_text = None;
 
             let index_text_snapshot = if let Some(index_text_buffer) = &index_text_buffer
-                && (unstaged_diff.is_some() || staged_diff.is_some())
+                && unstaged_diff.is_some()
             {
-                let index_text_snapshot = if index_changed || language_changed {
+                let index_text_snapshot = if index_changed {
                     let new_index_text = index.clone().unwrap_or_default();
                     let index_text_diff = index_text_buffer
                         .update(cx, |index_text_buffer, cx| index_text_buffer.diff(Arc::clone(&new_index_text), cx))
@@ -633,10 +524,9 @@ impl BufferGitState {
             yield_now().await;
 
             let mut edited_head_text = None;
-            let mut new_staged_diff = None;
             let mut new_uncommitted_diff = None;
             if let Some(head_text_buffer) = &head_text_buffer
-                && (staged_diff.is_some() || uncommitted_diff.is_some())
+                && let Some(uncommitted_diff) = &uncommitted_diff
             {
                 let head_base_text_exists = head.is_some();
                 let head_text_snapshot = if head_changed || language_changed || enable_head_text_language {
@@ -655,44 +545,21 @@ impl BufferGitState {
                 } else {
                     head_text_buffer.read_with(cx, |buffer, _| buffer.snapshot())
                 };
-                if let (Some(staged_diff), Some(index_base_text_snapshot)) =
-                    (staged_diff.as_ref(), index_text_snapshot.as_ref())
-                {
-                    new_staged_diff = Some(
+                new_uncommitted_diff = if index_matches_head {
+                    new_unstaged_diff.clone().map(|mut update| {
+                        update.set_base_text_snapshot(head_text_snapshot.clone(), head_base_text_exists);
+                        update
+                    })
+                } else {
+                    None
+                };
+                if new_uncommitted_diff.is_none() {
+                    new_uncommitted_diff = Some(
                         cx.update(|cx| {
-                            staged_diff.read(cx).update_diff(
-                                index_base_text_snapshot.text.clone(),
-                                &head_text_snapshot,
-                                head.clone(),
-                                cx,
-                            )
+                            uncommitted_diff.read(cx).update_diff(buffer.clone(), &head_text_snapshot, head.clone(), cx)
                         })
                         .await,
                     );
-                }
-
-                if let Some(uncommitted_diff) = &uncommitted_diff {
-                    new_uncommitted_diff = if index_matches_head {
-                        new_unstaged_diff.clone().map(|mut update| {
-                            update.set_base_text_snapshot(head_text_snapshot.clone(), head_base_text_exists);
-                            update
-                        })
-                    } else {
-                        None
-                    };
-                    if new_uncommitted_diff.is_none() {
-                        new_uncommitted_diff = Some(
-                            cx.update(|cx| {
-                                uncommitted_diff.read(cx).update_diff(
-                                    buffer.clone(),
-                                    &head_text_snapshot,
-                                    head.clone(),
-                                    cx,
-                                )
-                            })
-                            .await,
-                        );
-                    }
                 }
             }
 
@@ -739,25 +606,6 @@ impl BufferGitState {
 
             this.update(cx, |this, cx| {
                 this.clear_pending_index_edits();
-
-                if let (Some(staged_diff), Some(new_staged_diff)) = (staged_diff.as_ref(), new_staged_diff.clone()) {
-                    staged_diff.update(cx, |diff, cx| {
-                        if let Some(edited_base_text) = edited_index_text.take()
-                            && let Some(index_text_buffer) = &index_text_buffer
-                        {
-                            index_text_buffer.update(cx, |index_text_buffer, cx| {
-                                index_text_buffer.fast_forward(edited_base_text, cx);
-                            });
-                        }
-                        if let Some(edited_head_text) = edited_head_text.take()
-                            && let Some(head_text_buffer) = &head_text_buffer
-                        {
-                            head_text_buffer
-                                .update(cx, |head_text_buffer, cx| head_text_buffer.fast_forward(edited_head_text, cx));
-                        }
-                        diff.set_snapshot_with_secondary(new_staged_diff, None, true, cx)
-                    });
-                }
 
                 let unstaged_changed_range = if let (Some(unstaged_diff), Some(new_unstaged_diff)) =
                     (unstaged_diff.as_ref(), new_unstaged_diff.clone())
@@ -823,25 +671,20 @@ mod head_text_language_tests {
     #[test]
     fn head_text_shows_deletions_works() {
         let rope = Rope::from("fn main() {}\n");
-        assert!(!head_text_shows_deletions(&rope, Some("fn main() {}\n"), true, false));
-        assert!(!head_text_shows_deletions(&rope, Some("fn main() {}\n"), true, true));
-        assert!(head_text_shows_deletions(&rope, Some("fn other() {}\n"), true, false));
-        assert!(head_text_shows_deletions(&rope, Some("fn main() {}"), true, false));
-        // A staged change against HEAD shows deletions even when the working copy matches HEAD.
-        assert!(head_text_shows_deletions(&rope, Some("fn main() {}\n"), false, true));
-        // Without a staged diff, index-vs-HEAD differences are never shown against HEAD.
-        assert!(!head_text_shows_deletions(&rope, Some("fn main() {}\n"), false, false));
+        assert!(!head_text_shows_deletions(&rope, Some("fn main() {}\n")));
+        assert!(head_text_shows_deletions(&rope, Some("fn other() {}\n")));
+        assert!(head_text_shows_deletions(&rope, Some("fn main() {}")));
         // A file new since HEAD has no base text to highlight.
-        assert!(!head_text_shows_deletions(&rope, None, true, false));
+        assert!(!head_text_shows_deletions(&rope, None));
     }
 
     #[test]
     fn head_text_shows_deletions_across_chunks() {
         let text = "let x = 1;\n".repeat(1000);
         let rope = Rope::from(text.as_str());
-        assert!(!head_text_shows_deletions(&rope, Some(&text), true, false));
+        assert!(!head_text_shows_deletions(&rope, Some(&text)));
         let mut changed = text;
         changed.replace_range(5000..5001, "y");
-        assert!(head_text_shows_deletions(&rope, Some(&changed), true, false));
+        assert!(head_text_shows_deletions(&rope, Some(&changed)));
     }
 }

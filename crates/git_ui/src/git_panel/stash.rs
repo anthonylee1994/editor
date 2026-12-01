@@ -3,7 +3,6 @@ use editor::Editor;
 use git::StashAll;
 use git::StashApply;
 use git::StashPop;
-use git::StashStaged;
 use git::StashTracked;
 use gpui::App;
 use gpui::AppContext as _;
@@ -38,7 +37,6 @@ use super::GitPanel;
 enum StashKind {
     All,
     Tracked,
-    Staged,
 }
 
 impl StashKind {
@@ -46,7 +44,6 @@ impl StashKind {
         match self {
             StashKind::All => "Stash All",
             StashKind::Tracked => "Stash Tracked",
-            StashKind::Staged => "Stash Staged",
         }
     }
 
@@ -54,7 +51,6 @@ impl StashKind {
         match self {
             StashKind::All => "stash",
             StashKind::Tracked => "stash tracked",
-            StashKind::Staged => "stash staged",
         }
     }
 }
@@ -184,10 +180,6 @@ impl GitPanel {
         self.prompt_for_stash_message(StashKind::Tracked, window, cx);
     }
 
-    pub(crate) fn stash_staged(&mut self, _: &StashStaged, window: &mut Window, cx: &mut Context<Self>) {
-        self.prompt_for_stash_message(StashKind::Staged, window, cx);
-    }
-
     fn prompt_for_stash_message(&self, kind: StashKind, window: &Window, cx: &mut Context<Self>) {
         if self.active_repository.is_none() || self.rebase_in_progress(cx) {
             return;
@@ -215,7 +207,6 @@ impl GitPanel {
                     .update(cx, |repo, cx| match kind {
                         StashKind::All => repo.stash_all(message, cx),
                         StashKind::Tracked => repo.stash_tracked(message, cx),
-                        StashKind::Staged => repo.stash_staged(message, cx),
                     })
                     .await;
                 this.update(cx, |this, cx| {

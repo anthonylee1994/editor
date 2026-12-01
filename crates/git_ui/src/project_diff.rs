@@ -76,8 +76,6 @@ use crate::diff_multibuffer::DiffMultibuffer;
 use crate::file_list::GitStatusEntry;
 use crate::git_panel::GitPanel;
 use crate::git_panel::GitPanelAddon;
-use crate::staged_diff::StagedDiff;
-use crate::unstaged_diff::UnstagedDiff;
 
 actions!(
     git,
@@ -109,12 +107,6 @@ impl ProjectDiff {
         workspace_actions.register_action(Self::deploy);
         workspace_actions.register_action(|workspace, _: &git_actions::ViewUncommittedChanges, window, cx| {
             Self::deploy_at(workspace, None, window, cx);
-        });
-        workspace_actions.register_action(|workspace, _: &git_actions::ViewUnstagedChanges, window, cx| {
-            UnstagedDiff::deploy_at(workspace, None, window, cx);
-        });
-        workspace_actions.register_action(|workspace, _: &git_actions::ViewStagedChanges, window, cx| {
-            StagedDiff::deploy_at(workspace, None, window, cx);
         });
         workspace_actions.register_action(|workspace, _: &Add, window, cx| {
             Self::deploy_at(workspace, None, window, cx);

@@ -593,7 +593,7 @@ impl Editor {
         }
     }
 
-    pub fn apply_restore(&mut self, hunks: Vec<MultiBufferDiffHunk>, window: &mut Window, cx: &mut Context<Self>) {
+    fn apply_restore(&mut self, hunks: Vec<MultiBufferDiffHunk>, window: &mut Window, cx: &mut Context<Self>) {
         let hunks = self.resolve_diff_hunks(hunks, cx);
         if hunks.is_empty() {
             return;
@@ -689,11 +689,11 @@ impl Editor {
         self.go_to_hunk_before_or_after_position(&snapshot, selection.head(), Direction::Prev, true, window, cx);
     }
 
-    pub fn stage_or_unstage_diff_hunks(
-        &mut self,
+    fn stage_or_unstage_diff_hunks(
+        &self,
         stage: bool,
         ranges: Vec<Range<Anchor>>,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
         let task = self.save_buffers_for_ranges_if_needed(&ranges, cx);

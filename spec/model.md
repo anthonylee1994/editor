@@ -92,7 +92,7 @@ each an entity with its own event enum:
   panel and project panel subscribe to `GitStore`).
 - Everything is local: `Project::local` builds the stores. A buffer's
   `language::File` has a disk path (`as_local`) only for worktree files;
-  git-backed files (index text, commit blobs) have none.
+  git-backed files (commit blobs) have none.
 - Text is UTF-8 only once loaded: a file in any detected encoding (BOM,
   UTF-16, legacy code pages) is decoded on load, and every write (save, index
   text) is UTF-8 without a BOM. Nothing records the original encoding, so

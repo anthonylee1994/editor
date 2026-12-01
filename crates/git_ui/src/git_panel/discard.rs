@@ -58,7 +58,7 @@ impl GitPanel {
             self.directory_descendants(selected_index)?
                 .iter()
                 .all(|entry| entry.status.is_created())
-                .then(|| (directory.key.path.clone(), true))
+                .then(|| (directory.path.clone(), true))
         } else {
             let entry = list_entry.status_entry()?;
             entry.status.is_created().then(|| (entry.repo_path.clone(), false))

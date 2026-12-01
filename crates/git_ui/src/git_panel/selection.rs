@@ -10,7 +10,6 @@ use project::git_store::Repository;
 use rustc_hash::FxHashSet;
 
 use super::CollapseSelectedEntry;
-use super::DiffTarget;
 use super::ExpandSelectedEntry;
 use super::FirstEntry;
 use super::GitListEntry;
@@ -19,25 +18,17 @@ use super::GitPanelViewMode;
 use super::LastEntry;
 use super::NextEntry;
 use super::PreviousEntry;
-use super::Section;
 use super::SelectionTargetKind;
 use super::ToggleFocus;
-use super::TreeKey;
 use crate::file_list::GitStatusEntry;
-use crate::git_panel_view_options::GitPanelGroupBy;
-use crate::git_panel_view_options::GitPanelViewOptions;
 // lint: expect(module_cycle)
 use crate::project_diff::ProjectDiff;
-// lint: expect(module_cycle)
-use crate::staged_diff::StagedDiff;
-// lint: expect(module_cycle)
-use crate::unstaged_diff::UnstagedDiff;
 
 /// The identity a row contributes to the multi-selection: files select by
 /// repo path, directories select as a unit covering their descendants.
 enum RowMark {
     File(RepoPath),
-    Directory(TreeKey),
+    Directory(RepoPath),
 }
 
 /// A live shift-range gesture. Marks are recomputed as the base set plus
@@ -46,7 +37,7 @@ enum RowMark {
 pub(super) struct MarkRangeGesture {
     anchor_ix: usize,
     base_files: FxHashSet<RepoPath>,
-    base_directories: FxHashSet<TreeKey>,
+    base_directories: FxHashSet<RepoPath>,
 }
 
 /// Tracks, while walking `entries` in display order, whether the current row
@@ -59,23 +50,18 @@ struct MarkedDirectoryCoverage {
 impl MarkedDirectoryCoverage {
     /// Feeds the next row in display order; returns whether that row is
     /// inside a marked directory.
-    fn observe(&mut self, entry: &GitListEntry, marked_directories: &FxHashSet<TreeKey>) -> bool {
+    fn observe(&mut self, entry: &GitListEntry, marked_directories: &FxHashSet<RepoPath>) -> bool {
         let depth = match entry {
-            GitListEntry::Header(_) => {
-                self.covering_depth = None;
-                return false;
-            }
             GitListEntry::Directory(directory) => {
                 if self.covers(directory.depth) {
                     return true;
                 }
-                self.covering_depth = marked_directories.contains(&directory.key).then_some(directory.depth);
+                self.covering_depth = marked_directories.contains(&directory.path).then_some(directory.depth);
                 return false;
             }
             // Flat view has no directory rows.
             GitListEntry::Status(_) => return false,
             GitListEntry::TreeStatus(status) => status.depth,
-            GitListEntry::EmptySection(_) => return false,
         };
         if self.covers(depth) {
             true
@@ -101,11 +87,7 @@ impl GitPanel {
     }
 
     pub(crate) fn entry_by_path(&self, path: &RepoPath) -> Option<usize> {
-        self.projected_entries_by_path.get(path)?.first().map(|entry| entry.index)
-    }
-
-    pub(super) fn entry_by_path_in_section(&self, path: &RepoPath, section: Section) -> Option<usize> {
-        self.projected_entries_by_path.get(path)?.iter().find(|entry| entry.section == section).map(|entry| entry.index)
+        self.entry_index_by_path.get(path).copied()
     }
 
     fn has_marks(&self) -> bool {
@@ -128,9 +110,7 @@ impl GitPanel {
         match self.entries.get(ix)? {
             GitListEntry::Status(entry) => Some(RowMark::File(entry.repo_path.clone())),
             GitListEntry::TreeStatus(entry) => Some(RowMark::File(entry.entry.repo_path.clone())),
-            GitListEntry::Directory(directory) => Some(RowMark::Directory(directory.key.clone())),
-            GitListEntry::Header(_) => None,
-            GitListEntry::EmptySection(_) => None,
+            GitListEntry::Directory(directory) => Some(RowMark::Directory(directory.path.clone())),
         }
     }
 
@@ -248,8 +228,7 @@ impl GitPanel {
         self.entries.get(index).is_some_and(|entry| match entry {
             GitListEntry::Status(entry) => self.marked_entries.contains(&entry.repo_path),
             GitListEntry::TreeStatus(entry) => self.marked_entries.contains(&entry.entry.repo_path),
-            GitListEntry::Directory(entry) => self.marked_directories.contains(&entry.key),
-            GitListEntry::Header(_) | GitListEntry::EmptySection(_) => false,
+            GitListEntry::Directory(entry) => self.marked_directories.contains(&entry.path),
         })
     }
 
@@ -274,16 +253,12 @@ impl GitPanel {
             }
         }
 
-        // Using `unique_by` allows us to deduplicate entries by `RepoPath`
-        // ensuring that if a file is partially staged, meaning it shows up on
-        // both "Staged" and "Unstaged" sections, we still report it as a single
-        // entry and not two different ones.
-        self.marked_file_entries().into_iter().unique_by(|entry| entry.repo_path.clone()).collect()
+        self.marked_file_entries()
     }
 
     pub(super) fn effective_repo_paths(&self) -> Vec<RepoPath> {
         let selected_index = self.selected_entry;
-        let selected_path = self.get_selected_entry().and_then(GitListEntry::repo_path);
+        let selected_path = self.get_selected_entry().map(GitListEntry::repo_path);
         if let Some(path) = selected_path {
             let selected_is_marked =
                 selected_index.and_then(|index| self.row_mark(index)).is_some_and(|mark| match mark {
@@ -304,10 +279,8 @@ impl GitPanel {
                 Some(RowMark::Directory(key)) => self.marked_directories.contains(&key),
                 None => false,
             };
-            if marked
-                && let Some(path) = entry.repo_path()
-                && seen_paths.insert(path.clone())
-            {
+            let path = entry.repo_path();
+            if marked && seen_paths.insert(path.clone()) {
                 paths.push(path.clone());
             }
         }
@@ -348,43 +321,15 @@ impl GitPanel {
             return;
         };
 
-        let (repo_path, default_section) = {
-            let repo = git_repo.read(cx);
-            let Some(repo_path) = repo.project_path_to_repo_path(&path, cx) else {
-                return;
-            };
-
-            let section = repo.status_for_path(&repo_path).map(|status| status.status).map(|status| {
-                if GitPanelViewOptions::get(cx).group_by == GitPanelGroupBy::Staging {
-                    if repo.had_conflict_on_last_merge_head_change(&repo_path) {
-                        Section::Conflict
-                    } else if status.staging().has_staged() {
-                        Section::Staged
-                    } else {
-                        Section::Unstaged
-                    }
-                } else if repo.had_conflict_on_last_merge_head_change(&repo_path) {
-                    Section::Conflict
-                } else if status.is_created() {
-                    Section::New
-                } else {
-                    Section::Tracked
-                }
-            });
-
-            (repo_path, section)
+        let Some(repo_path) = git_repo.read(cx).project_path_to_repo_path(&path, cx) else {
+            return;
         };
-        let selected_section = self.selected_entry.and_then(|index| {
-            let selected_entry = self.entries.get(index)?.status_entry()?;
-            if selected_entry.repo_path == repo_path { self.section_for_entry_index(index) } else { None }
-        });
-        let section = selected_section.or(default_section);
 
         let mut needs_rebuild = false;
-        if let (Some(section), Some(tree_state)) = (section, self.view_mode.tree_state_mut()) {
+        if let Some(tree_state) = self.view_mode.tree_state_mut() {
             let mut current_dir = repo_path.parent();
             while let Some(dir) = current_dir {
-                let key = TreeKey { section, path: RepoPath::from_rel_path(dir) };
+                let key = RepoPath::from_rel_path(dir);
 
                 if tree_state.expanded_dirs.get(&key) == Some(&false) {
                     tree_state.expanded_dirs.insert(key, true);
@@ -399,10 +344,7 @@ impl GitPanel {
             self.update_visible_entries(window, cx);
         }
 
-        let Some(ix) = section
-            .and_then(|section| self.entry_by_path_in_section(&repo_path, section))
-            .or_else(|| self.entry_by_path(&repo_path))
-        else {
+        let Some(ix) = self.entry_by_path(&repo_path) else {
             return;
         };
 
@@ -442,7 +384,7 @@ impl GitPanel {
             if dir_entry.expanded {
                 self.select_next(&menu::SelectNext, window, cx);
             } else {
-                self.toggle_directory(&dir_entry.key, window, cx);
+                self.toggle_directory(&dir_entry.path, window, cx);
             }
         } else {
             self.select_next(&menu::SelectNext, window, cx);
@@ -450,24 +392,22 @@ impl GitPanel {
     }
 
     /// Finds the nearest expanded directory at or above the given path.
-    fn nearest_expanded_directory_key(&self, section: Section, path: &RepoPath) -> Option<TreeKey> {
+    fn nearest_expanded_directory_key(&self, path: &RepoPath) -> Option<RepoPath> {
         let tree_state = self.view_mode.tree_state()?;
         let mut candidate_path = Some(path.clone());
 
         while let Some(path) = candidate_path {
             candidate_path = path.parent().map(RepoPath::from_rel_path);
-            let key = TreeKey { section, path };
-
-            if tree_state.expanded_dirs.get(&key).copied() == Some(true) {
-                return Some(key);
+            if tree_state.expanded_dirs.get(&path).copied() == Some(true) {
+                return Some(path);
             }
         }
 
         None
     }
 
-    fn directory_entry_index(&self, key: &TreeKey) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.directory_entry().is_some_and(|directory| directory.key == *key))
+    fn directory_entry_index(&self, key: &RepoPath) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.directory_entry().is_some_and(|directory| directory.path == *key))
     }
 
     /// Collapses the selected directory or its nearest expanded ancestor.
@@ -486,12 +426,8 @@ impl GitPanel {
         };
 
         let directory_key = match self.entries.get(selected_index) {
-            Some(GitListEntry::Directory(directory)) => {
-                self.nearest_expanded_directory_key(directory.key.section, &directory.key.path)
-            }
-            Some(GitListEntry::TreeStatus(status)) => self
-                .section_for_entry_index(selected_index)
-                .and_then(|section| self.nearest_expanded_directory_key(section, &status.entry.repo_path)),
+            Some(GitListEntry::Directory(directory)) => self.nearest_expanded_directory_key(&directory.path),
+            Some(GitListEntry::TreeStatus(status)) => self.nearest_expanded_directory_key(&status.entry.repo_path),
             _ => None,
         };
 
@@ -511,7 +447,7 @@ impl GitPanel {
     pub(super) fn select_first(&mut self, _: &menu::SelectFirst, _window: &mut Window, cx: &mut Context<Self>) {
         let is_selectable = |index| self.entries.get(index).is_some_and(GitListEntry::is_selectable);
         let first_entry = match &self.view_mode {
-            GitPanelViewMode::Flat => self.visible_flat_entry_indices().into_iter().find(|&index| is_selectable(index)),
+            GitPanelViewMode::Flat => (0..self.entries.len()).find(|&index| is_selectable(index)),
             GitPanelViewMode::Tree(state) => state.logical_indices.iter().copied().find(|&index| is_selectable(index)),
         };
 
@@ -694,36 +630,13 @@ impl GitPanel {
             let workspace = self.workspace.upgrade()?;
             let selected_index = self.selected_entry?;
             let entry = self.entries.get(selected_index)?.status_entry()?.clone();
-            let target = Self::diff_target_for_section(self.section_for_entry_index(selected_index));
 
-            match target {
-                DiffTarget::Staged => {
+            // lint: expect(module_cycle)
+            if let Some(project_diff) = workspace.read(cx).item_of_type::<ProjectDiff>(cx) {
+                project_diff.update(cx, |project_diff, cx| {
                     // lint: expect(module_cycle)
-                    if let Some(staged_diff) = workspace.read(cx).item_of_type::<StagedDiff>(cx) {
-                        staged_diff.update(cx, |staged_diff, cx| {
-                            // lint: expect(module_cycle)
-                            staged_diff.move_to_entry(entry, window, cx);
-                        });
-                    }
-                }
-                DiffTarget::Unstaged => {
-                    // lint: expect(module_cycle)
-                    if let Some(unstaged_diff) = workspace.read(cx).item_of_type::<UnstagedDiff>(cx) {
-                        unstaged_diff.update(cx, |unstaged_diff, cx| {
-                            // lint: expect(module_cycle)
-                            unstaged_diff.move_to_entry(entry, window, cx);
-                        });
-                    }
-                }
-                DiffTarget::Uncommitted => {
-                    // lint: expect(module_cycle)
-                    if let Some(project_diff) = workspace.read(cx).item_of_type::<ProjectDiff>(cx) {
-                        project_diff.update(cx, |project_diff, cx| {
-                            // lint: expect(module_cycle)
-                            project_diff.move_to_entry(entry, window, cx);
-                        });
-                    }
-                }
+                    project_diff.move_to_entry(entry, window, cx);
+                });
             }
 
             Some(())
@@ -768,7 +681,7 @@ impl GitPanel {
         }
     }
 
-    pub(super) fn get_selected_entry(&self) -> Option<&GitListEntry> {
+    fn get_selected_entry(&self) -> Option<&GitListEntry> {
         let i = self.selected_entry?;
         self.entries.get(i)
     }
@@ -783,7 +696,7 @@ impl GitPanel {
             return None;
         };
 
-        self.view_mode.tree_state()?.directory_descendants.get(&directory.key).map(Vec::as_slice)
+        self.view_mode.tree_state()?.directory_descendants.get(&directory.path).map(Vec::as_slice)
     }
 
     /// Returns the list of entries that are children of the directory where the

@@ -153,9 +153,26 @@ repository's `$PATH`; if none is found, the repository is not opened.
   secondary-click opens the single-file diff. The commit editor starts
   expanded. `git init` falls back to `main` when git has no
   `init.defaultBranch`. Untracked files are not folded in the project diff.
-- View options (tree/list, sort by path/name, group by none/status/staging)
-  are session-wide state shared by every git panel and project diff, not
-  persisted; each launch starts in tree view grouped by status.
+- View options (tree/list, sort by path/name) are session-wide state shared
+  by every git panel and project diff, not persisted; each launch starts in
+  tree view.
+- Changes are one list with no sections or group-by option: the tree view is
+  the changed part of the repository's file tree, and the project diff
+  follows the same order. Conflicted and untracked files are told apart by
+  their status icon only. With nothing staged the commit button reads
+  "Commit Tracked", the only hint that untracked files are left out.
+- A resolved (fully staged) conflict can't be unstaged from its checkbox, and
+  unstaging a folder skips them; `git::UnstageFile` is the escape hatch.
+- There are no staged-only or unstaged-only views: no Staged / Unstaged
+  lists, no `git::ViewStagedChanges` / `git::ViewUnstagedChanges`, no
+  per-section stage actions. Every diff of uncommitted work (project diff,
+  single-file diff, gutter) compares the working tree with HEAD. Staging
+  itself stays (checkboxes, hunk buttons): it selects what a commit takes and
+  marks conflicts resolved. Trade-off: after staging a file and editing it
+  again, the staged snapshot can't be inspected in the app.
+- Per-file diff stats are working tree vs HEAD only (one `git diff --numstat`
+  per status refresh). The index text is loaded only to track which hunks are
+  staged; it is never shown, so it is not syntax-parsed.
 - Removing untracked files uses "Delete" wording everywhere (menu items,
   prompts, errors, `git::DeleteUntrackedFiles`), matching the project panel,
   even though files are moved to the system trash. Never say "Trash".
