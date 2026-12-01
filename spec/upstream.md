@@ -80,8 +80,8 @@ Directions the fork deliberately doesn't follow, even in kept crates:
 
 ## Status
 
-- Last reviewed upstream commit: `a36d4850` (2026-11-29). The next pass
-  starts at `git log --reverse a36d4850..upstream/main`.
+- Last reviewed upstream commit: `9a112823` (2026-11-30). The next pass
+  starts at `git log --reverse 9a112823..upstream/main`.
 - Renderer series, partly taken: #66806 and #66807 are ported. Still open:
   #66809 (path rendering without MSAA or an intermediate texture) with
   #66811 (depth buffer to cut overdraw), the main Metal win; they trade
@@ -99,7 +99,9 @@ Directions the fork deliberately doesn't follow, even in kept crates:
 - Open candidates from earlier passes, worth taking if wanted: #57638
   (`./` and `../` relative paths in the open path prompt), #66103
   (open single files in the same window), #64624
-  (UAX #14 line breaking), #53089 (git auto fetch), #66284 (no worktree hooks
+  (UAX #14 line breaking) with its follow-up #66282 (grapheme-safe
+  truncation), #61507 (solo diff follows the staged/unstaged section),
+  #53089 (git auto fetch), #66284 (no worktree hooks
   in restricted mode), #66423 (drag git panel files to the terminal), #66296
   (mouse-wheel zoom in terminals and diffs), #66450 (hide the edit prediction
   status bar button), git UI polish (#66260, #66187, #66226), #63909, #65474,
