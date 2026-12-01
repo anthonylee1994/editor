@@ -1062,7 +1062,7 @@ impl Element for TerminalElement {
             let (dimensions, line_height_px) = {
                 let rem_size = window.rem_size();
                 let font_pixels = text_style.font_size.to_pixels(rem_size);
-                let line_height = f32::from(font_pixels) * line_height;
+                let mut line_height = f32::from(font_pixels) * line_height;
                 let font_id = cx.text_system().resolve_font(&text_style.font());
 
                 let cell_width =
@@ -1089,8 +1089,9 @@ impl Element for TerminalElement {
                         || (content.scrolled_to_bottom && content.bottom_row_occupied)
                 };
                 let scale_factor = window.scale_factor();
-                let line_height_pixels = px(line_height);
-                let line_height_device_px = (f32::from(line_height_pixels) * scale_factor).round().max(1.0) as i32;
+                let line_height_device_px = line_height_device_px(line_height, scale_factor);
+                // Rows are counted in whole device pixels, so the grid must use the same line height.
+                line_height = line_height_device_px as f32 / scale_factor.max(1.0);
                 let available_height_device_px = (f32::from(available_height) * scale_factor).floor().max(0.0) as i32;
 
                 let rows = ((available_height_device_px / line_height_device_px) as usize).max(1);
@@ -1564,6 +1565,11 @@ impl InputHandler for TerminalInputHandler {
     }
 }
 
+/// A terminal line's height in whole device pixels.
+fn line_height_device_px(line_height: f32, scale_factor: f32) -> i32 {
+    (line_height * scale_factor).round().max(1.0) as i32
+}
+
 fn is_blank(cell: &Cell) -> bool {
     if !matches!(cell.character(), ' ' | '\t') {
         return false;
@@ -1745,6 +1751,13 @@ mod tests {
     use gpui::hsla;
 
     use super::*;
+
+    #[test]
+    fn line_height_rounds_to_whole_device_pixels() {
+        assert_eq!(line_height_device_px(17.3, 2.0), 35);
+        assert_eq!(line_height_device_px(17.2, 1.0), 17);
+        assert_eq!(line_height_device_px(0.1, 1.0), 1);
+    }
 
     /// The text of each run `layout_grid` builds for `lines`, one grid line per string.
     fn run_texts(lines: &[&str]) -> Vec<String> {
