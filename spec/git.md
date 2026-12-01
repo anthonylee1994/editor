@@ -276,7 +276,7 @@ blobs with no language server, so they are not mixed into editor panes.
 - Its changed files rows match the git panel's (row height, padding, tree
   indent and guides, icon gap, default-size labels), sharing the git panel's
   constants, so the list reads the same in Editor and Git History mode.
-- In a file history graph (View History / File History), the sidebar reveals
+- In a file history graph (Open File History), the sidebar reveals
   that file in each selected commit's changed files (folders expanded, row
   highlighted, scrolled into view once the files load). Opening a commit from
   it opens the commit view at that file.
@@ -324,6 +324,16 @@ view) offers:
 
 - "Open Revision": opens the file's revision tab at that commit. From the
   graph this opens the commit view, then its revision.
+- "Open File Diff": opens the file at that commit as a single-file diff
+  against its parent, showing the whole file (the same view as the git
+  panel's "Open File Diff", toggle "Show Changes Only" included), as a tab in
+  the history pane. It reuses the commit view's buffer and diff (from the
+  graph it opens the commit view first, as for "Open Revision"), is
+  read-only with no staging toolbar, keeps the commit's sidebar like a
+  revision tab, and reopening it focuses the existing tab. While it is the
+  active tab, clicking a changed file opens that file's diff (the click acts
+  on the visible tab's mode). The commit diff's buffer header menu has the
+  same entry, after "Open Revision".
 - "Open File in Project": opens the file from the project in Editor mode. If
   the path is no longer a file in the project (moved or deleted since the
   commit), a toast says so instead. The commit diff's buffer header menu has

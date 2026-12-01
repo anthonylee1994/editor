@@ -30,3 +30,11 @@ uv tool install ty
 # terraform
 sudo apt install terraform-ls
 ```
+
+# What makes this project agent friendly
+
+- rust + clippy lint  => baseline harness
+- agents.md + spec => memory
+- my own lint + output why and how to fix => structural / design harness
+- control (automation) => let agent use and see states and screenshots, faster feedback, easy to troubleshoot
+- e2e test => end to end regression test

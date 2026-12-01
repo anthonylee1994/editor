@@ -102,6 +102,8 @@ pub(crate) enum CommitDetailsEvent {
     OpenFile(RepoPath),
     /// "Open Revision" on a changed file's context menu.
     OpenRevision(RepoPath),
+    /// "Open File Diff" on a changed file's context menu.
+    OpenFileDiff(RepoPath),
     /// "Open File in Project" on a changed file's context menu.
     OpenFileInProject(RepoPath),
     /// A ref chip was right-clicked.
@@ -289,6 +291,13 @@ impl CommitDetailsPanel {
                 let repo_path = repo_path.clone();
                 move |_, cx| {
                     panel.update(cx, |_, cx| cx.emit(CommitDetailsEvent::OpenRevision(repo_path.clone()))).ok();
+                }
+            })
+            .entry("Open File Diff", None, {
+                let panel = panel.clone();
+                let repo_path = repo_path.clone();
+                move |_, cx| {
+                    panel.update(cx, |_, cx| cx.emit(CommitDetailsEvent::OpenFileDiff(repo_path.clone()))).ok();
                 }
             })
             .entry("Open File in Project", None, move |_, cx| {
@@ -797,13 +806,15 @@ fn commit_message_style(base: MarkdownStyle) -> MarkdownStyle {
 }
 
 fn compute_diff_stats(diff: &CommitDiff) -> (usize, usize) {
-    diff.files.iter().fold((0, 0), |(added, removed), file| {
-        let old_text = file.old_text.as_deref().unwrap_or("");
-        let new_text = file.new_text.as_deref().unwrap_or("");
-        let hunks = line_diff(old_text, new_text);
-        hunks.iter().fold((added, removed), |(a, r), (old_range, new_range)| {
-            (a + (new_range.end - new_range.start) as usize, r + (old_range.end - old_range.start) as usize)
-        })
+    diff.files.iter().map(file_diff_stats).fold((0, 0), |(added, removed), (a, r)| (added + a, removed + r))
+}
+
+/// Lines added and removed by a commit in one file.
+pub(crate) fn file_diff_stats(file: &CommitFile) -> (usize, usize) {
+    let old_text = file.old_text.as_deref().unwrap_or("");
+    let new_text = file.new_text.as_deref().unwrap_or("");
+    line_diff(old_text, new_text).iter().fold((0, 0), |(added, removed), (old_range, new_range)| {
+        (added + (new_range.end - new_range.start) as usize, removed + (old_range.end - old_range.start) as usize)
     })
 }
 
@@ -1121,6 +1132,7 @@ mod tests {
     use super::changed_file_row_indent;
     use super::commit_message_style;
     use super::compute_diff_stats;
+    use super::file_diff_stats;
     use super::format_timestamp;
     use super::is_head_ref;
     use super::px;
@@ -1223,6 +1235,14 @@ mod tests {
             is_shallow_boundary: false,
         };
         assert_eq!(compute_diff_stats(&diff), (3, 2));
+    }
+
+    #[test]
+    fn file_diff_stats_works() {
+        assert_eq!(file_diff_stats(&commit_file("a.rs", Some("one\ntwo\n"), Some("one\nTWO\nthree\n"))), (2, 1));
+        assert_eq!(file_diff_stats(&commit_file("b.rs", None, Some("new\n"))), (1, 0));
+        assert_eq!(file_diff_stats(&commit_file("c.rs", Some("gone\n"), None)), (0, 1));
+        assert_eq!(file_diff_stats(&commit_file("d.rs", Some("same\n"), Some("same\n"))), (0, 0));
     }
 
     #[test]

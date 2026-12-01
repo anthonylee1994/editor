@@ -82,7 +82,7 @@ actions!(
         /// Shows the git history for the selected file, folder, or project.
         pub FileHistory,
         /// Opens the selected file in the editor without a diff view.
-        pub ViewFile,
+        pub OpenFile,
         /// Stages the current file.
         pub StageFile,
         /// Unstages the current file.

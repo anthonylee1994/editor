@@ -10,6 +10,7 @@ use editor::EditorElement;
 use file_icons::FileIcons;
 use git::Amend;
 use git::DeleteUntrackedFiles;
+use git::OpenFile;
 use git::RestoreFile;
 use git::RestoreTrackedFiles;
 use git::Signoff;
@@ -20,7 +21,6 @@ use git::StashPop;
 use git::StashTracked;
 use git::ToggleStaged;
 use git::UnstageAll;
-use git::ViewFile;
 use git::ViewStash;
 use git::commit::ParsedCommitMessage;
 use git::repository::GitAccess;
@@ -296,7 +296,7 @@ static GIT_PANEL_ACTIONS: std::sync::LazyLock<gpui::ActionTable<GitPanel>> = std
     t.add(GitPanel::close_panel);
     t.add(GitPanel::open_diff);
     t.add(GitPanel::open_solo_diff);
-    t.add(GitPanel::view_file);
+    t.add(GitPanel::open_file);
     t.add(GitPanel::view_file_history);
     t.add(GitPanel::copy_path);
     t.add(GitPanel::copy_relative_path);
@@ -604,7 +604,7 @@ impl GitPanel {
                             h_flex()
                                 .gap_1()
                                 .child(Icon::new(IconName::Diff).size(IconSize::Small).color(Color::Muted))
-                                .child(Label::new("View Diff").size(LabelSize::Small).color(Color::Muted))
+                                .child(Label::new("Open Diff").size(LabelSize::Small).color(Color::Muted))
                                 .when(diff_stat_total != DiffStat::default(), |this| {
                                     this.child(ui::DiffStat::new(
                                         "changes-diff-stat-total",
@@ -614,7 +614,7 @@ impl GitPanel {
                                 }),
                         )
                         // lint: expect(module_cycle)
-                        .tooltip(Tooltip::for_action_title_in("View Diff", &Diff, &self.focus_handle))
+                        .tooltip(Tooltip::for_action_title_in("Open Diff", &Diff, &self.focus_handle))
                         .on_click(|_, _, cx| {
                             cx.defer(|cx| {
                                 // lint: expect(module_cycle)
@@ -975,7 +975,7 @@ impl GitPanel {
             .child(Label::new("No changes to commit").color(Color::Muted))
             .when(show_branch_diff, |this| {
                 this.child(
-                    Button::new("view_branch_diff", "View Branch Diff")
+                    Button::new("open_branch_diff", "Open Branch Diff")
                         .label_size(LabelSize::Small)
                         .style(ButtonStyle::Outlined)
                         .on_click(move |_, _, cx| {
@@ -1286,9 +1286,9 @@ impl GitPanel {
         let copy_path_title = if plural { "Copy Paths" } else { "Copy Path" };
         let copy_relative_path_title = if plural { "Copy Relative Paths" } else { "Copy Relative Path" };
         let open_file_diff_title = if plural { "Open File Diffs" } else { "Open File Diff" };
-        let view_file_title = if plural { "View Files" } else { "View File" };
+        let open_file_title = if plural { "Open Files" } else { "Open File" };
         let open_diff_title = if plural { "Open Diffs" } else { "Open Diff" };
-        let view_file_history_title = if plural { "View File Histories" } else { "View File History" };
+        let open_file_history_title = if plural { "Open File Histories" } else { "Open File History" };
         ContextMenu::build(window, cx, |context_menu, _, _| {
             context_menu
                 .context(self.focus_handle.clone())
@@ -1313,10 +1313,10 @@ impl GitPanel {
                         .separator()
                         .action(open_diff_title, menu::Confirm.boxed_clone())
                         .action(open_file_diff_title, menu::SecondaryConfirm.boxed_clone())
-                        .action(view_file_title, ViewFile.boxed_clone())
+                        .action(open_file_title, OpenFile.boxed_clone())
                 })
                 .when(is_file_or_bulk && has_tracked, |context_menu| {
-                    context_menu.separator().action(view_file_history_title, Box::new(git::FileHistory))
+                    context_menu.separator().action(open_file_history_title, Box::new(git::FileHistory))
                 })
         })
     }

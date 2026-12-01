@@ -1079,7 +1079,9 @@ impl ProjectPanel {
                                     })
                                     .action("Add to .gitignore", Box::new(git::AddToGitignore))
                                     .action("Add to .git/info/exclude", Box::new(git::AddToGitInfoExclude))
-                                    .when(has_history, |menu| menu.action("View History", Box::new(git::FileHistory)))
+                                    .when(has_history, |menu| {
+                                        menu.action("Open File History", Box::new(git::FileHistory))
+                                    })
                             })
                             .separator()
                             .action("Rename", Box::new(Rename))

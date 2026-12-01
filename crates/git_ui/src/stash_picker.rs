@@ -495,7 +495,7 @@ impl PickerDelegate for StashListDelegate {
             let focus_handle = self.focus_handle.clone();
             IconButton::new(("view-stash", ix), IconName::Eye)
                 .icon_size(IconSize::Small)
-                .tooltip(move |_, cx| Tooltip::for_action_in("View Stash", &ShowStashItem, &focus_handle, cx))
+                .tooltip(move |_, cx| Tooltip::for_action_in("Open Stash", &ShowStashItem, &focus_handle, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.delegate.show_stash_at(ix, window, cx);
                 }))

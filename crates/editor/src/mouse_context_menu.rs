@@ -253,7 +253,7 @@ pub(crate) fn deploy_context_menu(
                 )
                 .when(can_preview, |builder| builder.action("Open Preview", Box::new(OpenPreview)))
                 .action_disabled_when(!has_reveal_target, "Open in Terminal", Box::new(OpenInTerminal))
-                .action_disabled_when(!has_git_repo, "View File History", Box::new(git::FileHistory));
+                .action_disabled_when(!has_git_repo, "Open File History", Box::new(git::FileHistory));
             match focus {
                 Some(focus) => builder.context(focus),
                 None => builder,

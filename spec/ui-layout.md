@@ -26,6 +26,16 @@ See `theme.md`.
   (default: 12px) zoom independently of the buffer when focused.
 - `ui` reads fonts directly; `theme` provides no font settings.
 
+## Menu labels
+
+- "Open X" for anything that opens a tab (a file, diff, revision, file
+  history, stash): "Open File", "Open Diff", "Open File Diff", "Open
+  Revision", "Open File History". Action names follow (`git::OpenFile`).
+- "Show in X" reveals something in another place ("Show in Git History").
+- "View" is kept only for commands that open a picker or modal
+  ("View Stash", "View Commit") and for tool output named after the tool
+  ("View Log", "View HIR").
+
 ## Behaviour
 
 - The chrome is the theme's `panel_background`; `background`, the title bar

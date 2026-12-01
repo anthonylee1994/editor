@@ -1793,6 +1793,21 @@ impl GitGraph {
                     cx,
                 );
             }
+            CommitDetailsEvent::OpenFileDiff(repo_path) => {
+                let (Some(sha), Some(repository)) = (self.commit_details.read(cx).sha(), self.get_repository(cx))
+                else {
+                    return;
+                };
+                CommitView::open_file_diff_at(
+                    sha.to_string(),
+                    repository.downgrade(),
+                    self.workspace.clone(),
+                    repo_path.clone(),
+                    self.commit_details.read(cx).diff(),
+                    window,
+                    cx,
+                );
+            }
             CommitDetailsEvent::OpenFileInProject(repo_path) => {
                 if let Some(repository) = self.get_repository(cx) {
                     open_file_in_project(&self.workspace, &repository, repo_path, window, cx);

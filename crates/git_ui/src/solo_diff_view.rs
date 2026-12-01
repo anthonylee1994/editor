@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::any::TypeId;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Context as _;
@@ -11,6 +12,8 @@ use editor::DiffViewStyle;
 use editor::Editor;
 use editor::EditorEvent;
 use editor::GlobalDiffViewStyle;
+use editor::HiddenDiffHunkRenderer;
+use editor::SemanticsProvider;
 use editor::SplittableEditor;
 use editor::ToggleSplitDiff;
 use editor::actions::GoToHunk;
@@ -24,6 +27,7 @@ use git::UnstageAndNext;
 use git::UnstageFile;
 use git::status::StageStatus;
 use gpui::Action;
+use gpui::AnyView;
 use gpui::App;
 use gpui::AppContext as _;
 use gpui::Context;
@@ -45,6 +49,7 @@ use gpui::rems;
 use gpui_shared_string::SharedString;
 use icons::IconName;
 use language::Buffer;
+use language::Capability;
 use multi_buffer::EXCERPT_CONTEXT_LINES;
 use multi_buffer::MultiBuffer;
 use multi_buffer::PathKey;
@@ -73,6 +78,7 @@ use util::paths::PathExt as _;
 use workspace::Item;
 use workspace::ItemHandle;
 use workspace::ItemNavHistory;
+use workspace::Pane;
 use workspace::ToolbarItemEvent;
 use workspace::ToolbarItemLocation;
 use workspace::ToolbarItemView;
@@ -83,6 +89,7 @@ use workspace::notifications::NotifyTaskExt as _;
 use workspace::searchable::Direction;
 use workspace::searchable::SearchableItemHandle;
 
+use crate::commit_details_panel::CommitDetailsPanel;
 use crate::file_list::GitStatusEntry;
 
 pub(crate) struct SoloDiffView {
@@ -94,7 +101,19 @@ pub(crate) struct SoloDiffView {
     editor: Entity<SplittableEditor>,
     workspace: WeakEntity<Workspace>,
     showing_full_file: bool,
+    /// Set when this shows a commit's file against its parent instead of the
+    /// working tree against HEAD.
+    commit: Option<CommitFileSource>,
     _settings_subscription: Subscription,
+}
+
+/// A commit's file shown in a solo diff: read-only, in a history pane, beside
+/// the commit's sidebar.
+pub(crate) struct CommitFileSource {
+    pub(crate) sha: SharedString,
+    pub(crate) details: Entity<CommitDetailsPanel>,
+    /// Lines added and removed by the commit in this file.
+    pub(crate) diff_stat: (usize, usize),
 }
 
 impl SoloDiffView {
@@ -112,7 +131,7 @@ impl SoloDiffView {
         let existing = workspace_entity
             .read(cx)
             .items_of_type::<SoloDiffView>(cx)
-            .find(|item| item.read(cx).matches(&repository, &entry.repo_path, cx));
+            .find(|item| item.read(cx).matches(&repository, &entry.repo_path, None, cx));
         if let Some(existing) = existing {
             workspace_entity.update(cx, |workspace, cx| {
                 workspace.activate_item(&existing, true, true, window, cx);
@@ -133,13 +152,69 @@ impl SoloDiffView {
 
             workspace_entity.update_in(cx, |workspace, window, cx| {
                 let workspace_handle = cx.entity();
-                let view =
-                    cx.new(|cx| Self::new(project, repository, repo_path, buffer, diff, workspace_handle, window, cx));
+                let view = cx.new(|cx| {
+                    Self::new(project, repository, repo_path, buffer, diff, None, workspace_handle, window, cx)
+                });
 
                 workspace.add_item_to_active_pane(Box::new(view.clone()), None, true, window, cx);
                 view
             })
         })
+    }
+
+    /// Opens (or focuses) `repo_path`'s diff at commit `source.sha` against
+    /// its parent, in the history pane `pane`. `buffer` and `diff` are the
+    /// commit view's, so nothing is read from git again.
+    pub(crate) fn open_or_focus_commit_file(
+        source: CommitFileSource,
+        repository: Entity<Repository>,
+        repo_path: RepoPath,
+        buffer: Entity<Buffer>,
+        diff: Entity<buffer_diff::BufferDiff>,
+        semantics_provider: Rc<dyn SemanticsProvider>,
+        pane: Entity<Pane>,
+        workspace: Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let existing = workspace.read(cx).git_history_panes().into_iter().find_map(|pane| {
+            pane.read(cx)
+                .items_of_type::<SoloDiffView>()
+                .find(|item| item.read(cx).matches(&repository, &repo_path, Some(&source.sha), cx))
+                .map(|item| (pane.clone(), item))
+        });
+        if let Some((pane, existing)) = existing {
+            workspace.update(cx, |workspace, cx| workspace.set_active_git_history_pane(&pane, window, cx));
+            pane.update(cx, |pane, cx| {
+                if let Some(ix) = pane.index_for_item(&existing) {
+                    pane.activate_item(ix, true, true, window, cx);
+                }
+            });
+            return existing;
+        }
+
+        let project = workspace.read(cx).project().clone();
+        let view = cx.new(|cx| {
+            let view =
+                Self::new(project, repository, repo_path, buffer, diff, Some(source), workspace.clone(), window, cx);
+            view.editor.update(cx, |editor, cx| {
+                editor.set_diff_hunk_renderer(Some(Arc::new(HiddenDiffHunkRenderer)), cx);
+                editor.rhs_editor().update(cx, |editor, _| editor.set_semantics_provider(Some(semantics_provider)));
+            });
+            // Keep the commit sidebar on this file, like a revision tab.
+            let focus_handle = view.editor.focus_handle(cx);
+            cx.on_focus_in(&focus_handle, window, |this: &mut Self, _, cx| {
+                if let Some(commit) = &this.commit {
+                    let repo_path = this.repo_path.clone();
+                    commit.details.update(cx, |details, cx| details.reveal_file(&repo_path, cx));
+                }
+            })
+            .detach();
+            view
+        });
+        workspace.update(cx, |workspace, cx| workspace.set_active_git_history_pane(&pane, window, cx));
+        pane.update(cx, |pane, cx| pane.add_item(Box::new(view.clone()), true, true, None, window, cx));
+        view
     }
 
     fn new(
@@ -148,13 +223,16 @@ impl SoloDiffView {
         repo_path: RepoPath,
         buffer: Entity<Buffer>,
         diff: Entity<buffer_diff::BufferDiff>,
+        commit: Option<CommitFileSource>,
         workspace: Entity<Workspace>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let repository_id = repository.read(cx).id;
+        // Commit files are history: read-only, like the commit diff they come from.
+        let capability = if commit.is_some() { Capability::ReadOnly } else { buffer.read(cx).capability() };
         // New file diffs open showing the full file.
-        let multibuffer = cx.new(|cx| Self::build_multibuffer(buffer.clone(), diff.clone(), true, cx));
+        let multibuffer = cx.new(|cx| Self::build_multibuffer(buffer.clone(), diff.clone(), capability, true, cx));
         let editor = cx.new(|cx| {
             let editor = SplittableEditor::new(
                 DiffViewStyle::global(cx),
@@ -203,6 +281,7 @@ impl SoloDiffView {
             editor,
             workspace: workspace.downgrade(),
             showing_full_file: true,
+            commit,
             _settings_subscription: settings_subscription,
         }
     }
@@ -210,12 +289,13 @@ impl SoloDiffView {
     fn build_multibuffer(
         buffer: Entity<Buffer>,
         diff: Entity<buffer_diff::BufferDiff>,
+        capability: Capability,
         showing_full_file: bool,
         cx: &mut Context<MultiBuffer>,
     ) -> MultiBuffer {
         let (ranges, context_line_count) = Self::excerpt_ranges(&buffer, &diff, showing_full_file, cx);
 
-        let mut multibuffer = MultiBuffer::without_headers(buffer.read(cx).capability());
+        let mut multibuffer = MultiBuffer::without_headers(capability);
         multibuffer.set_excerpts_for_buffer(buffer, ranges, context_line_count, cx);
         multibuffer.add_diff(diff, cx);
         multibuffer
@@ -273,8 +353,29 @@ impl SoloDiffView {
         cx.notify();
     }
 
-    fn matches(&self, repository: &Entity<Repository>, repo_path: &RepoPath, cx: &App) -> bool {
-        self.repository_id == repository.read(cx).id && &self.repo_path == repo_path
+    /// Whether this shows `repo_path` of `repository`, at commit `sha` or, for
+    /// `None`, in the working tree.
+    fn matches(&self, repository: &Entity<Repository>, repo_path: &RepoPath, sha: Option<&str>, cx: &App) -> bool {
+        self.repository_id == repository.read(cx).id
+            && &self.repo_path == repo_path
+            && self.commit.as_ref().map(|commit| commit.sha.as_ref()) == sha
+    }
+
+    /// The commit this shows a file of, if any.
+    pub(crate) fn commit_sha(&self) -> Option<&str> {
+        self.commit.as_ref().map(|commit| commit.sha.as_ref())
+    }
+
+    fn diff_stat(&self, cx: &App) -> Option<(usize, usize)> {
+        match &self.commit {
+            Some(commit) => Some(commit.diff_stat),
+            None => self
+                .repository
+                .read(cx)
+                .status_for_path(&self.repo_path)
+                .and_then(|entry| entry.diff_stat)
+                .map(|stat| (stat.added as usize, stat.deleted as usize)),
+        }
     }
 
     fn button_states(&self, cx: &App) -> SoloDiffButtonStates {
@@ -380,8 +481,7 @@ impl Item for SoloDiffView {
         self.buffer
             .read(cx)
             .file()
-            .and_then(|file| Some(file.full_path(cx).file_name()?.to_string_lossy().to_string()))
-            .unwrap_or_else(|| self.repo_path.as_ref().display().to_owned())
+            .map_or_else(|| self.repo_path.as_ref().display().to_owned(), |file| file.file_name(cx).to_owned())
             .into()
     }
 
@@ -456,6 +556,10 @@ impl Item for SoloDiffView {
         self.editor.read(cx).rhs_editor().read(cx).can_save(cx)
     }
 
+    fn side_card(&self, _: &App) -> Option<AnyView> {
+        self.commit.as_ref().map(|commit| commit.details.clone().into())
+    }
+
     fn save(
         &mut self,
         options: SaveOptions,
@@ -522,11 +626,7 @@ impl Render for SoloDiffStyleToolbar {
 
         let (editor_entity, showing_full_file, diff_stat) = {
             let solo_diff = solo_diff.read(cx);
-            (
-                solo_diff.editor.clone(),
-                solo_diff.showing_full_file,
-                solo_diff.repository.read(cx).status_for_path(&solo_diff.repo_path).and_then(|entry| entry.diff_stat),
-            )
+            (solo_diff.editor.clone(), solo_diff.showing_full_file, solo_diff.diff_stat(cx))
         };
 
         let (expand_icon, expand_tooltip) = if showing_full_file {
@@ -548,12 +648,8 @@ impl Render for SoloDiffStyleToolbar {
                         this.toggle_showing_full_file(cx);
                     })),
             )
-            .when_some(diff_stat, |this, stat| {
-                this.child(h_flex().pl_2().child(DiffStat::new(
-                    "solo-diff-stat",
-                    stat.added as usize,
-                    stat.deleted as usize,
-                )))
+            .when_some(diff_stat, |this, (added, deleted)| {
+                this.child(h_flex().pl_2().child(DiffStat::new("solo-diff-stat", added, deleted)))
             })
             .into_any_element()
     }
@@ -602,8 +698,11 @@ impl ToolbarItemView for SoloDiffGitToolbar {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> ToolbarItemLocation {
-        self.solo_diff =
-            active_pane_item.and_then(|item| item.act_as::<SoloDiffView>(cx)).map(|entity| entity.downgrade());
+        // Commit files are read-only: no staging.
+        self.solo_diff = active_pane_item
+            .and_then(|item| item.act_as::<SoloDiffView>(cx))
+            .filter(|entity| entity.read(cx).commit.is_none())
+            .map(|entity| entity.downgrade());
         if self.solo_diff.is_some() { ToolbarItemLocation::PrimaryRight } else { ToolbarItemLocation::Hidden }
     }
 }

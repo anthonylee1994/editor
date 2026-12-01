@@ -16,10 +16,10 @@ use editor::actions::Paste;
 use file_icons::FileIcons;
 use git::Amend;
 use git::Commit;
+use git::OpenFile;
 use git::RepoPath;
 use git::ToggleCommitEditor;
 use git::ToggleFillCommitEditor;
-use git::ViewFile;
 use git::repository::GitAccess;
 use git::repository::GitCommitTemplate;
 use git::repository::LogSource;
@@ -758,7 +758,7 @@ impl GitPanel {
         }
     }
 
-    fn view_file(&mut self, _: &ViewFile, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
         let Some(repository) = self.active_repository.as_ref() else {
             return;
         };
