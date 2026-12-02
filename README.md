@@ -31,6 +31,30 @@ uv tool install ty
 sudo apt install terraform-ls
 ```
 
+# AI completion
+
+Ghost-text completion (fill-in-the-middle) appears at the cursor as you type.
+Press `tab` to accept, `escape` to dismiss.
+
+Option 1: DeepSeek (used when the key is set)
+
+```sh
+# ~/.zshrc — must be exported; the editor reads it from the login shell at launch
+export ED_FIM_API_KEY=sk-...
+```
+
+Option 2: local Ollama (used when no key is set)
+
+```sh
+brew install ollama
+ollama serve
+ollama pull qwen2.5-coder:7b
+```
+
+Nothing else to configure. To change the URL or model, edit the constants in
+`crates/editor/src/fim.rs` and rebuild. With no key and no Ollama running,
+completion silently does nothing.
+
 # What makes this project agent friendly
 
 - rust + clippy lint  => baseline harness
