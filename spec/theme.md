@@ -44,11 +44,11 @@
   `theme::built_in`, so there is no theme JSON, no refinement or fallback
   derivation, and no `theme_settings` crate. To change colours, edit
   `theme::built_in` and rebuild.
-- The theme follows the OS light/dark appearance and nothing else: there is no
-  setting or toggle. `ed` syncs it at startup, when a workspace window opens,
-  and when a window reports an appearance change
-  (`Window::observe_appearance`), then refreshes every window. Native window
-  chrome is not overridden, so it follows the OS too.
+- The app is always dark, whatever the OS appearance: there is no setting or
+  toggle. The active theme defaults to dark and nothing switches it; `ed` pins
+  the native window chrome to dark at startup (`App::set_window_appearance`).
+  The light theme still exists (`theme_for(Appearance::Light)`) but is unused
+  by the app.
 - `theme::built_in` is the single origin of every colour, in three layers:
   raw hex values (the Nord palette, plus the light inks), a `Palette` of role
   colours per appearance derived from them by formula (`shade` scales RGB
