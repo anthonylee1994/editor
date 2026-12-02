@@ -1,7 +1,6 @@
 mod decorated_icon;
 mod icon_decoration;
 
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -137,12 +136,9 @@ impl From<IconName> for Icon {
 enum IconSource {
     /// An SVG embedded in the ed binary.
     Embedded(SharedString),
-    /// An image file located at the specified path.
-    ///
-    /// Currently our SVG renderer is missing support for rendering polychrome SVGs.
-    ///
-    /// In order to support icon themes, we render the icons as images instead.
-    External(Arc<Path>),
+    /// An image drawn in its own colours: a file on disk, or an embedded colour SVG.
+    /// The `svg()` element only renders monochrome masks, so these go through `img()`.
+    External(Resource),
     /// An SVG not embedded in the ed binary.
     ExternalSvg(SharedString),
 }
@@ -169,15 +165,18 @@ impl Icon {
         }
     }
 
-    /// Create an icon from a path. Uses a heuristic to determine if it's embedded or external:
-    /// - Paths starting with "icons/" are treated as embedded SVGs
-    /// - Other paths are treated as external raster images (from icon themes)
+    /// Create an icon from a path:
+    /// - `icons/material/` paths are embedded colour SVGs (the file icons)
+    /// - other `icons/` paths are embedded monochrome SVGs, tinted by the icon colour
+    /// - anything else is an image file on disk
     pub fn from_path(path: impl Into<SharedString>) -> Self {
         let path = path.into();
-        let source = if path.starts_with("icons/") {
+        let source = if path.starts_with("icons/material/") {
+            IconSource::External(Resource::Embedded(path))
+        } else if path.starts_with("icons/") {
             IconSource::Embedded(path)
         } else {
-            IconSource::External(Arc::from(PathBuf::from(path.as_ref())))
+            IconSource::External(Resource::Path(Arc::from(PathBuf::from(path.as_ref()))))
         };
         Self {
             source,
@@ -201,8 +200,8 @@ impl Icon {
     }
 
     pub fn preload(&self, cx: &mut App) {
-        if let IconSource::External(path) = &self.source {
-            drop(cx.fetch_asset::<ImgResourceLoader>(&Resource::Path(Arc::clone(path))));
+        if let IconSource::External(resource) = &self.source {
+            drop(cx.fetch_asset::<ImgResourceLoader>(resource));
         }
     }
 
@@ -253,8 +252,12 @@ impl RenderOnce for Icon {
         let svg = match self.source {
             IconSource::Embedded(path) => svg().path(path),
             IconSource::ExternalSvg(path) => svg().external_path(path),
-            IconSource::External(path) => {
-                return img(path).size(self.size).flex_none().text_color(color).into_any_element();
+            IconSource::External(resource) => {
+                return img(gpui::ImageSource::Resource(resource))
+                    .size(self.size)
+                    .flex_none()
+                    .text_color(color)
+                    .into_any_element();
             }
         };
         let group_hover_color = self.group_hover_color.map(|color| color.color());
@@ -268,5 +271,23 @@ impl RenderOnce for Icon {
                 this.group_hover("", |style| style.text_color(hover_color))
             })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Resource;
+
+    use super::Icon;
+    use super::IconSource;
+
+    #[test]
+    fn from_path_picks_source_by_prefix() {
+        assert!(matches!(
+            Icon::from_path("icons/material/rust.svg").source,
+            IconSource::External(Resource::Embedded(_))
+        ));
+        assert!(matches!(Icon::from_path("icons/file_icons/chevron_down.svg").source, IconSource::Embedded(_)));
+        assert!(matches!(Icon::from_path("/tmp/icon.png").source, IconSource::External(Resource::Path(_))));
     }
 }

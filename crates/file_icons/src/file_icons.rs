@@ -1,3 +1,4 @@
+mod folder_names;
 mod icons;
 
 use std::path::Path;
@@ -83,16 +84,74 @@ impl FileIcons {
     }
 
     pub fn get_folder_icon(expanded: bool, path: &Path, _cx: &App) -> Option<SharedString> {
-        let named = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .and_then(|name| ICONS.named_directories.get(name));
-        Some(named.unwrap_or(&ICONS.directory).get(expanded))
+        Some(Self::folder_icon(expanded, path))
+    }
+
+    fn folder_icon(expanded: bool, path: &Path) -> SharedString {
+        let dirs = &ICONS.named_directories;
+        let name = path.file_name().and_then(|name| name.to_str()).map_or("", str::trim);
+        let named = if name.is_empty() {
+            None
+        } else {
+            // Names match case-insensitively, as in VS Code; skip the allocation for lowercase names.
+            dirs.get(name).or_else(|| dirs.get(&name.to_lowercase())).or_else(|| {
+                // A few names are `parent/name`, e.g. `.github/workflows`.
+                let parent = path.parent()?.file_name()?.to_str()?;
+                dirs.get(&format!("{parent}/{name}").to_lowercase())
+            })
+        };
+        named.unwrap_or(&ICONS.directory).get(expanded)
     }
 
     pub fn get_chevron_icon(expanded: bool, _cx: &App) -> Option<SharedString> {
         Some(ICONS.chevron.get(expanded))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use crate::FileIcons;
+    use crate::icons::ICONS;
+
+    #[test]
+    fn every_icon_is_an_embedded_material_svg() {
+        for path in ICONS.file_icons.values().chain([&ICONS.directory.get(false), &ICONS.directory.get(true)]) {
+            assert!(path.starts_with("icons/material/"), "{path}");
+            let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(path.as_ref());
+            assert!(file.exists(), "{path}");
+        }
+    }
+
+    #[test]
+    fn every_named_directory_icon_exists() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        for icons in ICONS.named_directories.values() {
+            for path in [icons.get(false), icons.get(true)] {
+                assert!(assets.join(path.as_ref()).exists(), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn folder_icon_matches_name_variants_and_case() {
+        let src = |name: &str, expanded| FileIcons::folder_icon(expanded, Path::new(name));
+        assert_eq!(src("src", false).as_ref(), "icons/material/folder-src.svg");
+        assert_eq!(src("project/SRC", true).as_ref(), "icons/material/folder-src-open.svg");
+        for name in [".github", "_src", "-src", "__src__", "META-INF", "meta-inf"] {
+            assert_ne!(src(name, false).as_ref(), "icons/material/folder.svg", "{name}");
+        }
+        assert_eq!(src(".github/workflows", false).as_ref(), "icons/material/folder-gh-workflows.svg");
+        assert_eq!(src("a/.github/ISSUE_TEMPLATE", false).as_ref(), "icons/material/folder-template.svg");
+        assert_eq!(src("not-a-known-folder", false).as_ref(), "icons/material/folder.svg");
+        assert_eq!(src("not-a-known-folder", true).as_ref(), "icons/material/folder-open.svg");
+    }
+
+    #[test]
+    fn every_association_has_an_icon() {
+        for key in ICONS.file_stems.values().chain(ICONS.file_suffixes.values()) {
+            assert!(ICONS.file_icons.contains_key(key), "{key}");
+        }
     }
 }
