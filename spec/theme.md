@@ -70,6 +70,8 @@
   IntelliJ's JavaScript scheme;
   fields and enum variants purple; attributes, macros and decorators olive;
   lifetimes teal; everything else, including types, the plain code colour.
+  HTML and JSX tags, with their `<` `/>` brackets, are Darcula's tag gold;
+  JSX attribute names and `=` are plain UI text, as in IntelliJ.
   Both themes share this role mapping. Git modified is blue, as in IntelliJ.
 - Light inks: the pastel Nord accents are too pale for text on a light
   surface, and shading them only greys them, so the light palette has its own

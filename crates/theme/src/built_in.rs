@@ -89,6 +89,7 @@ const DARCULA_KEYWORD: u32 = 0xcc7832;
 const DARCULA_STRING: u32 = 0x6a8759;
 const DARCULA_NUMBER: u32 = 0x6897bb;
 const DARCULA_FUNCTION: u32 = 0xffc66d;
+const DARCULA_TAG: u32 = 0xe8bf6a;
 const DARCULA_FIELD: u32 = 0x9876aa;
 const DARCULA_ANNOTATION: u32 = 0xbbb529;
 const DARCULA_TYPE_PARAMETER: u32 = 0x20999d;
@@ -170,6 +171,8 @@ struct Palette {
     deep_blue: u32,
     /// Annotations, attributes and macros.
     annotation: u32,
+    /// HTML and JSX tags.
+    tag: u32,
     /// Focused borders and accent text and icons.
     focus: u32,
     ignored: u32,
@@ -227,6 +230,7 @@ const DARK: Palette = Palette {
     blue: DARCULA_NUMBER,
     deep_blue: DARCULA_LINK,
     annotation: DARCULA_ANNOTATION,
+    tag: DARCULA_TAG,
     focus: DARCULA_FOCUS,
     ignored: DARCULA_IGNORED,
     word_added: shade(DARCULA_STRING, -45),
@@ -271,6 +275,7 @@ const LIGHT: Palette = Palette {
     blue: INK_BLUE,
     deep_blue: INK_DEEP_BLUE,
     annotation: INK_YELLOW,
+    tag: INK_YELLOW,
     focus: INK_CYAN,
     ignored: shade(YELLOW, -40),
     word_added: mix(GREEN, LIGHT_CARD, 55),
@@ -474,6 +479,7 @@ fn syntax_theme(p: &Palette) -> SyntaxTheme {
     SyntaxTheme::new(
         [
             ("attribute", fg(p.annotation)),
+            ("attribute.jsx", fg(p.text)),
             ("boolean", fg(p.orange)),
             ("comment", fg(p.text_dim)),
             ("comment.doc", italic(p.green)),
@@ -502,14 +508,16 @@ fn syntax_theme(p: &Palette) -> SyntaxTheme {
             ("property", fg(p.purple)),
             ("punctuation", fg(p.text_soft)),
             ("punctuation.bracket", fg(p.text_soft)),
+            ("punctuation.bracket.jsx", fg(p.tag)),
             ("punctuation.delimiter", fg(p.orange)),
+            ("punctuation.delimiter.jsx", fg(p.text)),
             ("punctuation.list_marker", fg(p.orange)),
             ("punctuation.special", fg(p.orange)),
             ("string", fg(p.green)),
             ("string.escape", fg(p.orange)),
             ("string.regex", fg(p.green)),
             ("string.special", fg(p.green)),
-            ("tag", fg(p.yellow)),
+            ("tag", fg(p.tag)),
             ("text.literal", fg(p.green)),
             ("title", bold(p.orange)),
             ("type", fg(p.text_soft)),
@@ -750,6 +758,14 @@ mod tests {
         assert_eq!(syntax.style_for_name("function").and_then(|style| style.color), Some(color(DARCULA_FUNCTION)));
         assert_ne!(syntax.highlight_id("function.special.definition"), function);
         assert_ne!(syntax.highlight_id("function.decorator.call"), function);
+        // JSX follows IntelliJ: tags and their brackets share one colour, attributes and `=` are plain.
+        let tag = syntax.style_for_name("tag").and_then(|style| style.color);
+        assert_eq!(tag, Some(color(DARCULA_TAG)));
+        assert_eq!(syntax.style_for_name("punctuation.bracket.jsx").and_then(|style| style.color), tag);
+        assert_eq!(syntax.highlight_id("tag.component.jsx"), syntax.highlight_id("tag"));
+        for capture in ["attribute.jsx", "punctuation.delimiter.jsx"] {
+            assert_eq!(syntax.style_for_name(capture).and_then(|style| style.color), Some(color(DARCULA_UI_TEXT)));
+        }
 
         let light = theme_for(Appearance::Light).syntax();
         assert_eq!(light.style_for_name("keyword").and_then(|style| style.color), Some(color(INK_ORANGE)));
