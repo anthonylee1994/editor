@@ -12,7 +12,7 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
 - Lives in `editor` (`fim.rs`), not a separate crate or provider abstraction.
 - Backend: one OpenAI-compatible `/v1/completions` endpoint with
   `prompt` + `suffix` (FIM). URL and model are constants in `fim.rs`
-  (default DeepSeek beta completions); change them and rebuild.
+  (DeepSeek beta completions, `deepseek-flash`); change them and rebuild.
 - The API key comes from the `ED_FIM_API_KEY` environment variable (picked up
   from the login shell at launch). Unset means no requests: that's the off switch.
 - There is no HTTP client: requests shell out to `curl` (10s timeout). The key
@@ -23,7 +23,7 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
   debounce. Context is up to 6000 bytes before and 2000 after the cursor;
   `max_tokens` 128, temperature 0.
 - A response is shown only if the buffer is unchanged and the cursor hasn't
-  moved since the request. It renders as placeholder-coloured ghost text (an
+  moved since the request. It renders as ghost text in the placeholder colour at half opacity (an
   inlay, `InlayId::Fim`, one per editor) at the cursor.
 - Tab inserts it verbatim (no autoindent) after snippet tabstops; with nothing
   shown Tab indents as usual. The insert is itself an edit, so the next

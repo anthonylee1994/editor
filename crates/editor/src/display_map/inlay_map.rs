@@ -395,7 +395,7 @@ impl<'a> Iterator for InlayChunks<'a> {
                 let mut highlight_style = match inlay.id {
                     InlayId::Hint(_) => self.highlight_styles.inlay_hint,
                     InlayId::Fim => Some(HighlightStyle {
-                        color: Some(theme::theme().colors().text_placeholder),
+                        color: Some(theme::theme().colors().text_placeholder.opacity(0.5)),
                         ..Default::default()
                     }),
                     InlayId::Color(_) => {

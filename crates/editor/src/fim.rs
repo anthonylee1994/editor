@@ -25,7 +25,7 @@ use crate::Editor;
 use crate::display_map::Inlay;
 
 const URL: &str = "https://api.deepseek.com/beta/completions";
-const MODEL: &str = "deepseek-chat";
+const MODEL: &str = "deepseek-flash";
 /// No key, no requests: unsetting it turns the feature off.
 const API_KEY_ENV: &str = "ED_FIM_API_KEY";
 const DEBOUNCE: Duration = Duration::from_millis(150);
