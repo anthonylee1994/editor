@@ -480,13 +480,14 @@ fn syntax_theme(p: &Palette) -> SyntaxTheme {
             ("comment.todo", bold(p.yellow)),
             ("constant", italic(p.purple)),
             ("constructor", fg(p.purple)),
-            ("function.definition", fg(p.yellow)),
             ("embedded", fg(p.text_soft)),
             ("emphasis", italic(p.text_soft)),
             ("emphasis.strong", bold(p.text_soft)),
             ("enum", fg(p.text_soft)),
-            ("function", fg(p.text_soft)),
-            ("function.method", fg(p.text_soft)),
+            ("function", fg(p.yellow)),
+            ("function.decorator", fg(p.annotation)),
+            ("function.kwargs", fg(p.text_soft)),
+            ("function.special", fg(p.annotation)),
             ("hint", fg(p.code_hint)),
             ("keyword", fg(p.orange)),
             ("label", fg(p.teal)),
@@ -740,11 +741,15 @@ mod tests {
         );
         assert_eq!(syntax.style_for_name("property").and_then(|style| style.color), Some(color(DARCULA_FIELD)));
         assert!(syntax.style_for_name("missing").is_none());
-        // Grammars capture declarations as `function.definition`, so this exact key must exist.
-        assert_eq!(
-            syntax.style_for_name("function.definition").and_then(|style| style.color),
-            Some(color(DARCULA_FUNCTION))
-        );
+        // Definitions and calls in every grammar fall back to `function`; macros and decorators do not.
+        let function = syntax.highlight_id("function");
+        assert!(function.is_some());
+        for capture in ["function.definition", "function.call", "function.method", "function.method.call"] {
+            assert_eq!(syntax.highlight_id(capture), function, "{capture}");
+        }
+        assert_eq!(syntax.style_for_name("function").and_then(|style| style.color), Some(color(DARCULA_FUNCTION)));
+        assert_ne!(syntax.highlight_id("function.special.definition"), function);
+        assert_ne!(syntax.highlight_id("function.decorator.call"), function);
 
         let light = theme_for(Appearance::Light).syntax();
         assert_eq!(light.style_for_name("keyword").and_then(|style| style.color), Some(color(INK_ORANGE)));
