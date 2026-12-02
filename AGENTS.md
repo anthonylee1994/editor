@@ -21,3 +21,7 @@ always value performance / efficiency / simplicity over strictly correctness / d
 - add unit tests for every function added or changed
 - for e2e test, put to `test` (layout in `spec/test.md`)
 - automation ui test, follow `spec/automation.md`
+
+# commit
+
+- always push to main branch

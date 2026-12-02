@@ -28,7 +28,7 @@ pub const UNNECESSARY_CODE_FADE: f32 = 0.3;
 
 static LIGHT_ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// The active theme: Nord with the floating-card chrome, dark or light after the OS appearance.
+/// The active theme: Darcula with the floating-card chrome (dark), or the unused Nord Light.
 /// Edit the palettes below to change the look.
 #[inline]
 pub fn theme() -> &'static Theme {
@@ -37,7 +37,7 @@ pub fn theme() -> &'static Theme {
 
 /// The theme of one appearance. Both are built lazily, once.
 pub fn theme_for(appearance: Appearance) -> &'static Theme {
-    static DARK_THEME: LazyLock<Theme> = LazyLock::new(|| build("nord", "Nord", Appearance::Dark, &DARK));
+    static DARK_THEME: LazyLock<Theme> = LazyLock::new(|| build("darcula", "Darcula", Appearance::Dark, &DARK));
     static LIGHT_THEME: LazyLock<Theme> =
         LazyLock::new(|| build("nord-light", "Nord Light", Appearance::Light, &LIGHT));
     match appearance {
@@ -68,7 +68,37 @@ fn build(id: &str, name: &'static str, appearance: Appearance, p: &Palette) -> T
     }
 }
 
-// Nord palette: with the light inks below, the only raw colour values. Everything else derives from these.
+// IntelliJ Darcula: the dark theme's raw colour values.
+const DARCULA_CHROME: u32 = 0x3c3f41;
+const DARCULA_CARD: u32 = 0x2b2b2b;
+const DARCULA_POPUP: u32 = 0x46484a;
+const DARCULA_BORDER: u32 = 0x515151;
+const DARCULA_CARET_ROW: u32 = 0x323232;
+const DARCULA_SELECTED: u32 = 0x4b6eaf;
+const DARCULA_SELECTION: u32 = 0x214283;
+const DARCULA_IDENTIFIER_UNDER_CARET: u32 = 0x344134;
+const DARCULA_SEARCH_RESULT: u32 = 0x32593d;
+const DARCULA_LINE_NUMBER: u32 = 0x606366;
+const DARCULA_UI_TEXT: u32 = 0xbbbbbb;
+const DARCULA_TEXT: u32 = 0xa9b7c6;
+// Darcula's comment grey (0x808080) is below `MINIMUM_CONTRAST` and would be recoloured at
+// runtime, so comments use the faintest grey that passes, and inlay hints the Darcula hint grey.
+const DARCULA_COMMENT: u32 = 0x9e9e9e;
+const DARCULA_HINT: u32 = 0x787878;
+const DARCULA_KEYWORD: u32 = 0xcc7832;
+const DARCULA_STRING: u32 = 0x6a8759;
+const DARCULA_NUMBER: u32 = 0x6897bb;
+const DARCULA_FUNCTION: u32 = 0xffc66d;
+const DARCULA_FIELD: u32 = 0x9876aa;
+const DARCULA_ANNOTATION: u32 = 0xbbb529;
+const DARCULA_TYPE_PARAMETER: u32 = 0x20999d;
+const DARCULA_LINK: u32 = 0x287bde;
+const DARCULA_FOCUS: u32 = 0x4a88c7;
+const DARCULA_ERROR: u32 = 0xff6b68;
+const DARCULA_CONSOLE_CYAN: u32 = 0x299999;
+const DARCULA_IGNORED: u32 = 0x848504;
+
+// Nord palette: with the light inks below, the raw colour values of the light theme.
 const DARK0: u32 = 0x2e3440;
 const DARK1: u32 = 0x3b4252;
 const DARK2: u32 = 0x434c5e;
@@ -76,15 +106,10 @@ const DARK3: u32 = 0x4c566a;
 const LIGHT0: u32 = 0xd8dee9;
 const LIGHT1: u32 = 0xe5e9f0;
 const LIGHT2: u32 = 0xeceff4;
-const FROST0: u32 = 0x8fbcbb;
-const FROST1: u32 = 0x88c0d0;
 const FROST2: u32 = 0x81a1c1;
-const FROST3: u32 = 0x5e81ac;
 const RED: u32 = 0xbf616a;
-const ORANGE: u32 = 0xd08770;
 const YELLOW: u32 = 0xebcb8b;
 const GREEN: u32 = 0xa3be8c;
-const PURPLE: u32 = 0xb48ead;
 
 // Light inks: the Nord accents deepened to read as text on the light card and chrome. Pastel
 // Nord accents are too pale for text on a light surface, and shading them only turns them grey.
@@ -114,12 +139,16 @@ struct Palette {
     /// Line numbers and guides, the weakest step of the text ladder.
     faint: u32,
     selection: u32,
+    /// The editor line holding the cursor.
+    active_line: u32,
     /// Occurrences of the symbol under the cursor and the matching bracket: weaker than the
     /// selection, stronger than the active line.
     symbol: u32,
     /// Opacity of the search match fill over the card, where matches sit in undimmed text. Text
     /// over it stays readable without the runtime contrast fix recolouring it.
     search_match: f32,
+    /// Search match fill: translucent behind undimmed text, solid for the active match.
+    search: u32,
     // The text ladder, strongest first: each step is clearly weaker than the one before, in
     // both appearances (measured in APCA, see the tests).
     text: u32,
@@ -139,6 +168,10 @@ struct Palette {
     cyan: u32,
     blue: u32,
     deep_blue: u32,
+    /// Annotations, attributes and macros.
+    annotation: u32,
+    /// Focused borders and accent text and icons.
+    focus: u32,
     ignored: u32,
     word_added: u32,
     word_deleted: u32,
@@ -152,41 +185,56 @@ struct Palette {
     dim: i32,
 }
 
-const DARK_CHROME: u32 = shade(DARK0, -30);
-const DARK_CARD: u32 = shade(DARK_CHROME, -33);
+/// The colour that shows as `target` when painted at 50% opacity over the dark card.
+const fn half_over_card(target: u32) -> u32 {
+    let mut out = 0;
+    let mut shift = 0;
+    while shift < 24 {
+        let (doubled, card) = (2 * ((target >> shift) & 0xff), (DARCULA_CARD >> shift) & 0xff);
+        let channel = doubled.saturating_sub(card);
+        out |= (if channel > 0xff { 0xff } else { channel }) << shift;
+        shift += 8;
+    }
+    out
+}
+
 const DARK: Palette = Palette {
-    chrome: DARK_CHROME,
-    card: DARK_CARD,
-    popup: shade(DARK1, -30),
-    border: DARK1,
-    hover: DARK1,
-    highlight: DARK2,
-    selected: DARK3,
-    faint: DARK3,
-    selection: shade(DARK3, 50),
-    symbol: mix(DARK2, DARK_CARD, 65),
-    search_match: 0.3,
-    text: LIGHT2,
-    text_soft: LIGHT0,
-    text_muted: shade(LIGHT0, -20),
-    text_dim: shade(LIGHT0, -30),
-    code_hint: shade(DARK3, 20),
-    red: RED,
-    orange: ORANGE,
-    yellow: YELLOW,
-    green: GREEN,
-    purple: PURPLE,
-    teal: FROST0,
-    cyan: FROST1,
-    blue: FROST2,
-    deep_blue: FROST3,
-    ignored: shade(YELLOW, -40),
-    word_added: shade(GREEN, -50),
-    word_deleted: shade(RED, -50),
-    ansi_black: DARK1,
-    ansi_bright_black: DARK3,
-    ansi_white: LIGHT1,
-    ansi_bright_white: LIGHT2,
+    chrome: DARCULA_CHROME,
+    card: DARCULA_CARD,
+    popup: DARCULA_POPUP,
+    border: DARCULA_BORDER,
+    hover: shade(DARCULA_BORDER, 15),
+    highlight: shade(DARCULA_CHROME, 25),
+    selected: DARCULA_SELECTED,
+    faint: DARCULA_LINE_NUMBER,
+    selection: half_over_card(DARCULA_SELECTION),
+    active_line: DARCULA_CARET_ROW,
+    symbol: DARCULA_IDENTIFIER_UNDER_CARET,
+    search_match: 0.5,
+    search: half_over_card(DARCULA_SEARCH_RESULT),
+    text: DARCULA_UI_TEXT,
+    text_soft: DARCULA_TEXT,
+    text_muted: 0xaeaeae,
+    text_dim: DARCULA_COMMENT,
+    code_hint: DARCULA_HINT,
+    red: DARCULA_ERROR,
+    orange: DARCULA_KEYWORD,
+    yellow: DARCULA_FUNCTION,
+    green: DARCULA_STRING,
+    purple: DARCULA_FIELD,
+    teal: DARCULA_TYPE_PARAMETER,
+    cyan: DARCULA_CONSOLE_CYAN,
+    blue: DARCULA_NUMBER,
+    deep_blue: DARCULA_LINK,
+    annotation: DARCULA_ANNOTATION,
+    focus: DARCULA_FOCUS,
+    ignored: DARCULA_IGNORED,
+    word_added: shade(DARCULA_STRING, -45),
+    word_deleted: shade(DARCULA_ERROR, -65),
+    ansi_black: shade(DARCULA_CHROME, 30),
+    ansi_bright_black: DARCULA_COMMENT,
+    ansi_white: DARCULA_UI_TEXT,
+    ansi_bright_white: 0xffffff,
     bright: 20,
     dim: -30,
 };
@@ -203,8 +251,10 @@ const LIGHT: Palette = Palette {
     selected: shade(LIGHT0, -18),
     faint: mix(DARK3, LIGHT_CARD, 35),
     selection: FROST2,
+    active_line: mix(LIGHT0, LIGHT_CARD, 50),
     symbol: mix(LIGHT_HIGHLIGHT, LIGHT_CARD, 65),
     search_match: 0.5,
+    search: YELLOW,
     text: DARK0,
     text_soft: DARK1,
     text_muted: DARK3,
@@ -220,6 +270,8 @@ const LIGHT: Palette = Palette {
     cyan: INK_CYAN,
     blue: INK_BLUE,
     deep_blue: INK_DEEP_BLUE,
+    annotation: INK_YELLOW,
+    focus: INK_CYAN,
     ignored: shade(YELLOW, -40),
     word_added: mix(GREEN, LIGHT_CARD, 55),
     word_deleted: mix(RED, LIGHT_CARD, 40),
@@ -232,10 +284,6 @@ const LIGHT: Palette = Palette {
     bright: -20,
     dim: 35,
 };
-
-/// Search matches keep the pastel Nord yellow in both appearances: translucent behind undimmed
-/// text, solid for the active match, whose text is recoloured at runtime.
-const SEARCH_MATCH: u32 = YELLOW;
 
 fn theme_colors(p: &Palette) -> ThemeColors {
     let transparent = transparent_black();
@@ -268,12 +316,12 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         text_muted: color(p.text_muted),
         text_placeholder: color(p.text_muted),
         text_disabled: color(p.text_muted),
-        text_accent: color(p.cyan),
+        text_accent: color(p.focus),
         icon: color(p.text),
         icon_muted: color(p.text_muted),
         icon_disabled: color(p.text_muted),
         icon_placeholder: color(p.border),
-        icon_accent: color(p.cyan),
+        icon_accent: color(p.focus),
         status_bar_background: color(p.chrome),
         title_bar_background: color(p.chrome),
         title_bar_inactive_background: color(p.chrome),
@@ -281,18 +329,18 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         tab_bar_background: color(p.chrome),
         tab_inactive_background: color(p.chrome),
         tab_active_background: color(p.card),
-        search_match_background: color(SEARCH_MATCH).alpha(p.search_match),
-        search_active_match_background: color(SEARCH_MATCH),
+        search_match_background: color(p.search).alpha(p.search_match),
+        search_active_match_background: color(p.search),
         search_match_border: color(p.text_muted),
         panel_background: color(p.chrome),
-        panel_focused_border: color(p.cyan),
+        panel_focused_border: color(p.focus),
         panel_indent_guide: indent_guide,
         panel_indent_guide_hover: indent_guide_active,
         panel_indent_guide_active: indent_guide_active,
         panel_overlay_background: color(p.chrome),
         // `element_hover` flattened onto the chrome: the overlay must stay opaque.
         panel_overlay_hover: color(mix(p.hover, p.chrome, 50)),
-        pane_focused_border: color(p.cyan),
+        pane_focused_border: color(p.focus),
         pane_group_border: color(p.border),
         scrollbar_thumb_background: scrollbar,
         scrollbar_thumb_hover_background: scrollbar_hover,
@@ -308,7 +356,7 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         editor_code_lens_foreground: None,
         editor_background: color(p.card),
         editor_gutter_background: color(p.card),
-        editor_active_line_background: color(p.border).alpha(0.5),
+        editor_active_line_background: color(p.active_line),
         editor_highlighted_line_background: color(p.highlight),
         editor_line_number: color(p.faint),
         editor_active_line_number: color(p.text),
@@ -351,7 +399,7 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         terminal_ansi_bright_magenta: color(shade(p.purple, p.bright)),
         terminal_ansi_dim_magenta: color(shade(p.purple, p.dim)),
         terminal_ansi_cyan: color(p.cyan),
-        terminal_ansi_bright_cyan: color(p.teal),
+        terminal_ansi_bright_cyan: color(shade(p.cyan, p.bright)),
         terminal_ansi_dim_cyan: color(shade(p.cyan, p.dim)),
         terminal_ansi_white: color(p.ansi_white),
         terminal_ansi_bright_white: color(p.ansi_bright_white),
@@ -359,7 +407,7 @@ fn theme_colors(p: &Palette) -> ThemeColors {
         link_text_hover: color(p.teal),
         version_control_added: color(p.green),
         version_control_deleted: color(p.red),
-        version_control_modified: color(p.yellow),
+        version_control_modified: color(p.blue),
         version_control_renamed: color(p.orange),
         version_control_conflict: color(p.red),
         version_control_ignored: color(p.ignored),
@@ -390,7 +438,7 @@ fn status_colors(p: &Palette) -> StatusColors {
         info: color(p.text_dim),
         info_background: color(p.popup),
         info_border: color(p.border),
-        modified: color(p.yellow),
+        modified: color(p.blue),
         renamed: color(p.orange),
         success: color(p.green),
         success_background: color(p.popup),
@@ -408,7 +456,7 @@ fn cursor_colors(p: &Palette) -> CursorColors {
 }
 
 fn accent_colors(p: &Palette) -> AccentColors {
-    AccentColors([p.blue, p.cyan, p.red, p.orange, p.yellow, p.green, p.purple].map(color))
+    AccentColors([p.focus, p.cyan, p.red, p.orange, p.yellow, p.green, p.purple].map(color))
 }
 
 fn system_colors() -> SystemColors {
@@ -425,51 +473,51 @@ fn syntax_theme(p: &Palette) -> SyntaxTheme {
     let bold = |hex| HighlightStyle { font_weight: Some(FontWeight::BOLD), ..fg(hex) };
     SyntaxTheme::new(
         [
-            ("attribute", fg(p.teal)),
-            ("boolean", fg(p.blue)),
+            ("attribute", fg(p.annotation)),
+            ("boolean", fg(p.orange)),
             ("comment", fg(p.text_dim)),
-            ("comment.doc", fg(p.text_dim)),
+            ("comment.doc", italic(p.green)),
             ("comment.todo", bold(p.yellow)),
-            ("constant", fg(p.text_soft)),
-            ("constructor", fg(p.orange)),
-            ("definition.function", fg(p.orange)),
-            ("embedded", fg(p.orange)),
-            ("emphasis", italic(p.blue)),
-            ("emphasis.strong", bold(p.blue)),
-            ("enum", fg(p.orange)),
+            ("constant", italic(p.purple)),
+            ("constructor", fg(p.purple)),
+            ("definition.function", fg(p.yellow)),
+            ("embedded", fg(p.text_soft)),
+            ("emphasis", italic(p.text_soft)),
+            ("emphasis.strong", bold(p.text_soft)),
+            ("enum", fg(p.text_soft)),
             ("function", fg(p.text_soft)),
             ("function.method", fg(p.text_soft)),
             ("hint", fg(p.code_hint)),
-            ("keyword", fg(p.blue)),
-            ("label", fg(p.blue)),
+            ("keyword", fg(p.orange)),
+            ("label", fg(p.teal)),
             ("lifetime", fg(p.teal)),
-            ("link_text", HighlightStyle { font_style: Some(FontStyle::Normal), ..fg(p.blue) }),
-            ("link_uri", fg(p.blue)),
-            ("number", fg(p.purple)),
-            ("operator", fg(p.text_dim)),
+            ("link_text", HighlightStyle { font_style: Some(FontStyle::Normal), ..fg(p.deep_blue) }),
+            ("link_uri", fg(p.deep_blue)),
+            ("number", fg(p.blue)),
+            ("operator", fg(p.text_soft)),
             ("predictive", fg(p.code_hint)),
-            ("preproc", fg(p.deep_blue)),
+            ("preproc", fg(p.annotation)),
             ("primary", fg(p.text)),
-            ("property", fg(p.text_soft)),
-            ("punctuation", fg(p.text_dim)),
-            ("punctuation.bracket", fg(p.text_dim)),
-            ("punctuation.delimiter", fg(p.text_dim)),
-            ("punctuation.list_marker", fg(p.text_dim)),
-            ("punctuation.special", fg(p.text_dim)),
+            ("property", fg(p.purple)),
+            ("punctuation", fg(p.text_soft)),
+            ("punctuation.bracket", fg(p.text_soft)),
+            ("punctuation.delimiter", fg(p.orange)),
+            ("punctuation.list_marker", fg(p.orange)),
+            ("punctuation.special", fg(p.orange)),
             ("string", fg(p.green)),
-            ("string.escape", fg(p.yellow)),
+            ("string.escape", fg(p.orange)),
             ("string.regex", fg(p.green)),
             ("string.special", fg(p.green)),
-            ("tag", fg(p.blue)),
+            ("tag", fg(p.yellow)),
             ("text.literal", fg(p.green)),
-            ("title", bold(p.cyan)),
-            ("type", fg(p.cyan)),
-            ("type.builtin", fg(p.cyan)),
-            ("type.super", fg(p.cyan)),
+            ("title", bold(p.orange)),
+            ("type", fg(p.text_soft)),
+            ("type.builtin", fg(p.orange)),
+            ("type.super", fg(p.text_soft)),
             ("variable", fg(p.text_soft)),
             ("variable.parameter", fg(p.text_soft)),
-            ("variable.special", fg(p.blue)),
-            ("variant", fg(p.purple)),
+            ("variable.special", fg(p.orange)),
+            ("variant", italic(p.purple)),
         ]
         .map(|(name, style): (&str, HighlightStyle)| (name.to_owned(), style)),
     )
@@ -549,21 +597,24 @@ mod tests {
     fn mix_flattens_top_onto_bottom() {
         assert_eq!(mix(DARK1, DARK0, 100), DARK1);
         assert_eq!(mix(DARK1, DARK0, 0), DARK0);
-        assert_eq!(mix(DARK.border, DARK.chrome, 50), 0x2e333f);
-        assert_eq!(mix(DARK.border, DARK.chrome, 60), 0x303643);
+        assert_eq!(mix(DARCULA_BORDER, DARCULA_CHROME, 50), 0x474849);
+    }
+
+    #[test]
+    fn half_over_card_shows_target_at_half_opacity() {
+        assert_eq!(half_over_card(DARCULA_CARD), DARCULA_CARD);
+        assert_eq!(half_over_card(DARCULA_SELECTION), 0x1759db);
+        assert_eq!(mix(half_over_card(DARCULA_SEARCH_RESULT), DARCULA_CARD, 50), DARCULA_SEARCH_RESULT);
+        // Channels clamp at black.
+        assert_eq!(half_over_card(0x000000), 0x000000);
     }
 
     #[test]
     fn dark_roles_derive_from_palette() {
-        assert_eq!(DARK.chrome, 0x20242c);
-        assert_eq!(DARK.card, 0x15181d);
-        assert_eq!(DARK.popup, 0x292e39);
-        assert_eq!(DARK.selection, 0x72819f);
-        assert_eq!(DARK.symbol, 0x333a47);
-        assert_eq!(DARK.text_muted, 0xacb1ba);
-        assert_eq!(DARK.text_dim, 0x979ba3);
-        assert_eq!(DARK.code_hint, 0x5b677f);
-        assert_eq!(DARK.ignored, 0x8d7953);
+        assert_eq!(DARK.chrome, 0x3c3f41);
+        assert_eq!(DARK.card, 0x2b2b2b);
+        assert_eq!(DARK.selection, 0x1759db);
+        assert_eq!(DARK.search, 0x39874f);
     }
 
     #[test]
@@ -589,8 +640,8 @@ mod tests {
             }
             // Down to comments, text needs no runtime recolouring on the card.
             assert!(contrast(p.text_dim, p.card) >= MINIMUM_CONTRAST, "{:06x}", p.text_dim);
-            // Comments are clearly weaker than code, hints clearly weaker than comments.
-            assert!(contrast(p.text_dim, p.card) < contrast(p.text_soft, p.card) * 0.67);
+            // Comments are weaker than code, hints clearly weaker than comments.
+            assert!(contrast(p.text_dim, p.card) < contrast(p.text_soft, p.card) * 0.8);
             assert!(contrast(p.code_hint, p.card) < contrast(p.text_dim, p.card) * 0.75);
         }
     }
@@ -608,9 +659,9 @@ mod tests {
     #[test]
     fn fills_behind_code_keep_it_readable_and_apart() {
         for p in [&DARK, &LIGHT] {
-            let search = mix(SEARCH_MATCH, p.card, (p.search_match * 100.) as u32);
+            let search = mix(p.search, p.card, (p.search_match * 100.) as u32);
             let selection = mix(p.selection, p.card, 50);
-            let active_line = mix(p.border, p.card, 50);
+            let active_line = p.active_line;
             for fill in [search, selection, p.symbol, p.word_added, p.word_deleted] {
                 assert!(contrast(p.text_soft, fill) >= MINIMUM_CONTRAST, "{:06x} on {fill:06x}", p.text_soft);
             }
@@ -631,7 +682,7 @@ mod tests {
 
     #[test]
     fn themes_share_the_floating_chrome() {
-        for (appearance, name) in [(Appearance::Dark, "Nord"), (Appearance::Light, "Nord Light")] {
+        for (appearance, name) in [(Appearance::Dark, "Darcula"), (Appearance::Light, "Nord Light")] {
             let theme = theme_for(appearance);
             assert_eq!(theme.name.as_ref(), name);
             assert_eq!(theme.appearance, appearance);
@@ -669,26 +720,29 @@ mod tests {
     }
 
     #[test]
-    fn status_colors_use_nord_surfaces() {
+    fn status_colors_use_palette_surfaces() {
         let status = status_colors(&DARK);
         assert_eq!(status.ignored_background, status.hint_background);
         assert_eq!(status.ignored_border, status.hint_border);
-        assert_eq!(status.error_background, color(RED).alpha(0.2));
+        assert_eq!(status.error_background, color(DARCULA_ERROR).alpha(0.2));
         assert_eq!(status_colors(&LIGHT).error_background, color(INK_RED).alpha(0.2));
     }
 
     #[test]
     fn syntax_theme_resolves_capture_names() {
         let syntax = theme_for(Appearance::Dark).syntax();
-        assert_eq!(syntax.style_for_name("keyword").and_then(|style| style.color), Some(color(FROST2)));
+        assert_eq!(syntax.style_for_name("keyword").and_then(|style| style.color), Some(color(DARCULA_KEYWORD)));
         assert_eq!(syntax.style_for_name("title").and_then(|style| style.font_weight), Some(FontWeight::BOLD));
         assert!(syntax.highlight_id("string.escape").is_some());
-        assert_eq!(syntax.style_for_name("lifetime").and_then(|style| style.color), Some(color(FROST0)));
-        assert_eq!(syntax.style_for_name("variant").and_then(|style| style.color), Some(color(PURPLE)));
+        assert_eq!(
+            syntax.style_for_name("lifetime").and_then(|style| style.color),
+            Some(color(DARCULA_TYPE_PARAMETER))
+        );
+        assert_eq!(syntax.style_for_name("property").and_then(|style| style.color), Some(color(DARCULA_FIELD)));
         assert!(syntax.style_for_name("missing").is_none());
 
         let light = theme_for(Appearance::Light).syntax();
-        assert_eq!(light.style_for_name("keyword").and_then(|style| style.color), Some(color(INK_BLUE)));
+        assert_eq!(light.style_for_name("keyword").and_then(|style| style.color), Some(color(INK_ORANGE)));
     }
 
     #[test]
@@ -726,7 +780,7 @@ mod tests {
     #[test]
     fn accent_colors_cycle() {
         let accents = theme_for(Appearance::Dark).accents();
-        assert_eq!(accents.color_for_index(0), color(FROST2));
+        assert_eq!(accents.color_for_index(0), color(DARCULA_FOCUS));
         assert_eq!(accents.color_for_index(accents.0.len() as u32), accents.color_for_index(0));
     }
 }
