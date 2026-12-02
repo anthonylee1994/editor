@@ -65,7 +65,9 @@
   chrome when dark, lighter when light. Popups are the lightest surface.
   Borders, hovers and selected fills step from the chrome towards the text.
 - Darcula syntax: keywords, booleans, `self`, primitive types, commas and
-  escapes orange; strings green; numbers blue; function definitions yellow;
+  escapes orange; strings green; numbers blue; function definitions yellow
+  (grammars capture every declaration, methods and `const f = () =>` included, as
+  `@function.definition`);
   fields and enum variants purple; attributes and macros olive; lifetimes
   teal; everything else, including calls and types, the plain code colour.
   Both themes share this role mapping. Git modified is blue, as in IntelliJ.

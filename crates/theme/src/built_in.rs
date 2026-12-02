@@ -480,7 +480,7 @@ fn syntax_theme(p: &Palette) -> SyntaxTheme {
             ("comment.todo", bold(p.yellow)),
             ("constant", italic(p.purple)),
             ("constructor", fg(p.purple)),
-            ("definition.function", fg(p.yellow)),
+            ("function.definition", fg(p.yellow)),
             ("embedded", fg(p.text_soft)),
             ("emphasis", italic(p.text_soft)),
             ("emphasis.strong", bold(p.text_soft)),
@@ -740,6 +740,11 @@ mod tests {
         );
         assert_eq!(syntax.style_for_name("property").and_then(|style| style.color), Some(color(DARCULA_FIELD)));
         assert!(syntax.style_for_name("missing").is_none());
+        // Grammars capture declarations as `function.definition`, so this exact key must exist.
+        assert_eq!(
+            syntax.style_for_name("function.definition").and_then(|style| style.color),
+            Some(color(DARCULA_FUNCTION))
+        );
 
         let light = theme_for(Appearance::Light).syntax();
         assert_eq!(light.style_for_name("keyword").and_then(|style| style.color), Some(color(INK_ORANGE)));

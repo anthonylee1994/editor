@@ -36,13 +36,13 @@
     "panic" "print" "println" "real" "recover"))
 
 (function_declaration
-  name: (identifier) @function)
+  name: (identifier) @function.definition)
 
 (method_declaration
-  name: (field_identifier) @function.method)
+  name: (field_identifier) @function.definition)
 
 (method_elem
-  name: (field_identifier) @function.method)
+  name: (field_identifier) @function.definition)
 
 [
   ";"
