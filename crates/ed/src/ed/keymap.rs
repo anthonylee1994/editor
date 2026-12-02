@@ -144,6 +144,8 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-a", editor::actions::SelectAll);
     k.bind("cmd-l", editor::actions::SelectLine);
     k.bind("cmd-shift-i", editor::actions::Format);
+    k.bind("shift-alt-f", editor::actions::Format);
+    k.bind("shift-alt-i", editor::actions::SplitSelectionIntoLines { keep_selections: false });
     k.bind("alt-shift-o", editor::actions::OrganizeImports);
     k.bind(
         "cmd-shift-left",
@@ -279,6 +281,8 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-ctrl-up", editor::actions::SelectPreviousSyntaxNode);
     k.bind("ctrl-shift-right", editor::actions::SelectLargerSyntaxNode);
     k.bind("ctrl-shift-left", editor::actions::SelectSmallerSyntaxNode);
+    k.bind("ctrl-shift-cmd-right", editor::actions::SelectLargerSyntaxNode);
+    k.bind("ctrl-shift-cmd-left", editor::actions::SelectSmallerSyntaxNode);
     k.bind("cmd-ctrl-down", editor::actions::SelectNextSyntaxNode);
     k.bind("cmd-d", editor::actions::SelectNext { replace_newest: false });
     k.bind("cmd-shift-l", editor::actions::SelectAllMatches);
@@ -309,8 +313,8 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     );
     k.bind("f2", editor::actions::Rename);
     k.bind("f12", editor::actions::GoToDefinition::default());
-    k.bind("cmd-f12", editor::actions::GoToTypeDefinition::default());
-    k.bind("shift-f12", editor::actions::GoToImplementation::default());
+    k.bind("cmd-f12", editor::actions::GoToImplementation::default());
+    k.bind("shift-f12", editor::actions::FindAllReferences::default());
     k.bind("alt-shift-f12", editor::actions::FindAllReferences::default());
     k.bind("cmd-|", editor::actions::MoveToEnclosingBracket);
     k.bind("ctrl-m", editor::actions::MoveToEnclosingBracket);
@@ -354,6 +358,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-s", workspace::Save::default());
     k.bind("alt-shift-enter", workspace::toast::RunAction);
     k.bind("cmd-shift-s", workspace::SaveAs);
+    k.bind("alt-cmd-s", workspace::SaveAll { save_intent: None });
     k.bind("cmd-n", workspace::NewWindow);
     k.bind("cmd-1", workspace::mode::Editor);
     k.bind("cmd-2", workspace::mode::GitHistory);
@@ -361,6 +366,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("cmd-b", workspace::CycleLeftDock);
     k.bind("cmd-r", workspace::CycleRightDock);
     k.bind("cmd-j", terminal_view::terminal_panel::ToggleShell);
+    k.bind("ctrl-`", terminal_view::terminal_panel::ToggleShell);
     k.bind("ctrl-alt-0", workspace::ResetActiveDockSize);
     k.bind("ctrl-alt--", workspace::DecreaseActiveDockSize { px: 0 });
     k.bind("ctrl-alt-=", workspace::IncreaseActiveDockSize { px: 0 });
@@ -606,6 +612,7 @@ pub(super) fn keymap() -> Vec<KeyBinding> {
     k.bind("ctrl-alt-left", workspace::pane::SplitLeft::default());
     k.bind("ctrl-alt-right", workspace::pane::SplitRight::default());
     k.bind("cmd-d", workspace::pane::SplitRight::default());
+    k.bind("cmd-\\", workspace::pane::SplitRight::default());
     k.bind("cmd-shift-d", workspace::pane::SplitDown::default());
     k.bind("cmd-alt-r", terminal_view::RerunTask);
 
@@ -744,6 +751,29 @@ mod tests {
             let expected: Vec<_> =
                 expected.into_iter().map(|(context, action)| (context.map(str::to_owned), action)).collect();
             assert_eq!(bound, expected, "{keys}");
+        }
+    }
+
+    #[test]
+    fn vscode_bindings() {
+        let keymap = keymap();
+        for (keys, context_name, action) in [
+            ("shift-f12", Some("Editor"), "editor::FindAllReferences"),
+            ("cmd-f12", Some("Editor"), "editor::GoToImplementation"),
+            ("ctrl-cmd-shift-right", Some("Editor"), "editor::SelectLargerSyntaxNode"),
+            ("ctrl-cmd-shift-left", Some("Editor"), "editor::SelectSmallerSyntaxNode"),
+            ("alt-shift-f", Some("Editor"), "editor::Format"),
+            ("alt-shift-i", Some("Editor"), "editor::SplitSelectionIntoLines"),
+            ("alt-cmd-s", Some("Workspace"), "workspace::SaveAll"),
+            ("ctrl-`", Some("Workspace"), "terminal_panel::ToggleShell"),
+            ("cmd-\\", Some("Terminal"), "pane::SplitRight"),
+        ] {
+            assert!(
+                keymap.iter().any(|binding| keystrokes(binding) == keys
+                    && context(binding).as_deref() == context_name
+                    && binding.action().name() == action),
+                "{keys} in {context_name:?} should run {action}"
+            );
         }
     }
 

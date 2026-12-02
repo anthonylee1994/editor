@@ -262,9 +262,9 @@ pub(crate) enum UuidVersion {
 
 /// Splits selection into individual lines.
 #[derive(PartialEq, Eq, Clone, Default)]
-pub(crate) struct SplitSelectionIntoLines {
+pub struct SplitSelectionIntoLines {
     /// Keep the text selected after splitting instead of collapsing to cursors.
-    pub(crate) keep_selections: bool,
+    pub keep_selections: bool,
 }
 gpui::action!(editor, SplitSelectionIntoLines);
 

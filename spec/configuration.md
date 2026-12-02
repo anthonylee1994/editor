@@ -185,6 +185,12 @@ migrator, or Vim/Helix mode.
   layout is supported: macOS has no per-layout key-equivalent remapping, so
   shortcuts always bind to the literal key. The keymap, menu bar, and dock menu
   are built once at startup.
+- The keymap follows VS Code's macOS defaults wherever an action exists and no
+  personal binding claims the key (e.g. `shift-f12` references, `cmd-f12`
+  implementation, `shift-alt-f` format, `shift-alt-i` cursors at line ends,
+  `ctrl-shift-cmd-left/right` shrink/expand selection, `alt-cmd-s` save all,
+  `ctrl-\`` toggle terminal, `cmd-\` split a terminal). VS Code chords
+  (`cmd-k …`) are not bound.
 - Keybindings should be simple single keystrokes. There is no UI for pending
   multi-stroke input (no which-key popup or status bar indicator).
 - `cmd-t` opens a new tab (an untitled file, or a terminal when a terminal is
