@@ -240,6 +240,18 @@ mod tests {
     }
 
     #[test]
+    fn typescript_enum_members_are_variants() {
+        let source = "enum View { AG = \"AG\", BBIN }\nconst o = { AG: 1 };\n";
+        for dir in ["typescript", "tsx"] {
+            let captures = typescript_captures(dir, source);
+            let last = |text: &str| captures.iter().rfind(|(t, _)| t == text).map(|(_, n)| n.as_str());
+            assert_eq!(last("AG"), Some("property"), "{dir}: {captures:?}");
+            let members: Vec<_> = captures.iter().filter(|(_, n)| n == "variant").map(|(t, _)| t.as_str()).collect();
+            assert_eq!(members, ["AG", "BBIN"], "{dir}: {captures:?}");
+        }
+    }
+
+    #[test]
     fn queries_compile_against_each_language_grammar() {
         let definitions = [
             bash::languages(),

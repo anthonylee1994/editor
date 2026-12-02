@@ -304,7 +304,7 @@ mod tests {
         };
         assert_eq!(style("class"), Some(vec!["type".to_owned()]));
         assert_eq!(style("enum"), Some(vec!["enum".to_owned(), "type".to_owned()]));
-        assert_eq!(style("enumMember"), Some(vec!["type".to_owned()]));
+        assert_eq!(style("enumMember"), Some(vec!["variant".to_owned()]));
         // Same colour as tree-sitter in the built-in theme, so left without rules.
         for token_type in ["variable", "parameter", "property", "function", "method", "namespace"] {
             assert_eq!(style(token_type), None, "{token_type}");

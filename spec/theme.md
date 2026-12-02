@@ -68,7 +68,7 @@
   escapes orange; strings green; numbers blue; functions yellow, both
   definitions (methods and `const f = () =>` included) and calls, as in
   IntelliJ's JavaScript scheme;
-  fields and enum variants purple; attributes, macros and decorators olive;
+  fields and enum variants (TypeScript enum members included) purple; attributes, macros and decorators olive;
   lifetimes teal; everything else, including types, the plain code colour.
   HTML and JSX tags, with their `<` `/>` brackets, are Darcula's tag gold;
   JSX attribute names and `=` are plain UI text, as in IntelliJ.

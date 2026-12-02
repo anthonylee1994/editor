@@ -9,6 +9,6 @@
   },
   {
     "token_type": "enumMember",
-    "style": ["type"]
+    "style": ["variant"]
   }
 ]

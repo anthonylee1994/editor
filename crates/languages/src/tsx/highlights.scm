@@ -18,6 +18,13 @@
 
 (private_property_identifier) @property
 
+; Enum members, like Darcula's static fields
+(enum_body
+  name: (property_identifier) @variant)
+
+(enum_assignment
+  name: (property_identifier) @variant)
+
 ; Function and method calls
 (call_expression
   function: (identifier) @function)
