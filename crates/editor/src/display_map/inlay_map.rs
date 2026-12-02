@@ -88,8 +88,8 @@ impl Inlay {
         Self { id: InlayId::Color(id), position, content: InlayContent::Color(color.into()) }
     }
 
-    pub(crate) fn prediction(id: usize, position: Anchor, text: &str) -> Self {
-        Self { id: InlayId::Prediction(id), position, content: InlayContent::Text(Rope::from(text)) }
+    pub(crate) fn fim(position: Anchor, text: &str) -> Self {
+        Self { id: InlayId::Fim, position, content: InlayContent::Text(Rope::from(text)) }
     }
 
     pub(crate) fn text(&self) -> &Rope {
@@ -394,7 +394,7 @@ impl<'a> Iterator for InlayChunks<'a> {
                 let mut renderer = None;
                 let mut highlight_style = match inlay.id {
                     InlayId::Hint(_) => self.highlight_styles.inlay_hint,
-                    InlayId::Prediction(_) => Some(HighlightStyle {
+                    InlayId::Fim => Some(HighlightStyle {
                         color: Some(theme::theme().colors().text_placeholder.opacity(0.5)),
                         ..Default::default()
                     }),

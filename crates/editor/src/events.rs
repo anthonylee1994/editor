@@ -40,7 +40,7 @@ impl Editor {
                 let snapshot = self.snapshot(window, cx);
                 self.refresh_matching_bracket_highlights(&snapshot, cx);
                 self.refresh_spell_check(cx);
-                self.refresh_next_edit(window, cx);
+                self.refresh_fim(window, cx);
 
                 if let Some(buffer) = edited_buffer {
                     if buffer.read(cx).file().is_none() {
@@ -242,7 +242,7 @@ impl Editor {
     pub(crate) fn handle_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cursor_motions.clear();
         self.blink_manager.update(cx, BlinkManager::disable);
-        self.clear_next_edit(cx);
+        self.clear_fim(cx);
 
         if let Some(blame) = self.blame.as_ref() {
             blame.update(cx, GitBlame::blur);
