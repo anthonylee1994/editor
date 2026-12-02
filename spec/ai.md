@@ -12,13 +12,16 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
 - Lives in `editor` (`next_edit.rs`), not a separate crate or provider
   abstraction. It replaced the earlier FIM completion: rewriting the lines
   around the cursor covers plain completion too.
-- Backend: one OpenAI-compatible `/chat/completions` endpoint (DeepSeek,
-  `deepseek-flash`, thinking disabled: reasoning tripled latency for no gain).
-  URL, model and prompt are constants; change them and rebuild.
-- The API key comes from `ED_FIM_API_KEY` (name kept from the FIM version),
-  picked up from the login shell at launch, so it must be `export`ed. Unset
-  means no requests: that's the off switch.
-- No HTTP client: requests shell out to `curl` (10s timeout). The key goes in
+- Backend: an OpenAI-compatible `/chat/completions` endpoint. With
+  `ED_FIM_API_KEY` set (name kept from the FIM version; picked up from the
+  login shell at launch, so it must be `export`ed) it is DeepSeek
+  (`deepseek-flash`, thinking disabled: reasoning tripled latency for no
+  gain); without it, a local Ollama (`localhost:11434`, `qwen2.5-coder:7b`,
+  ~0.4s warm). URLs, models and the prompt are constants; change them and
+  rebuild. There is no off switch: with no key and no Ollama running, curl
+  can't connect and the request is dropped silently (only other failures are
+  logged).
+- No HTTP client: requests shell out to `curl` (10s timeout). A key goes in
   via stdin (`-H @-`) so it isn't visible in `ps`; the prompt is an argument.
 - Trigger: any buffer edit in a focused, writable, full-mode editor on a file,
   with one empty cursor. Debounced 150ms; the cursor is read after the

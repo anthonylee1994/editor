@@ -36,10 +36,14 @@ use crate::display_map::HighlightKey;
 use crate::display_map::Inlay;
 use crate::display_map::InlayHighlight;
 
-const URL: &str = "https://api.deepseek.com/chat/completions";
-const MODEL: &str = "deepseek-flash";
-/// No key, no requests: unsetting it turns the feature off.
+/// With this set, predictions come from DeepSeek; without, from a local Ollama.
 const API_KEY_ENV: &str = "ED_FIM_API_KEY";
+const DEEPSEEK_URL: &str = "https://api.deepseek.com/chat/completions";
+const DEEPSEEK_MODEL: &str = "deepseek-flash";
+const OLLAMA_URL: &str = "http://localhost:11434/v1/chat/completions";
+const OLLAMA_MODEL: &str = "qwen2.5-coder:7b";
+/// curl's "couldn't connect": Ollama isn't running, which isn't worth a log line per keystroke.
+const CURL_COULDNT_CONNECT: i32 = 7;
 const DEBOUNCE: Duration = Duration::from_millis(150);
 /// The region the model may rewrite, around the cursor row.
 const ROWS_ABOVE: u32 = 5;
@@ -87,17 +91,16 @@ impl Editor {
         if !self.mode.is_full() || !self.focus_handle.is_focused(window) || self.read_only(cx) {
             return;
         }
-        let Ok(api_key) = std::env::var(API_KEY_ENV) else {
-            return;
-        };
+        let backend = Backend::new(std::env::var(API_KEY_ENV).ok());
         self.next_edit.task = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(DEBOUNCE).await;
             // Read the cursor only now: edits land before the selections move.
             let Ok(Some(request)) = editor.update(cx, |editor, cx| editor.next_edit_request(cx)) else {
                 return;
             };
-            let new_region = match fetch(&request.prompt, &api_key).await {
-                Ok(text) => text,
+            let new_region = match fetch(&request.prompt, &backend).await {
+                Ok(Some(text)) => text,
+                Ok(None) => return,
                 Err(error) => {
                     log::warn!("next edit: {error:#}");
                     return;
@@ -351,34 +354,58 @@ fn clean_response(region: &str, response: &str) -> String {
     text
 }
 
-async fn fetch(prompt: &str, api_key: &str) -> Result<String> {
-    // The key goes through stdin (`-H @-`) so it doesn't show up in `ps`.
-    let mut child = command::new_command("curl")
-        .args(["-sS", "--fail-with-body", "--max-time", "10", "-H", "Content-Type: application/json", "-H", "@-"])
+struct Backend {
+    url: &'static str,
+    model: &'static str,
+    api_key: Option<String>,
+}
+
+impl Backend {
+    fn new(api_key: Option<String>) -> Self {
+        match api_key {
+            Some(api_key) => Self { url: DEEPSEEK_URL, model: DEEPSEEK_MODEL, api_key: Some(api_key) },
+            None => Self { url: OLLAMA_URL, model: OLLAMA_MODEL, api_key: None },
+        }
+    }
+}
+
+/// The model's reply, or `None` when the backend isn't reachable.
+async fn fetch(prompt: &str, backend: &Backend) -> Result<Option<String>> {
+    let mut curl = command::new_command("curl");
+    curl.args(["-sS", "--fail-with-body", "--max-time", "10", "-H", "Content-Type: application/json"])
         .arg("--data-raw")
-        .arg(request_body(prompt))
-        .arg(URL)
+        .arg(request_body(prompt, backend.model))
+        .arg(backend.url)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+        .kill_on_drop(true);
+    if backend.api_key.is_some() {
+        // The key goes through stdin so it doesn't show up in `ps`.
+        curl.args(["-H", "@-"]);
+    }
+    let mut child = curl.spawn()?;
     let mut stdin = child.stdin.take().context("no curl stdin")?;
-    stdin.write_all(format!("Authorization: Bearer {api_key}\n").as_bytes()).await?;
+    if let Some(api_key) = &backend.api_key {
+        stdin.write_all(format!("Authorization: Bearer {api_key}\n").as_bytes()).await?;
+    }
     drop(stdin);
     let output = child.output().await?;
+    if output.status.code() == Some(CURL_COULDNT_CONNECT) {
+        return Ok(None);
+    }
     anyhow::ensure!(
         output.status.success(),
         "curl failed: {}{}",
         String::from_utf8_lossy(&output.stderr),
         String::from_utf8_lossy(&output.stdout)
     );
-    parse_response(&output.stdout)
+    parse_response(&output.stdout).map(Some)
 }
 
-fn request_body(prompt: &str) -> String {
+fn request_body(prompt: &str, model: &str) -> String {
     serde_json::json!({
-        "model": MODEL,
+        "model": model,
         "messages": [
             { "role": "system", "content": SYSTEM_PROMPT },
             { "role": "user", "content": prompt },
@@ -386,7 +413,7 @@ fn request_body(prompt: &str) -> String {
         "max_tokens": MAX_TOKENS,
         "temperature": 0,
         "stream": false,
-        // Reasoning triples the latency for no gain on this task.
+        // Reasoning triples DeepSeek's latency for no gain on this task; Ollama ignores it.
         "thinking": { "type": "disabled" },
     })
     .to_string()
@@ -448,10 +475,21 @@ mod tests {
 
     #[test]
     fn request_body_disables_thinking() {
-        let body: serde_json::Value = serde_json::from_str(&request_body("p")).unwrap();
+        let body: serde_json::Value = serde_json::from_str(&request_body("p", "m")).unwrap();
         assert_eq!(body["messages"][1]["content"], "p");
         assert_eq!(body["thinking"]["type"], "disabled");
-        assert_eq!(body["model"], MODEL);
+        assert_eq!(body["model"], "m");
+    }
+
+    #[test]
+    fn backend_is_deepseek_with_a_key_else_local_ollama() {
+        let deepseek = Backend::new(Some("k".to_owned()));
+        assert_eq!(
+            (deepseek.url, deepseek.model, deepseek.api_key.as_deref()),
+            (DEEPSEEK_URL, DEEPSEEK_MODEL, Some("k"))
+        );
+        let ollama = Backend::new(None);
+        assert_eq!((ollama.url, ollama.model, ollama.api_key), (OLLAMA_URL, OLLAMA_MODEL, None));
     }
 
     #[test]
