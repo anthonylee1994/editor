@@ -1317,7 +1317,7 @@ impl Editor {
         self.snippet_stack.invalidate(&selection_anchors, &self.selections.newest_anchor().head(), buffer);
         // lint: expect(module_cycle)
         self.take_rename(false, window, cx);
-        self.fim_selections_changed(cx);
+        self.next_edit_selections_changed(cx);
 
         let newest_selection = self.selections.newest_anchor();
         let new_cursor_position = newest_selection.head();

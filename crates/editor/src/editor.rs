@@ -50,7 +50,6 @@ mod config;
 mod cursor_motion;
 mod diagnostics;
 mod events;
-mod fim;
 mod highlights;
 mod input;
 mod line_edits;
@@ -58,6 +57,7 @@ mod lsp_actions;
 mod lsp_data;
 mod markdown_actions;
 mod navigation;
+mod next_edit;
 mod references;
 mod rewrap;
 mod selection;
@@ -1061,7 +1061,7 @@ pub struct Editor {
     completion_provider: Option<Rc<dyn CompletionProvider>>,
 
     blink_manager: Entity<BlinkManager>,
-    fim: fim::FimState,
+    next_edit: next_edit::NextEditState,
     cursor_motions: CursorMotionStates,
 
     show_local_selections: bool,
@@ -1991,7 +1991,7 @@ impl Editor {
 
             project,
             blink_manager: blink_manager.clone(),
-            fim: fim::FimState::default(),
+            next_edit: next_edit::NextEditState::default(),
             cursor_motions: CursorMotionStates::default(),
             show_local_selections: true,
             show_horizontal_scrollbar: full_mode,
@@ -2576,7 +2576,7 @@ impl Editor {
     fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
         self.selection_mark_mode = false;
 
-        if self.clear_fim(cx) {
+        if self.clear_next_edit(cx) {
             return;
         }
         if self.dismiss_menus_and_popups(true, window, cx) {

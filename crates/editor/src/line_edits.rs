@@ -163,7 +163,7 @@ impl Editor {
         if self.read_only(cx) {
             return;
         }
-        if self.accept_fim(window, cx) {
+        if self.accept_next_edit(window, cx) {
             return;
         }
         let mut selections = self.selections.all_adjusted(&self.display_snapshot(cx));

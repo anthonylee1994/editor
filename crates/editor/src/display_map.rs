@@ -228,6 +228,7 @@ pub enum HighlightKey {
     NavigationOverlay(NavigationOverlayKey),
     PendingInput,
     PickerPreview,
+    Prediction,
     ProjectSearchView,
     Rename,
     SelectedTextHighlight,

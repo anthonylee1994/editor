@@ -2,35 +2,49 @@
 
 ## Decision
 
-This fork has no AI features except fill-in-the-middle (FIM) completion. The
+This fork has no AI features except next-edit prediction. The
 agent, ACP, skills, AI onboarding, model provider, Copilot, edit prediction,
 prompt, sandbox, and threads sidebar crates are removed. There is no
 `disable_ai` configuration option.
 
-## FIM completion
+## Next-edit prediction (Cursor Tab style)
 
-- Lives in `editor` (`fim.rs`), not a separate crate or provider abstraction.
-- Backend: one OpenAI-compatible `/v1/completions` endpoint with
-  `prompt` + `suffix` (FIM). URL and model are constants in `fim.rs`
-  (DeepSeek beta completions, `deepseek-flash`); change them and rebuild.
-- The API key comes from the `ED_FIM_API_KEY` environment variable (picked up
-  from the login shell at launch). Unset means no requests: that's the off switch.
-- There is no HTTP client: requests shell out to `curl` (10s timeout). The key
-  goes in via stdin (`-H @-`) so it isn't visible in `ps`; the prompt is an
-  argument.
+- Lives in `editor` (`next_edit.rs`), not a separate crate or provider
+  abstraction. It replaced the earlier FIM completion: rewriting the lines
+  around the cursor covers plain completion too.
+- Backend: one OpenAI-compatible `/chat/completions` endpoint (DeepSeek,
+  `deepseek-flash`, thinking disabled: reasoning tripled latency for no gain).
+  URL, model and prompt are constants; change them and rebuild.
+- The API key comes from `ED_FIM_API_KEY` (name kept from the FIM version),
+  picked up from the login shell at launch, so it must be `export`ed. Unset
+  means no requests: that's the off switch.
+- No HTTP client: requests shell out to `curl` (10s timeout). The key goes in
+  via stdin (`-H @-`) so it isn't visible in `ps`; the prompt is an argument.
 - Trigger: any buffer edit in a focused, writable, full-mode editor on a file,
   with one empty cursor. Debounced 150ms; the cursor is read after the
-  debounce. Context is up to 6000 bytes before and 2000 after the cursor;
-  `max_tokens` 128, temperature 0.
-- A response is shown only if the buffer is unchanged and the cursor hasn't
-  moved since the request. It renders as ghost text in the placeholder colour at half opacity (an
-  inlay, `InlayId::Fim`, one per editor) at the cursor.
-- Tab inserts it verbatim (no autoindent) after snippet tabstops; with nothing
-  shown Tab indents as usual. The insert is itself an edit, so the next
-  suggestion is requested. Escape, moving the cursor, editing, or blurring the
-  editor hides it and cancels the pending request (killing `curl`).
-- No partial (word) accept, no typing-through a suggestion, no status UI;
-  failures are only logged.
+  debounce.
+- Prompt: the file's edits since a per-editor history base (whole changed
+  lines, old and new, capped at 3000 bytes, after which the base restarts at
+  the current text), ~4000 bytes before and ~1500 after, and an editable
+  region of 5 rows above to 10 below the cursor with a cursor marker. The
+  model returns the region as it will look after the next edit.
+- The rewrite is applied only if the response finished (`finish_reason` is
+  `stop`: a cut-off rewrite would read as deleting the rest), and the buffer
+  and cursor haven't changed since the request. It is word-diffed against the
+  region, ignoring trailing newlines (models add or drop them).
+- Display, in place: deleted text gets a red background and strikethrough,
+  inserted text is half-opacity placeholder-coloured inlays
+  (`InlayId::Prediction`).
+- Tab (after snippet tabstops): if the cursor row is outside the rows the
+  edits span, it jumps to the first edit; otherwise it applies all edits as
+  one buffer edit, verbatim, and puts the cursor after the last one. With
+  nothing shown Tab indents as usual. Applying is an edit, so the next
+  prediction is requested.
+- The prediction stays while the cursor moves inside the region. Escape,
+  leaving the region, editing, or blurring the editor hides it and cancels the
+  pending request (killing `curl`).
+- No partial accept, typing-through, "Tab to jump" hint, cross-file edits or
+  predictions on cursor moves alone; failures are only logged.
 
 ## Behaviour
 
