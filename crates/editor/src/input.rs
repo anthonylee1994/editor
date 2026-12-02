@@ -1631,7 +1631,7 @@ impl Editor {
     ///
     /// Early returns if the editor is in read-only mode, without applying any
     /// edits.
-    fn replace_selections(
+    pub(crate) fn replace_selections(
         &mut self,
         text: &str,
         autoindent_mode: Option<AutoindentMode>,

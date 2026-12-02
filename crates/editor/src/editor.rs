@@ -50,6 +50,7 @@ mod config;
 mod cursor_motion;
 mod diagnostics;
 mod events;
+mod fim;
 mod highlights;
 mod input;
 mod line_edits;
@@ -1060,6 +1061,7 @@ pub struct Editor {
     completion_provider: Option<Rc<dyn CompletionProvider>>,
 
     blink_manager: Entity<BlinkManager>,
+    fim: fim::FimState,
     cursor_motions: CursorMotionStates,
 
     show_local_selections: bool,
@@ -1989,6 +1991,7 @@ impl Editor {
 
             project,
             blink_manager: blink_manager.clone(),
+            fim: fim::FimState::default(),
             cursor_motions: CursorMotionStates::default(),
             show_local_selections: true,
             show_horizontal_scrollbar: full_mode,
@@ -2573,6 +2576,9 @@ impl Editor {
     fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
         self.selection_mark_mode = false;
 
+        if self.clear_fim(cx) {
+            return;
+        }
         if self.dismiss_menus_and_popups(true, window, cx) {
             cx.notify();
             return;

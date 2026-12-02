@@ -19,6 +19,7 @@ use std::slice;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
+use gpui::HighlightStyle;
 use gpui::Hsla;
 use gpui::IntoElement as _;
 use gpui::ParentElement as _;
@@ -85,6 +86,10 @@ impl Inlay {
 
     pub(crate) fn color(id: usize, position: Anchor, color: Rgba) -> Self {
         Self { id: InlayId::Color(id), position, content: InlayContent::Color(color.into()) }
+    }
+
+    pub(crate) fn fim(position: Anchor, text: &str) -> Self {
+        Self { id: InlayId::Fim, position, content: InlayContent::Text(Rope::from(text)) }
     }
 
     pub(crate) fn text(&self) -> &Rope {
@@ -389,6 +394,10 @@ impl<'a> Iterator for InlayChunks<'a> {
                 let mut renderer = None;
                 let mut highlight_style = match inlay.id {
                     InlayId::Hint(_) => self.highlight_styles.inlay_hint,
+                    InlayId::Fim => Some(HighlightStyle {
+                        color: Some(theme::theme().colors().text_placeholder),
+                        ..Default::default()
+                    }),
                     InlayId::Color(_) => {
                         if let InlayContent::Color(color) = inlay.content {
                             renderer = Some(ChunkRenderer {

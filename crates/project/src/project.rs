@@ -315,6 +315,8 @@ pub enum PrepareRenameResponse {
 pub enum InlayId {
     Hint(usize),
     Color(usize),
+    /// The one fill-in-the-middle suggestion an editor shows.
+    Fim,
 }
 
 impl InlayId {
@@ -322,6 +324,7 @@ impl InlayId {
         match self {
             Self::Hint(id) => *id,
             Self::Color(id) => *id,
+            Self::Fim => 0,
         }
     }
 }

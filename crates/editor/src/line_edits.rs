@@ -163,6 +163,9 @@ impl Editor {
         if self.read_only(cx) {
             return;
         }
+        if self.accept_fim(window, cx) {
+            return;
+        }
         let mut selections = self.selections.all_adjusted(&self.display_snapshot(cx));
         let buffer = self.buffer.read(cx);
         let snapshot = buffer.snapshot(cx);
