@@ -10,12 +10,19 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
 ## FIM completion
 
 - Lives in `editor` (`fim.rs`), not a separate crate or provider abstraction.
-- Backend: one OpenAI-compatible `/v1/completions` endpoint with
-  `prompt` + `suffix` (FIM). URL and model are constants in `fim.rs`
-  (DeepSeek beta completions, `deepseek-flash`); change them and rebuild.
-- The API key comes from the `ED_FIM_API_KEY` environment variable (picked up
-  from the login shell at launch). Unset means no requests: that's the off switch.
-- There is no HTTP client: requests shell out to `curl` (10s timeout). The key
+- Backend: with `ED_FIM_API_KEY` set (picked up from the login shell at
+  launch, so it must be `export`ed), DeepSeek's FIM endpoint
+  (`/beta/completions`, `prompt` + `suffix`, `deepseek-flash`); without it, a
+  local Ollama (`/api/generate` with `suffix`, `qwen2.5-coder:7b`). Ollama's
+  OpenAI-compatible `/v1/completions` ignores `suffix`, so it isn't used. URLs
+  and models are constants; change them and rebuild. There is no off switch:
+  with no key and no Ollama running, curl can't connect and the request is
+  dropped silently (other failures are logged).
+- `qwen2.5-coder:7b` is the instruct model: after the middle it tends to
+  rewrite the suffix and then explain itself in a fenced block. Requests stop
+  at ```` ``` ````, and a completion is cut where the suffix's first two
+  non-blank lines reappear. The `-base` model is the FIM-trained one.
+- There is no HTTP client: requests shell out to `curl` (10s timeout). A key
   goes in via stdin (`-H @-`) so it isn't visible in `ps`; the prompt is an
   argument.
 - Trigger: any buffer edit in a focused, writable, full-mode editor on a file,
@@ -30,7 +37,7 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
   suggestion is requested. Escape, moving the cursor, editing, or blurring the
   editor hides it and cancels the pending request (killing `curl`).
 - No partial (word) accept, no typing-through a suggestion, no status UI;
-  failures are only logged.
+  failures are only logged (unreachable Ollama not even that).
 
 ## Behaviour
 
