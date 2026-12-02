@@ -32,9 +32,10 @@ prompt, sandbox, and threads sidebar crates are removed. There is no
   `stop`: a cut-off rewrite would read as deleting the rest), and the buffer
   and cursor haven't changed since the request. It is word-diffed against the
   region, ignoring trailing newlines (models add or drop them).
-- Display, in place: deleted text gets a red background and strikethrough,
-  inserted text is half-opacity placeholder-coloured inlays
-  (`InlayId::Prediction`).
+- Display, in place: deleted text gets a red background and strikethrough;
+  inserted text is inlays (`InlayId::Prediction`), green on a green
+  background, except a plain completion (one insertion at the cursor), which
+  is half-opacity placeholder-coloured ghost text.
 - Tab (after snippet tabstops): if the cursor row is outside the rows the
   edits span, it jumps to the first edit; otherwise it applies all edits as
   one buffer edit, verbatim, and puts the cursor after the last one. With

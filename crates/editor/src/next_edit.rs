@@ -34,6 +34,7 @@ use crate::Editor;
 use crate::SelectionEffects;
 use crate::display_map::HighlightKey;
 use crate::display_map::Inlay;
+use crate::display_map::InlayHighlight;
 
 const URL: &str = "https://api.deepseek.com/chat/completions";
 const MODEL: &str = "deepseek-flash";
@@ -187,13 +188,38 @@ impl Editor {
             return;
         };
 
-        let inlays = edits
+        let inlays: Vec<Inlay> = edits
             .iter()
             .enumerate()
             .map(|(ix, (range, new_text))| Inlay::prediction(ix, range.end, new_text))
             .collect();
+        // Plain completion at the cursor reads as ghost text; anything else is an edit, shown green.
+        let cursor = request.cursor.to_offset(&multi);
+        let completion = deleted.is_empty() && edits.len() == 1 && edits[0].0.start.to_offset(&multi) == cursor;
+        let inserted = if completion {
+            Vec::new()
+        } else {
+            inlays
+                .iter()
+                .map(|inlay| InlayHighlight {
+                    inlay: inlay.id,
+                    inlay_position: inlay.position,
+                    range: 0..inlay.text().len(),
+                })
+                .collect()
+        };
         self.splice_inlays(&[], inlays, cx);
         let status = theme::theme().status();
+        self.highlight_inlays(
+            HighlightKey::Prediction,
+            inserted,
+            HighlightStyle {
+                color: Some(status.created),
+                background_color: Some(status.created_background),
+                ..Default::default()
+            },
+            cx,
+        );
         self.highlight_text(
             HighlightKey::Prediction,
             deleted,
