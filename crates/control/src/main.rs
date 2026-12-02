@@ -3,6 +3,7 @@
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
 use std::path;
@@ -151,6 +152,13 @@ enum CliCommand {
         button: MouseButton,
         #[command(flatten)]
         modifiers: ModifierArgs,
+    },
+    /// Drop files onto an element, a text, or a position, as if dragged in from Finder.
+    Drop {
+        #[command(flatten)]
+        target: Target,
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
     },
     /// Scroll over an element, a text, or a position.
     Scroll {
@@ -355,6 +363,11 @@ fn run(cli: Cli) -> Result<()> {
             let (x, y) = client.resolve_point(&target)?;
             let mouse = MouseCommand { kind, x, y, button, click_count: 1, modifiers: modifiers.into() };
             client.request::<Value>(Command::Mouse(mouse))?;
+        }
+        CliCommand::Drop { target, paths } => {
+            let (x, y) = client.resolve_point(&target)?;
+            let paths = paths.iter().map(path::absolute).collect::<io::Result<_>>()?;
+            client.request::<Value>(Command::Drop { x, y, paths })?;
         }
         CliCommand::Scroll { target, dx, dy } => {
             let (x, y) = client.resolve_point(&target)?;

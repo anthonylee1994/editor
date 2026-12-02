@@ -50,6 +50,9 @@ Metal, so the OS sees no UI structure; the app reports what it painted itself.
 - `action <name>` dispatches the action's argument-free form (`action.md`,
   "Action values and names"); it takes no arguments, so an action that needs
   input is driven with `keys`.
+- `drop <paths>...` drops files onto `--id`, `--text`, or `--at` with the
+  `FileDropEvent` sequence AppKit sends for a Finder drag (entered, updated,
+  perform, conclude).
 - `action`, `keys` (keymap syntax), `type`, `click`, `mouse`, and `scroll`
   inject input as the platform would: keystrokes hide the cursor and injected
   mouse/scroll events show it again, so hover features (e.g. cmd+hover links),

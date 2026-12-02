@@ -27,6 +27,7 @@ use gpui::DismissEvent;
 use gpui::Element as _;
 use gpui::Entity;
 use gpui::EventEmitter;
+use gpui::ExternalPaths;
 use gpui::FluentBuilder as _;
 use gpui::FocusHandle;
 use gpui::Focusable;
@@ -923,6 +924,10 @@ impl Render for TerminalView {
             .key_context(self.dispatch_context(cx))
             .action_table(&cx.entity(), &TERMINAL_VIEW_ACTIONS)
             .on_key_down(cx.listener(Self::key_down))
+            // Files dragged in from Finder paste their quoted paths, like in other terminals.
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.add_paths_to_terminal(paths.paths(), window, cx);
+            }))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {

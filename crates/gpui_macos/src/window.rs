@@ -20,6 +20,7 @@ use gpui::BackgroundExecutor;
 use gpui::Bounds;
 use gpui::Capslock;
 use gpui::CursorStyle;
+use gpui::FileDropEvent;
 use gpui::ForegroundExecutor;
 use gpui::KeyDownEvent;
 use gpui::Keystroke;
@@ -124,6 +125,8 @@ use crate::ns::drain;
 use crate::ns::id;
 use crate::ns::nil;
 use crate::ns_string;
+use crate::pasteboard::NSFilenamesPboardType;
+use crate::pasteboard::external_paths;
 use crate::renderer;
 use crate::window_appearance;
 
@@ -163,6 +166,10 @@ const NSWindowAnimationBehaviorUtilityWindow: NSInteger = 4;
 #[allow(non_upper_case_globals)]
 const NSViewLayerContentsRedrawDuringViewResize: NSInteger = 2;
 const NS_WINDOW_TABBING_MODE_DISALLOWED: NSInteger = 2;
+// https://developer.apple.com/documentation/appkit/nsdragoperation
+type NSDragOperation = NSUInteger;
+const NS_DRAG_OPERATION_NONE: NSDragOperation = 0;
+const NS_DRAG_OPERATION_COPY: NSDragOperation = 1;
 /// Instance variables shared by GPUI's window, panel and view classes.
 struct WindowStateIvars {
     /// A strong reference to the window's state, installed by `MacWindow::open` right after
@@ -268,6 +275,33 @@ macro_rules! define_window_class {
                 #[unsafe(method(close))]
                 fn close_(&self) {
                     close_window(self);
+                }
+
+                #[unsafe(method(draggingEntered:))]
+                fn dragging_entered_(&self, dragging_info: id) -> NSDragOperation {
+                    dragging_entered(self, dragging_info)
+                }
+
+                #[unsafe(method(draggingUpdated:))]
+                fn dragging_updated_(&self, dragging_info: id) -> NSDragOperation {
+                    let position = drag_position(self, dragging_info);
+                    drag_operation(send_file_drop_event(self, FileDropEvent::Pending { position }))
+                }
+
+                #[unsafe(method(draggingExited:))]
+                fn dragging_exited_(&self, _: id) {
+                    send_file_drop_event(self, FileDropEvent::Exited);
+                }
+
+                #[unsafe(method(performDragOperation:))]
+                fn perform_drag_operation_(&self, dragging_info: id) -> bool {
+                    let position = drag_position(self, dragging_info);
+                    send_file_drop_event(self, FileDropEvent::Submit { position })
+                }
+
+                #[unsafe(method(concludeDragOperation:))]
+                fn conclude_drag_operation_(&self, _: id) {
+                    send_file_drop_event(self, FileDropEvent::Exited);
                 }
 
                 #[unsafe(method(addTitlebarAccessoryViewController:))]
@@ -1115,6 +1149,9 @@ impl MacWindow {
                 ];
                 Retained::into_raw(window).cast()
             };
+            // Accept files dragged in from other apps; they arrive as `FileDropEvent`s.
+            let dragged_types: id = msg_send![class!(NSArray), arrayWithObject: NSFilenamesPboardType];
+            let () = msg_send![native_window, registerForDraggedTypes: dragged_types];
             let () = msg_send![
                 native_window,
                 setReleasedWhenClosed: false
@@ -3018,6 +3055,39 @@ async fn synthetic_drag(
     }
 }
 
+fn dragging_entered(this: &AnyObject, dragging_info: id) -> NSDragOperation {
+    let pasteboard: id = unsafe { msg_send![dragging_info, draggingPasteboard] };
+    let Some(paths) = (unsafe { external_paths(pasteboard) }) else {
+        return NS_DRAG_OPERATION_NONE;
+    };
+    let position = drag_position(this, dragging_info);
+    drag_operation(send_file_drop_event(this, FileDropEvent::Entered { position, paths }))
+}
+
+const fn drag_operation(accepted: bool) -> NSDragOperation {
+    if accepted { NS_DRAG_OPERATION_COPY } else { NS_DRAG_OPERATION_NONE }
+}
+
+fn drag_position(this: &AnyObject, dragging_info: id) -> Point<Pixels> {
+    let location: NSPoint = unsafe { msg_send![dragging_info, draggingLocation] };
+    let window_state = unsafe { get_window_state(this) };
+    let window_height = window_state.lock().content_size().height;
+    convert_mouse_position(location, window_height)
+}
+
+/// Returns whether the window had an event callback to receive the event.
+fn send_file_drop_event(this: &AnyObject, event: FileDropEvent) -> bool {
+    let window_state = unsafe { get_window_state(this) };
+    let mut lock = window_state.lock();
+    let Some(mut callback) = lock.event_callback.take() else {
+        return false;
+    };
+    drop(lock);
+    callback(PlatformInput::FileDrop(event));
+    window_state.lock().event_callback = Some(callback);
+    true
+}
+
 fn with_input_handler<F, R>(window: &AnyObject, f: F) -> Option<R>
 where
     F: FnOnce(&mut PlatformInputHandler) -> R,
@@ -3139,5 +3209,18 @@ fn add_titlebar_accessory_view_controller(this: &AnyObject, view_controller: id)
         let mut frame: NSRect = msg_send![accessory_view, frame];
         frame.size.height = 0.0;
         let _: () = msg_send![accessory_view, setFrame: frame];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NS_DRAG_OPERATION_COPY;
+    use super::NS_DRAG_OPERATION_NONE;
+    use super::drag_operation;
+
+    #[test]
+    fn drag_operation_copies_only_accepted_drops() {
+        assert_eq!(drag_operation(true), NS_DRAG_OPERATION_COPY);
+        assert_eq!(drag_operation(false), NS_DRAG_OPERATION_NONE);
     }
 }

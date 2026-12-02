@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::fmt::Debug;
 use std::mem;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_util::ResultExt as _;
@@ -12,8 +13,11 @@ use super::FocusId;
 use super::InputModality;
 use super::Window;
 use crate::Action;
+use crate::AnyDrag;
 use crate::App;
+use crate::AppContext as _;
 use crate::DispatchNodeId;
+use crate::FileDropEvent;
 use crate::InputPreference;
 use crate::KeyBinding;
 use crate::KeyContext;
@@ -21,9 +25,12 @@ use crate::KeyDownEvent;
 use crate::Keystroke;
 use crate::Modifiers;
 use crate::ModifiersChangedEvent;
+use crate::MouseButton;
 use crate::MouseMoveEvent;
 use crate::MouseUpEvent;
+use crate::Pixels;
 use crate::PlatformInput;
+use crate::Point;
 use crate::Replay;
 use crate::Task;
 
@@ -139,6 +146,41 @@ impl Window {
                 self.modifiers = pinch.modifiers;
                 PlatformInput::Pinch(pinch)
             }
+            // A file drag from another app becomes an in-app drag of `ExternalPaths`, driven by
+            // synthetic left-button moves and a mouse up, so `on_drop` handlers receive it.
+            PlatformInput::FileDrop(file_drop) => match file_drop {
+                FileDropEvent::Entered { position, paths } => {
+                    self.mouse_position = position;
+                    if cx.active_drag.is_none() {
+                        cx.active_drag = Some(AnyDrag {
+                            value: Arc::new(paths.clone()),
+                            view: cx.new(|_| paths).into(),
+                            cursor_offset: position,
+                            cursor_style: None,
+                        });
+                    }
+                    left_drag_move(position)
+                }
+                FileDropEvent::Pending { position } => {
+                    self.mouse_position = position;
+                    left_drag_move(position)
+                }
+                FileDropEvent::Submit { position } => {
+                    cx.activate(true);
+                    self.mouse_position = position;
+                    PlatformInput::MouseUp(MouseUpEvent {
+                        button: MouseButton::Left,
+                        position,
+                        modifiers: Modifiers::default(),
+                        click_count: 1,
+                    })
+                }
+                FileDropEvent::Exited => {
+                    cx.active_drag.take();
+                    self.refresh();
+                    PlatformInput::FileDrop(FileDropEvent::Exited)
+                }
+            },
             PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) => event,
         };
 
@@ -603,5 +645,31 @@ impl Window {
             .filter_map(|node_id| dispatch_tree.node(node_id).context.clone())
             .collect();
         Some(context_stack)
+    }
+}
+
+fn left_drag_move(position: Point<Pixels>) -> PlatformInput {
+    PlatformInput::MouseMove(MouseMoveEvent {
+        position,
+        pressed_button: Some(MouseButton::Left),
+        modifiers: Modifiers::default(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MouseButton;
+    use super::PlatformInput;
+    use super::left_drag_move;
+    use crate::point;
+    use crate::px;
+
+    #[test]
+    fn left_drag_move_presses_the_left_button() {
+        let PlatformInput::MouseMove(event) = left_drag_move(point(px(3.), px(4.))) else {
+            panic!("expected a mouse move");
+        };
+        assert_eq!(event.position, point(px(3.), px(4.)));
+        assert_eq!(event.pressed_button, Some(MouseButton::Left));
     }
 }

@@ -25,6 +25,25 @@ use crate::ns::id;
 use crate::ns::nil;
 use crate::ns_string;
 
+/// The file paths on `pasteboard`, if it holds any.
+///
+/// # Safety
+/// `pasteboard` must be a valid `NSPasteboard`.
+pub(crate) unsafe fn external_paths(pasteboard: id) -> Option<ExternalPaths> {
+    unsafe {
+        let filenames: id = msg_send![pasteboard, propertyListForType: NSFilenamesPboardType];
+        if filenames == nil {
+            return None;
+        }
+        let mut paths = SmallVec::new();
+        for file in array_iter(filenames) {
+            let f: *const c_char = msg_send![file, UTF8String];
+            paths.push(PathBuf::from(CStr::from_ptr(f).to_string_lossy().into_owned()));
+        }
+        (!paths.is_empty()).then_some(ExternalPaths(paths))
+    }
+}
+
 pub(crate) struct Pasteboard {
     inner: Retained<AnyObject>,
     text_hash_type: Retained<AnyObject>,
@@ -60,25 +79,16 @@ impl Pasteboard {
     pub(crate) fn read(&self) -> Option<ClipboardItem> {
         unsafe {
             // Check for file paths first
-            let filenames: id = msg_send![&*self.inner, propertyListForType: NSFilenamesPboardType];
-            if filenames != nil {
-                let mut paths = SmallVec::new();
-                for file in array_iter(filenames) {
-                    let f: *const c_char = msg_send![file, UTF8String];
-                    let path = CStr::from_ptr(f).to_string_lossy().into_owned();
-                    paths.push(PathBuf::from(path));
-                }
-                if !paths.is_empty() {
-                    let mut entries = vec![ClipboardEntry::ExternalPaths(ExternalPaths(paths))];
+            if let Some(paths) = external_paths(Retained::as_ptr(&self.inner).cast_mut()) {
+                let mut entries = vec![ClipboardEntry::ExternalPaths(paths)];
 
-                    // Also include the string representation so text editors can
-                    // paste the path as text.
-                    if let Some(string_item) = self.read_string_from_pasteboard() {
-                        entries.push(string_item);
-                    }
-
-                    return Some(ClipboardItem { entries });
+                // Also include the string representation so text editors can
+                // paste the path as text.
+                if let Some(string_item) = self.read_string_from_pasteboard() {
+                    entries.push(string_item);
                 }
+
+                return Some(ClipboardItem { entries });
             }
 
             // Next, check for a plain string.
@@ -331,8 +341,10 @@ mod tests {
     use super::ExternalPaths;
     use super::Pasteboard;
     use super::PathBuf;
+    use super::Retained;
     use super::SmallVec;
     use super::class;
+    use super::external_paths;
     use super::msg_send;
 
     #[test]
@@ -351,6 +363,18 @@ mod tests {
         let item = pasteboard.read().unwrap();
         assert_eq!(item.entries[0], ClipboardEntry::ExternalPaths(ExternalPaths(paths)));
         assert_eq!(item.text(), Some(text));
+    }
+
+    #[test]
+    fn external_paths_reads_only_file_pasteboards() {
+        let pasteboard = unsafe { Pasteboard::new(msg_send![class!(NSPasteboard), pasteboardWithUniqueName]) }.unwrap();
+        let raw = Retained::as_ptr(&pasteboard.inner).cast_mut();
+        assert_eq!(unsafe { external_paths(raw) }, None);
+
+        let paths: SmallVec<[PathBuf; 2]> =
+            smallvec::smallvec![env::temp_dir().canonicalize().unwrap().join("a b.txt")];
+        pasteboard.write(ClipboardItem { entries: vec![ClipboardEntry::ExternalPaths(ExternalPaths(paths.clone()))] });
+        assert_eq!(unsafe { external_paths(raw) }, Some(ExternalPaths(paths)));
     }
 
     #[test]

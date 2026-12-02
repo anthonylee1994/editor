@@ -7,10 +7,15 @@ use smallvec::SmallVec;
 
 use crate::Bounds;
 use crate::Capslock;
+use crate::Context;
+use crate::Empty;
+use crate::IntoElement;
 use crate::Keystroke;
 use crate::Modifiers;
 use crate::Pixels;
 use crate::Point;
+use crate::Render;
+use crate::Window;
 use crate::point;
 
 /// An event from a platform input source.
@@ -549,7 +554,7 @@ impl Deref for MouseExitEvent {
     }
 }
 
-/// A collection of file paths exchanged with the platform clipboard.
+/// A collection of file paths exchanged with the platform clipboard or dropped from another app.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 pub struct ExternalPaths(pub SmallVec<[PathBuf; 2]>);
 
@@ -583,6 +588,48 @@ pub enum PlatformInput {
     ScrollWheel(ScrollWheelEvent),
     /// A pinch gesture was performed.
     Pinch(PinchEvent),
+    /// Files from another app are being dragged over the window.
+    FileDrop(FileDropEvent),
+}
+
+/// Files dragged in from another app, such as Finder. The window turns these into an in-app
+/// drag of [`ExternalPaths`], so elements receive them through `on_drop`.
+#[derive(Debug, Clone)]
+pub enum FileDropEvent {
+    /// The files have entered the window.
+    Entered {
+        /// The position of the mouse relative to the window.
+        position: Point<Pixels>,
+        /// The paths of the files that are being dragged.
+        paths: ExternalPaths,
+    },
+    /// The files are being dragged over the window.
+    Pending {
+        /// The position of the mouse relative to the window.
+        position: Point<Pixels>,
+    },
+    /// The files have been dropped onto the window.
+    Submit {
+        /// The position of the mouse relative to the window.
+        position: Point<Pixels>,
+    },
+    /// The files left the window or the drop finished.
+    Exited,
+}
+
+impl InputEvent for FileDropEvent {
+    fn to_platform_input(self) -> PlatformInput {
+        PlatformInput::FileDrop(self)
+    }
+}
+
+impl MouseEvent for FileDropEvent {}
+
+impl Render for ExternalPaths {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The platform draws the dragged file icons.
+        Empty
+    }
 }
 
 impl PlatformInput {
@@ -598,6 +645,7 @@ impl PlatformInput {
             PlatformInput::MouseExited(event) => Some(event),
             PlatformInput::ScrollWheel(event) => Some(event),
             PlatformInput::Pinch(event) => Some(event),
+            PlatformInput::FileDrop(event) => Some(event),
         }
     }
 
@@ -613,6 +661,7 @@ impl PlatformInput {
             PlatformInput::MouseExited(_) => None,
             PlatformInput::ScrollWheel(_) => None,
             PlatformInput::Pinch(_) => None,
+            PlatformInput::FileDrop(_) => None,
         }
     }
 }

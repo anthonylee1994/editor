@@ -27,6 +27,8 @@ use gpui::Bounds;
 use gpui::DurationSummary;
 use gpui::ElementId;
 use gpui::Entity;
+use gpui::ExternalPaths;
+use gpui::FileDropEvent;
 use gpui::Focusable as _;
 use gpui::FrameStatsSummary;
 use gpui::KeyBinding;
@@ -222,6 +224,21 @@ async fn handle_request(
         }
         Command::Mouse(mouse) => {
             dispatch_mouse(window, &mouse, pressed_button, cx)?;
+            settle(window, cx).await?;
+            Value::Null
+        }
+        Command::Drop { x, y, paths } => {
+            // The sequence AppKit sends for a drop: entered, updated, perform, conclude.
+            let position = point(px(x), px(y));
+            let paths = ExternalPaths(paths.into_iter().collect());
+            for event in [
+                FileDropEvent::Entered { position, paths },
+                FileDropEvent::Pending { position },
+                FileDropEvent::Submit { position },
+                FileDropEvent::Exited,
+            ] {
+                dispatch_event(window, PlatformInput::FileDrop(event), cx)?;
+            }
             settle(window, cx).await?;
             Value::Null
         }

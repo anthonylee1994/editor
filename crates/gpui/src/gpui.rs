@@ -217,6 +217,7 @@ pub use input::ElementInputHandler;
 pub use input::EntityInputHandler;
 pub use interactive::ClickEvent;
 pub use interactive::ExternalPaths;
+pub use interactive::FileDropEvent;
 pub use interactive::KeyDownEvent;
 pub use interactive::KeyEvent;
 pub use interactive::KeyUpEvent;

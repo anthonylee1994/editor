@@ -112,6 +112,12 @@ pub enum Command {
         text: String,
     },
     Mouse(MouseCommand),
+    /// Drop files at a window position, as if dragged in from Finder.
+    Drop {
+        x: f32,
+        y: f32,
+        paths: Vec<PathBuf>,
+    },
     /// Scroll by a pixel delta at a window position.
     Scroll {
         x: f32,
@@ -459,6 +465,16 @@ mod tests {
         let command: Command =
             serde_json::from_str(r#"{"method":"screenshot","params":{"path":"/tmp/a.png","no_settle":true}}"#).unwrap();
         assert!(matches!(command, Command::Screenshot { no_settle: true, .. }));
+    }
+
+    #[test]
+    fn drop_command_round_trips() {
+        let json = serde_json::to_string(&Command::Drop { x: 1., y: 2., paths: vec![PathBuf::from("/a b")] }).unwrap();
+        assert_eq!(json, r#"{"method":"drop","params":{"x":1.0,"y":2.0,"paths":["/a b"]}}"#);
+        assert!(matches!(
+            serde_json::from_str(&json).unwrap(),
+            Command::Drop { x, y, paths } if x == 1. && y == 2. && paths == [PathBuf::from("/a b")]
+        ));
     }
 
     #[test]

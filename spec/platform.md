@@ -114,9 +114,15 @@ or UNC prefixes. There is no path-style abstraction; code uses
   directly.
 - GPUI core has no direct `libc` dependency; native OS integration belongs in
   platform-specific crates.
-- No external drag and drop: GPUI has no file-drop events and windows are not
-  drag sources or destinations for other apps. Drags stay inside the app; files
-  cross to and from other apps only through the clipboard (`ExternalPaths`).
+- External drag and drop is inbound only, and only the terminal takes it:
+  windows accept files dragged in from other apps (macOS `NSFilenamesPboardType`),
+  and GPUI turns the `FileDropEvent`s into an in-app drag of `ExternalPaths`
+  (synthetic left-button moves, then a mouse up), so any element's `on_drop`
+  receives it. Only the terminal view listens: it pastes the shell-quoted paths,
+  like other terminals. Dropping elsewhere does nothing (panes and the project
+  panel don't open dropped files), though macOS still shows the copy cursor over
+  the whole window. Windows are not drag sources: files leave the app only
+  through the clipboard.
 - No touch or mobile support in GPUI: no raw touch events, tap/long-press/touch-drag
   recognition, touch click events, or touch hover suppression. Input modality is
   mouse or keyboard only. Trackpad input stays: scroll phases (`TouchPhase`),
