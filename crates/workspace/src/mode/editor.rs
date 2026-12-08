@@ -4,12 +4,14 @@ use std::time::Duration;
 use std::time::Instant;
 
 use gpui::App;
+use gpui::AppContext as _;
 use gpui::Axis;
 use gpui::Bounds;
 use gpui::Context;
 use gpui::Div;
 use gpui::DragMoveEvent;
 use gpui::Entity;
+use gpui::ExternalPaths;
 use gpui::FluentBuilder as _;
 use gpui::InteractiveElement as _;
 use gpui::IntoElement;
@@ -24,11 +26,15 @@ use gpui::fill;
 use gpui::motion;
 use gpui::point;
 use gpui::px;
+use gpui_util::ResultExt as _;
 use ui::h_flex;
 use ui::utils;
 use ui::utils::CARD_GAP;
 use ui::v_flex;
 
+// lint: expect(module_cycle)
+use crate::OpenOptions;
+use crate::OpenVisible;
 use crate::Pane;
 use crate::PaneRenderContext;
 use crate::Workspace;
@@ -276,8 +282,27 @@ impl Workspace {
 
     /// Renders the center pane group, or nothing while a center pane is zoomed: the
     /// zoom card covers it and renders that pane through the group's motion.
-    fn render_center(&self, render_cx: &PaneRenderContext, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let region = div().id("editor-region").relative().size_full();
+    fn render_center(
+        &self,
+        render_cx: &PaneRenderContext,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        // Files dragged in from Finder open as editors; a terminal inside takes the drop first.
+        let region = div().id("editor-region").relative().size_full().on_drop(cx.listener(
+            |workspace, paths: &ExternalPaths, window, cx| {
+                // lint: expect(module_cycle)
+                let options = OpenOptions { visible: Some(OpenVisible::OnlyFiles), ..Default::default() };
+                // lint: expect(module_cycle)
+                let task = workspace.open_paths(paths.paths().to_vec(), options, None, window, cx);
+                cx.background_spawn(async move {
+                    for result in task.await.into_iter().flatten() {
+                        result.log_err();
+                    }
+                })
+                .detach();
+            },
+        ));
         if self.zoomed_center_pane(cx).is_some() {
             return region;
         }
